@@ -408,20 +408,54 @@ src/gobyted -debug=all -printtoconsole
   deployment.
 - Put renames (Dash → GoByte) in a separate commit from logic changes.
 
-## Branch Structure
+## Branches, Pull Requests and Merging
 
-- `master`: stable releases (0.16.x)
-- `v0.16.x`: 0.16 maintenance
-- `develop`: active development (0.17.x)
-- Remotes: `origin` is the working fork; `upstream` (gobytecoin/gobyte) is the official repository.
-  Never push to `upstream`.
+The rules come from `CONTRIBUTING.md`, `.github/workflows/`, `contrib/devtools/github-merge.py` and
+`doc/release-process.md`.
 
-## Git/PR Guidelines
-- Commit, push or open PRs only when asked, and never rewrite published history
+### Branches
+- `master`: released code only. It only ever moves by **fast-forward** to a release. Never open a PR
+  into `master` (`prevent-master-pr.yml` fails it).
+- `develop`: the default branch and the target of all PRs (0.17.x work).
+- `v16.2.x`: 0.16 maintenance on upstream.
+- Remotes: `upstream` (gobytecoin/gobyte) is the official repository and is **never pushed to**.
+  `origin` is the contributor's fork, where PR branches live.
+
+### Working on a change
+1. Update `develop` from `upstream/develop` (`git pull --ff-only`).
+2. Create a topic branch from it (`fix/...`, `feat/...`, `docs/...`), one focused change per branch.
+3. Push the branch to `origin` and open a PR into gobytecoin `develop`.
+4. Rebase a PR only when it conflicts. Once review has started, rebase onto the same base commit, so
+   reviewers can compare with `git range-diff`.
+
+### Pull requests
+- The title follows Conventional Commits with the types and scopes allowed in
+  `.github/workflows/semantic-pull-request.yml` (for example `fix(net): ...`, `backport: Dash #NNNN`).
+  `!` marks a breaking change.
+- Fill in `.github/PULL_REQUEST_TEMPLATE.md`. Explain why, and how the change was tested.
+- Never put `@` mentions in commit messages or PR descriptions.
+- Prefix with `[WIP]` if the PR is not ready to merge.
+- `develop` requires one approving review, verified (signed) commits and merge commits only. A push
+  dismisses earlier approvals.
+- Consensus-critical changes need a much higher review bar.
+
+### Merging (maintainers)
+- A PR is merged with a **`--no-ff`, GPG-signed merge commit** titled `Merge #N: <title>`, made with
+  `contrib/devtools/github-merge.py`. The script builds the merge locally, shows the diff, runs the
+  configured test command, signs and pushes.
+- Code changes go only in non-merge commits. A merge commit never contains extra edits.
+- `merge-check.yml` requires that `master` can still fast-forward to `develop` plus the PR. If it
+  can't, the PR gets the "needs rebase" label.
+- After a release, `master` is fast-forwarded to the release commit and then merged back into
+  `develop`, so the next fast-forward works.
+
+### Commits
 - Use Conventional Commits: `feat(rpc): description`, `fix(log): description`
 - Backports: `backport: Dash #NNNN`
 - Commit messages: a subject of 50 characters or fewer, a blank line, then a detailed body
+- Each commit must build and pass the tests on its own
+- Don't mix formatting or code moves with code changes, and don't submit style-only changes
 - Reference issues with `refs #1234` or `fixes #4321`
-- Don't submit style-only changes
 - Squash fixup commits before review
 - A consensus change must state its activation height or deployment
+- Commit, push or open PRs only when asked, and never rewrite published history
