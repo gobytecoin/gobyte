@@ -1,18 +1,22 @@
 name: "Check Potential Conflicts"
 
+# Ported from Dash Core. A scheduled run uses this repository's own code from
+# the default branch and never checks out PR code, so it can safely use a token
+# that posts advisory PR comments. It is not attached to any PR, so a slow or
+# cancelled run never shows up in a PR's checks. Each run rechecks every open PR.
 on:
-  pull_request_target:
-  pull_request_review:
-    types: [submitted]
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
   pull-requests: write
+  issues: write # PR conversation comments use the Issues API
   # Enforce other not needed permissions are off
   actions: none
   checks: none
   deployments: none
-  issues: none
   packages: none
   repository-projects: none
   security-events: none
@@ -20,41 +24,19 @@ permissions:
 
 jobs:
   predict_conflicts:
+    # Forks also run scheduled workflows.
+    if: github.repository == 'gobytecoin/gobyte'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: predict-conflicts
+      cancel-in-progress: false
     steps:
-      - name: check for potential conflicts
-        id: check_conflicts
-        uses: PastaPastaPasta/potential-conflicts-checker-action@v0.1.10
-        with:
-          ghToken: "${{ secrets.GITHUB_TOKEN }}"
       - name: Checkout
         uses: actions/checkout@v6
-      - name: validate potential conflicts
-        id: validate_conflicts
-        run: pip3 install hjson && .github/workflows/handle_potential_conflicts.py "$conflicts"
-        continue-on-error: true
-      - name: Post conflict comment
-        if: steps.validate_conflicts.outputs.has_conflicts == 'true'
-        uses: mshick/add-pr-comment@v2
         with:
-          message-id: conflict-prediction
-          message: |
-            ## ⚠️ Potential Merge Conflicts Detected
-
-            This PR has potential conflicts with the following open PRs:
-
-            ${{ steps.validate_conflicts.outputs.conflict_details }}
-
-            Please coordinate with the authors of these PRs to avoid merge conflicts.
-      - name: Remove conflict comment if no conflicts
-        if: steps.validate_conflicts.outputs.has_conflicts == 'false'
-        uses: mshick/add-pr-comment@v2
-        with:
-          message-id: conflict-prediction
-          message: |
-            ## ✅ No Merge Conflicts Detected
-
-            This PR currently has no conflicts with other open PRs.
-      - name: Fail if conflicts exist
-        if: steps.validate_conflicts.outputs.has_conflicts == 'true'
-        run: exit 1
+          persist-credentials: false
+      - name: Find conflicting PRs and update advisory comments
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: .github/workflows/handle_potential_conflicts.py

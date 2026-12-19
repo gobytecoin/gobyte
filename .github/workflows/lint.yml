@@ -23,13 +23,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 50
 
       - name: Initial setup
         run: |
           git config --global --add safe.directory "$PWD"
-          git fetch --no-tags -fu origin ${{ github.ref_name }}:${{ github.ref_name }}
+          git fetch --no-tags -fu origin ${{ github.base_ref || github.ref_name }}:${{ github.base_ref || github.ref_name }}
         shell: bash
 
       - name: Run linters
@@ -38,8 +37,8 @@ jobs:
           export CHECK_DOC=1
 
           # Determine if this is a PR and set commit range accordingly
-          if [ "${{ github.event_name }}" = "pull_request_target" ]; then
-            export COMMIT_RANGE="$(git merge-base origin/develop HEAD)..HEAD"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            export COMMIT_RANGE="$(git merge-base origin/${{ github.base_ref }} HEAD)..HEAD"
             export PULL_REQUEST="true"
           elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" != "refs/heads/develop" ] && [ "${{ github.ref }}" != "refs/heads/master" ]; then
             # For push events on feature branches, check against develop

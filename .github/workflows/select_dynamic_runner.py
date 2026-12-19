@@ -131,7 +131,7 @@ def select_runners(
         for label in event.get("pull_request", {}).get("labels", [])
     ]
     label_override = (
-        event_name == "pull_request_target" and "blacksmith-ci" in label_names
+        event_name == "pull_request" and "blacksmith-ci" in label_names
     )
 
     backlog_count = "unknown"

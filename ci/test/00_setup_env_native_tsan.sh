@@ -26,9 +26,10 @@ case "$(uname -m)" in
     ;;
 esac
 export PACKAGES="clang-19 llvm-19 libclang-rt-19-dev libc++abi-19-dev libc++-19-dev python3-zmq"
-export DEP_OPTS="CC=clang-19 CXX='clang++-19 -stdlib=libc++'"
+# Uses the linux64 depends (GCC and libstdc++); only the source is built with clang
+export DEP_OPTS=""
 export TEST_RUNNER_EXTRA="--extended --exclude feature_pruning,feature_dbcrash,wallet_multiwallet.py" # Temporarily suppress ASan heap-use-after-free (see issue #14163)
-export TEST_RUNNER_EXTRA="${TEST_RUNNER_EXTRA} --timeout-factor=4"  # Increase timeout because sanitizers slow down
+export TEST_RUNNER_EXTRA="${TEST_RUNNER_EXTRA}"  # Timeouts are already scaled by TEST_RUNNER_TIMEOUT_FACTOR (default 4)
 export GOAL="install"
 export BITCOIN_CONFIG="--enable-zmq --with-sanitizers=thread CC=clang-19 CXX=clang++-19 CXXFLAGS='-g'"
 export CPPFLAGS="-DARENA_DEBUG -DDEBUG_LOCKORDER -DDEBUG_LOCKCONTENTION"

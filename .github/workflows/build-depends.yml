@@ -39,7 +39,6 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
           sparse-checkout: |
             ci/gobyte
             ci/test
@@ -99,8 +98,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
 
       - name: Restore depends sources
         uses: actions/cache/restore@v5

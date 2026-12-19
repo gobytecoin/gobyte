@@ -46,7 +46,7 @@ class SelectDynamicRunnerTest(unittest.TestCase):
 
     def test_label_override_selects_blacksmith_even_with_low_backlog(self):
         outputs = MODULE.select_runners(
-            event_name="pull_request_target",
+            event_name="pull_request",
             event={"pull_request": {"labels": [{"name": "blacksmith-ci"}]}},
             threshold=10,
             runner_amd64_var="blacksmith-amd64",
@@ -114,7 +114,7 @@ class SelectDynamicRunnerTest(unittest.TestCase):
 
     def test_missing_runner_vars_fall_back_per_arch(self):
         outputs = MODULE.select_runners(
-            event_name="pull_request_target",
+            event_name="pull_request",
             event={"pull_request": {"labels": [{"name": "blacksmith-ci"}]}},
             threshold=10,
             runner_amd64_var="",
