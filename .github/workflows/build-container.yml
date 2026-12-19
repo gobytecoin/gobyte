@@ -25,12 +25,15 @@ on:
         type: string
     outputs:
       path:
-        description: "Path to built container"
-        value: ghcr.io/${{ jobs.build-amd64.outputs.repo }}/${{ inputs.name }}:${{ jobs.build-amd64.outputs.tag }}
+        description: "Path to the container at the registry"
+        value: ${{ jobs.resolve.outputs.path }}
 
 jobs:
   build-amd64:
     name: Build container (amd64)
+    # Pull requests run with a read-only token and can't push to ghcr.io.
+    # They use an image that a push to this repository already built (see "resolve").
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ${{ inputs.runs-on-amd64 }}
     outputs:
       tag: ${{ steps.prepare.outputs.tag }}
@@ -39,8 +42,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
 
       - name: Prepare variables
         id: prepare
@@ -77,14 +78,15 @@ jobs:
 
   build-arm64:
     name: Build container (arm64)
+    # Pull requests run with a read-only token and can't push to ghcr.io.
+    # They use an image that a push to this repository already built (see "resolve").
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ${{ inputs.runs-on-arm64 }}
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
 
       - name: Prepare variables
         id: prepare
@@ -126,8 +128,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -157,3 +157,57 @@ jobs:
           docker buildx imagetools create -t "${REPO}:latest" \
             "${REPO}:${HASH_TAG}-amd64" \
             "${REPO}:${HASH_TAG}-arm64"
+
+  resolve:
+    name: Resolve container path
+    runs-on: ${{ inputs.runs-on-amd64 }}
+    needs: [create-manifest]
+    if: |
+      !cancelled() && (
+        needs.create-manifest.result == 'success' ||
+        (github.event_name == 'pull_request' && needs.create-manifest.result == 'skipped')
+      )
+    outputs:
+      path: ${{ steps.resolve.outputs.path }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          # Full checkout: inputs.file starts with "./", which a sparse-checkout pattern doesn't match
+          persist-credentials: false
+
+      # The images are private, so looking one up needs the run's token (read-only on pull requests).
+      # If the login fails, the lookup below falls back to the base branch's image.
+      - name: Login to GitHub Container Registry
+        continue-on-error: true
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve image
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          DOCKERFILE_HASH: ${{ hashFiles(inputs.file) }}
+          IMAGE_NAME: ${{ inputs.name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          REPO="ghcr.io/$(echo "${REPOSITORY}" | tr '[:upper:]' '[:lower:]')/${IMAGE_NAME}"
+          if [[ "${EVENT_NAME}" != "pull_request" ]]; then
+            # Same tag that create-manifest pushed for this branch or tag
+            BRANCH_NAME=$(echo "${GITHUB_REF##*/}" | tr '[:upper:]' '[:lower:]')
+            IMAGE="${REPO}:${BRANCH_NAME}"
+          elif docker manifest inspect "${REPO}:${DOCKERFILE_HASH}" > /dev/null 2>&1; then
+            # A push already built an image from this exact Dockerfile
+            IMAGE="${REPO}:${DOCKERFILE_HASH}"
+          else
+            # The pull request changes the Dockerfile. Use the base branch's image until it is merged.
+            BASE_TAG=$(echo "${BASE_REF}" | tr '[:upper:]' '[:lower:]')
+            IMAGE="${REPO}:${BASE_TAG}"
+            echo "::warning::No image for this ${IMAGE_NAME} Dockerfile yet. Using ${IMAGE}; Dockerfile changes are only built after merging."
+          fi
+          echo "Using container ${IMAGE}"
+          echo "path=${IMAGE}" >> "${GITHUB_OUTPUT}"

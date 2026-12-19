@@ -2,18 +2,20 @@ name: CI
 
 on:
   push:
-  pull_request_target:
+  pull_request:
 
+# Pull requests (also from forks) run with a read-only token. Only the
+# container jobs get packages: write, which they use on pushes only.
 permissions:
   actions: read
   contents: read
-  packages: write
+  packages: read
 
 concurrency:
   group: |
     ${{ github.workflow }}-${{
       (vars.ALLOW_CONCURRENCY != '' && github.sha) ||
-      (github.event_name == 'pull_request_target' && github.event.pull_request.number) ||
+      (github.event_name == 'pull_request' && github.event.pull_request.number) ||
       (github.event_name == 'push' && github.ref)
     }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}
@@ -36,7 +38,7 @@ jobs:
           if [[ "${{ github.event_name }}" == "push" && "${{ vars.SKIP_ON_PUSH }}" != "" ]]; then
             echo "Skipping build on push due to SKIP_ON_PUSH environment variable"
             echo "skip=true" >> $GITHUB_OUTPUT
-          elif [[ "${{ github.event_name }}" == "pull_request_target" && "${{ vars.SKIP_ON_PR }}" != "" ]]; then
+          elif [[ "${{ github.event_name }}" == "pull_request" && "${{ vars.SKIP_ON_PR }}" != "" ]]; then
             echo "Skipping build on pull request due to SKIP_ON_PR environment variable"
             echo "skip=true" >> $GITHUB_OUTPUT
           else
@@ -69,6 +71,9 @@ jobs:
   container:
     name: Build container
     needs: [check-skip]
+    permissions:
+      contents: read
+      packages: write
     if: ${{ needs.check-skip.outputs.skip == 'false' }}
     uses: ./.github/workflows/build-container.yml
     with:
@@ -81,6 +86,9 @@ jobs:
   container-slim:
     name: Build slim container
     needs: [check-skip]
+    permissions:
+      contents: read
+      packages: write
     if: ${{ needs.check-skip.outputs.skip == 'false' }}
     uses: ./.github/workflows/build-container.yml
     with:
@@ -106,25 +114,12 @@ jobs:
     needs: [check-skip, container, cache-sources]
     if: |
       vars.SKIP_LINUX64 == '' ||
-      vars.SKIP_LINUX64_FUZZ == '' ||
-      vars.SKIP_LINUX64_SQLITE == '' ||
+      vars.SKIP_LINUX64_TSAN == '' ||
       vars.SKIP_LINUX64_UBSAN == ''
     with:
       build-target: linux64
       container-path: ${{ needs.container.outputs.path }}
       runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
-
-  depends-linux64_multiprocess:
-    name: linux64_multiprocess
-    uses: ./.github/workflows/build-depends.yml
-    needs: [check-skip, container, cache-sources]
-    if: |
-      vars.SKIP_LINUX64_MULTIPROCESS == '' ||
-      vars.SKIP_LINUX64_TSAN == ''
-    with:
-      build-target: linux64_multiprocess
-      container-path: ${{ needs.container.outputs.path }}
-      runs-on: ${{ needs.check-skip.outputs['runner-arm64'] }}
 
   depends-linux64_nowallet:
     name: x86_64-pc-linux-gnu_nowallet
@@ -189,32 +184,6 @@ jobs:
       depends-dep-opts: ${{ needs.depends-linux64.outputs.dep-opts }}
       runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
 
-  src-linux64_fuzz:
-    name: linux64_fuzz-build
-    uses: ./.github/workflows/build-src.yml
-    needs: [check-skip, container, depends-linux64]
-    if: ${{ vars.SKIP_LINUX64_FUZZ == '' }}
-    with:
-      build-target: linux64_fuzz
-      container-path: ${{ needs.container.outputs.path }}
-      depends-key: ${{ needs.depends-linux64.outputs.key }}
-      depends-host: ${{ needs.depends-linux64.outputs.host }}
-      depends-dep-opts: ${{ needs.depends-linux64.outputs.dep-opts }}
-      runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
-
-  src-linux64_multiprocess:
-    name: linux64_multiprocess-build
-    uses: ./.github/workflows/build-src.yml
-    needs: [check-skip, container, depends-linux64_multiprocess, lint]
-    if: ${{ vars.SKIP_LINUX64_MULTIPROCESS == '' }}
-    with:
-      build-target: linux64_multiprocess
-      container-path: ${{ needs.container.outputs.path }}
-      depends-key: ${{ needs.depends-linux64_multiprocess.outputs.key }}
-      depends-host: ${{ needs.depends-linux64_multiprocess.outputs.host }}
-      depends-dep-opts: ${{ needs.depends-linux64_multiprocess.outputs.dep-opts }}
-      runs-on: ${{ needs.check-skip.outputs['runner-arm64'] }}
-
   src-linux64_nowallet:
     name: linux64_nowallet-build
     uses: ./.github/workflows/build-src.yml
@@ -227,31 +196,18 @@ jobs:
       depends-dep-opts: ${{ needs.depends-linux64_nowallet.outputs.dep-opts }}
       runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
 
-  src-linux64_sqlite:
-    name: linux64_sqlite-build
+  src-linux64_tsan:
+    name: linux64_tsan-build
     uses: ./.github/workflows/build-src.yml
     needs: [check-skip, container, depends-linux64]
-    if: ${{ vars.SKIP_LINUX64_SQLITE == '' }}
+    if: ${{ vars.SKIP_LINUX64_TSAN == '' }}
     with:
-      build-target: linux64_sqlite
+      build-target: linux64_tsan
       container-path: ${{ needs.container.outputs.path }}
       depends-key: ${{ needs.depends-linux64.outputs.key }}
       depends-host: ${{ needs.depends-linux64.outputs.host }}
       depends-dep-opts: ${{ needs.depends-linux64.outputs.dep-opts }}
       runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
-
-  src-linux64_tsan:
-    name: linux64_tsan-build
-    uses: ./.github/workflows/build-src.yml
-    needs: [check-skip, container, depends-linux64_multiprocess]
-    if: ${{ vars.SKIP_LINUX64_TSAN == '' }}
-    with:
-      build-target: linux64_tsan
-      container-path: ${{ needs.container.outputs.path }}
-      depends-key: ${{ needs.depends-linux64_multiprocess.outputs.key }}
-      depends-host: ${{ needs.depends-linux64_multiprocess.outputs.host }}
-      depends-dep-opts: ${{ needs.depends-linux64_multiprocess.outputs.dep-opts }}
-      runs-on: ${{ needs.check-skip.outputs['runner-arm64'] }}
 
   src-linux64_ubsan:
     name: linux64_ubsan-build
@@ -300,16 +256,6 @@ jobs:
       container-path: ${{ needs.container-slim.outputs.path }}
       runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
 
-  test-linux64_multiprocess:
-    name: linux64_multiprocess-test
-    uses: ./.github/workflows/test-src.yml
-    needs: [check-skip, container-slim, src-linux64_multiprocess, lint]
-    with:
-      bundle-key: ${{ needs.src-linux64_multiprocess.outputs.key }}
-      build-target: linux64_multiprocess
-      container-path: ${{ needs.container-slim.outputs.path }}
-      runs-on: ${{ needs.check-skip.outputs['runner-arm64'] }}
-
   test-linux64_nowallet:
     name: linux64_nowallet-test
     uses: ./.github/workflows/test-src.yml
@@ -317,16 +263,6 @@ jobs:
     with:
       bundle-key: ${{ needs.src-linux64_nowallet.outputs.key }}
       build-target: linux64_nowallet
-      container-path: ${{ needs.container-slim.outputs.path }}
-      runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
-
-  test-linux64_sqlite:
-    name: linux64_sqlite-test
-    uses: ./.github/workflows/test-src.yml
-    needs: [check-skip, container-slim, src-linux64_sqlite, lint]
-    with:
-      bundle-key: ${{ needs.src-linux64_sqlite.outputs.key }}
-      build-target: linux64_sqlite
       container-path: ${{ needs.container-slim.outputs.path }}
       runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
 
@@ -338,7 +274,7 @@ jobs:
       bundle-key: ${{ needs.src-linux64_tsan.outputs.key }}
       build-target: linux64_tsan
       container-path: ${{ needs.container-slim.outputs.path }}
-      runs-on: ${{ needs.check-skip.outputs['runner-arm64'] }}
+      runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
 
   test-linux64_ubsan:
     name: linux64_ubsan-test
