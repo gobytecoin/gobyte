@@ -40,6 +40,14 @@
 #include <stdint.h>  /* uintptr_t, uint32_t, uint64_t */
 
 /*
+ * Internal helpers for the C implementation (neoscrypt.c) only. C++ files
+ * include this header through hash.h; these generic names (uint, MIN, MAX,
+ * BLOCK_SIZE, ROTL32, ...) would clash with their own definitions, for
+ * example ROTL32() in hash.cpp. The public API below uses plain C types.
+ */
+#if !defined(__cplusplus)
+
+/*
  * Portable type aliases used throughout the NeoScrypt implementation.
  *
  * NOTE: POSIX (<sys/types.h>) may also define `uint` when _BSD_SOURCE or
@@ -109,6 +117,8 @@ typedef uchar hash_digest[DIGEST_SIZE];
         U32TO8_BE((p),     (uint)((v) >> 32)); \
         U32TO8_BE((p) + 4, (uint)((v)       )); \
     } while(0)
+
+#endif /* !defined(__cplusplus) */
 
 /*
  * Public API — wrapped in extern "C" so the header is usable from both
