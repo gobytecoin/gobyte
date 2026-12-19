@@ -123,6 +123,7 @@ test/cache/*
 .project
 .autotools
 /doc/doxygen/
+claude-stuff
 
 libgobyteconsensus.pc
 contrib/devtools/split-debug.sh
