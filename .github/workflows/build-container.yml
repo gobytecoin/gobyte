@@ -173,10 +173,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
         with:
+          # Full checkout: inputs.file starts with "./", which a sparse-checkout pattern doesn't match
           persist-credentials: false
-          sparse-checkout: |
-            ${{ inputs.file }}
-          sparse-checkout-cone-mode: false
 
       # The images are private, so looking one up needs the run's token (read-only on pull requests).
       # If the login fails, the lookup below falls back to the base branch's image.
