@@ -418,8 +418,9 @@ The rules come from `CONTRIBUTING.md`, `.github/workflows/`, `contrib/devtools/g
   into `master` (`prevent-master-pr.yml` fails it).
 - `develop`: the default branch and the target of all PRs (0.17.x work).
 - `v16.2.x`: 0.16 maintenance on upstream.
-- Remotes: `upstream` (gobytecoin/gobyte) is the official repository and is **never pushed to**.
-  `origin` is the contributor's fork, where PR branches live.
+- Remotes: `upstream` (gobytecoin/gobyte) is the official repository. Nothing is pushed to it except
+  the merge commits that `contrib/devtools/github-merge.py` creates. `origin` is the contributor's
+  fork, where PR branches live.
 
 ### Working on a change
 1. Update `develop` from `upstream/develop` (`git pull --ff-only`).
@@ -444,6 +445,8 @@ The rules come from `CONTRIBUTING.md`, `.github/workflows/`, `contrib/devtools/g
   `contrib/devtools/github-merge.py`. The script builds the merge locally, shows the diff, runs the
   configured test command, signs and pushes.
 - Code changes go only in non-merge commits. A merge commit never contains extra edits.
+- Merging into `develop` happens **only** through `github-merge.py`. Never use direct pushes, GitHub's
+  merge button, or squash or rebase merges.
 - `merge-check.yml` requires that `master` can still fast-forward to `develop` plus the PR. If it
   can't, the PR gets the "needs rebase" label.
 - After a release, `master` is fast-forwarded to the release commit and then merged back into
