@@ -98,7 +98,7 @@ make -j"$(nproc)"
 ./configure --enable-lcov           # Enable code coverage
 ./configure --enable-werror         # Treat warnings as errors
 ./configure --with-sanitizers=address,undefined   # Address/undefined sanitizers
-./configure --disable-wallet --with-gui=no --disable-zmq   # Fast node-only build
+./configure --disable-wallet --with-gui=no --disable-zmq   # Fast node-only build (no functional tests)
 ```
 
 ### Building With depends
@@ -121,8 +121,16 @@ src/test/test_gobyte --help                   # Show available options
 ```
 
 ### Running Functional Tests
+Functional tests need a build with the wallet, utils and `gobyted` enabled. With the node-only
+configuration, `test_runner.py` reports that no tests can run. Many GoByte tests also need the
+`gobyte_hash` Python module (see `test/README.md`):
+
 ```bash
-test/functional/test_runner.py                # Run all functional tests
+git clone https://github.com/gobytecoin/gobyte_hash && (cd gobyte_hash && python3 setup.py install)
+```
+
+```bash
+test/functional/test_runner.py                # Run the base set of functional tests
 test/functional/test_runner.py --extended     # Run extended tests
 test/functional/test_runner.py feature_llmq_signing.py   # Run a specific test
 test/functional/test_runner.py --coverage     # Track RPC coverage
