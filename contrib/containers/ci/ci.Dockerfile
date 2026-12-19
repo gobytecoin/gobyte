@@ -24,6 +24,9 @@ RUN set -ex; \
     g++-x86-64-linux-gnu \
     gawk \
     gettext \
+    imagemagick \
+    librsvg2-bin \
+    libtiff-tools \
     libtinfo6 \
     libtool \
     m4 \
