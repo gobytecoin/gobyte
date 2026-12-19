@@ -178,6 +178,16 @@ jobs:
             ${{ inputs.file }}
           sparse-checkout-cone-mode: false
 
+      # The images are private, so looking one up needs the run's token (read-only on pull requests).
+      # If the login fails, the lookup below falls back to the base branch's image.
+      - name: Login to GitHub Container Registry
+        continue-on-error: true
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Resolve image
         id: resolve
         env:
