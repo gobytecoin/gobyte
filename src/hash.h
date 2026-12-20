@@ -17,6 +17,7 @@
 
 #include <crypto/neoscrypt.h>
 
+#include <cassert>
 #include <vector>
 
 typedef uint256 ChainCode;
@@ -310,7 +311,10 @@ inline uint256 HashNeoscrypt(const T1 pbegin, const T1 pend)
 
 {
     uint256 hash;
-    neoscrypt((unsigned char*)&pbegin[0], reinterpret_cast<unsigned char*>(&hash), (unsigned int)0x0);
+    // Profile 0x0 cannot fail. If it ever did, stop here: a failed call
+    // leaves `hash` unset, and that must never be treated as proof of work.
+    const int ret = neoscrypt((unsigned char*)&pbegin[0], reinterpret_cast<unsigned char*>(&hash), (unsigned int)0x0);
+    assert(ret == 0);
     return hash;
 }
 
