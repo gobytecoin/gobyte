@@ -32,7 +32,5 @@ export TEST_RUNNER_EXTRA="--extended --exclude feature_pruning,feature_dbcrash,w
 export TEST_RUNNER_EXTRA="${TEST_RUNNER_EXTRA}"  # Timeouts are already scaled by TEST_RUNNER_TIMEOUT_FACTOR (default 4)
 export GOAL="install"
 export BITCOIN_CONFIG="--enable-zmq --with-sanitizers=thread CC=clang-19 CXX=clang++-19 CXXFLAGS='-g'"
-# No -DDEBUG_LOCKCONTENTION: on 0.17 sync.cpp does not include the config header, so it never sees
-# HAVE_THREAD_LOCAL and fails its static_assert
-export CPPFLAGS="-DARENA_DEBUG -DDEBUG_LOCKORDER"
+export CPPFLAGS="-DARENA_DEBUG -DDEBUG_LOCKORDER -DDEBUG_LOCKCONTENTION"
 export PYZMQ=true
