@@ -2,9 +2,16 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
+#include <crypto/neoscrypt.h>
 #include <primitives/block.h>
 #include <test/test_gobyte.h>
 #include <uint256.h>
+#include <utilstrencodings.h>
+
+#include <array>
+#include <cstdint>
+#include <string>
+#include <vector>
 
 #include <boost/test/unit_test.hpp>
 
@@ -66,6 +73,113 @@ BOOST_AUTO_TEST_CASE(known_block_hashes)
         header.nNonce = v.nonce;
         BOOST_CHECK_MESSAGE(header.GetHash() == uint256S(v.expected_hash),
                             v.name << ": got " << header.GetHash().ToString() << ", expected " << v.expected_hash);
+    }
+}
+
+namespace {
+std::vector<unsigned char> Bytes(size_t len)
+{
+    std::vector<unsigned char> v(len);
+    for (size_t i = 0; i < len; ++i)
+        v[i] = static_cast<unsigned char>(i);
+    return v;
+}
+
+struct ProfileVector {
+    unsigned int profile;
+    const char* expected_hex;
+};
+
+// Input is the bytes 0x00..0x4f. Expected outputs come from the NeoScrypt code
+// that shipped in GoByte 0.16.x, built with Clang 18, Clang 21 and GCC 12 (all
+// three agree; that code hashes the mainnet genesis correctly with these
+// compilers). Profiles other than 0x0 are not used by GoByte, but they must
+// keep their meaning: bit 0 selects Salsa20/8 with N=1024, r=1, and bit 31
+// overrides N and r from bits 8-12 (N = 2^(n+1)) and 5-7 (r = 2^r).
+const ProfileVector PROFILE_VECTORS[] = {
+    {0x00000000, "7258961afb33fd12d00cacb8d63f4f4f52bb6917043865dd24a08f578853122d"},
+    {0x00000001, "e7b750adf02489d88d7ee8e76009516ce44d36c4a07d7cfae4c4cba498a64b3c"},
+    {0x80000320, "20ddbfb5c9ec4f6c1dd6803a8e33fec881e83090ace575cb1e7a96712afef827"}, // N=16, r=2
+    {0x80000400, "6ea5d7654dbb9fe61d88711bf47a3dbb13bad9e13bb5e9515aea58918bafffe8"}, // N=32, r=1
+    {0x80000021, "bf8e4945f615395bdea3e9c6fc0d03bd6bb48047b69642b2af85c2b61f3ad7b8"}, // Salsa20/8, N=2, r=2
+};
+} // namespace
+
+BOOST_AUTO_TEST_CASE(profiles)
+{
+    const std::vector<unsigned char> input = Bytes(80);
+    for (const ProfileVector& v : PROFILE_VECTORS) {
+        std::array<unsigned char, 32> out{};
+        BOOST_CHECK_EQUAL(neoscrypt(input.data(), out.data(), v.profile), 0);
+        BOOST_CHECK_MESSAGE(HexStr(out) == v.expected_hex,
+                            "profile " << v.profile << ": got " << HexStr(out) << ", expected " << v.expected_hex);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(profiles_reject_oversized_parameters)
+{
+    const std::vector<unsigned char> input = Bytes(80);
+    // N=2^22, r=8 needs 4 GiB of scratch: the size wraps to a few KiB in
+    // 32-bit size_t arithmetic. N=2^32 does not fit in 32 bits at all.
+    for (const unsigned int profile : {0x80001560u, 0x80001F00u}) {
+        std::array<unsigned char, 32> out;
+        out.fill(0xAA);
+        BOOST_CHECK_MESSAGE(neoscrypt(input.data(), out.data(), profile) != 0, "profile " << profile << " accepted");
+        // A rejected call must not write anything that could pass for a hash.
+        for (const unsigned char b : out)
+            BOOST_CHECK_EQUAL(b, 0xAA);
+    }
+}
+
+namespace {
+struct Blake2sVector {
+    size_t input_len;
+    size_t key_len;
+    unsigned char out_len;
+    const char* expected_hex;
+};
+
+// Input and key are the bytes 0x00, 0x01, ... Expected digests come from
+// Python's hashlib.blake2s(input, key=key, digest_size=out_len) (RFC 7693);
+// the first one is also the first keyed BLAKE2s known-answer test published
+// with the reference implementation.
+const Blake2sVector BLAKE2S_VECTORS[] = {
+    {0, 32, 32, "48a8997da407876b3d79c0d92325ad3b89cbb754d86ab71aee047ad345fd2c49"},
+    {64, 32, 32, "8975b0577fd35566d750b362b0897a26c399136df07bababbde6203ff2954ed4"},
+    {65, 32, 32, "21fe0ceb0052be7fb0f004187cacd7de67fa6eb0938d927677f2398c132317a8"},
+    {255, 32, 32, "3fb735061abc519dfe979e54c1ee5bfad0a9d858b3315bad34bde999efd724dd"},
+    {80, 16, 16, "d91e27bc72cc3b3a158fef2dcc998722"},
+};
+} // namespace
+
+BOOST_AUTO_TEST_CASE(blake2s_keyed)
+{
+    for (const Blake2sVector& v : BLAKE2S_VECTORS) {
+        const std::vector<unsigned char> input = Bytes(v.input_len);
+        const std::vector<unsigned char> key = Bytes(v.key_len);
+        std::vector<unsigned char> out(v.out_len);
+        BOOST_CHECK_EQUAL(neoscrypt_blake2s(input.data(), input.size(), key.data(), key.size(), out.data(), v.out_len), 0);
+        BOOST_CHECK_MESSAGE(HexStr(out) == v.expected_hex, "input " << v.input_len << ", key " << v.key_len << ": got "
+                                                                    << HexStr(out) << ", expected " << v.expected_hex);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(blake2s_rejects_invalid_lengths)
+{
+    // BLAKE2s keys and digests are at most 32 bytes (RFC 7693), and a digest
+    // has at least 1 byte.
+    const std::vector<unsigned char> input = Bytes(64);
+    const std::vector<unsigned char> key = Bytes(64);
+    const struct {
+        unsigned char key_len;
+        unsigned char out_len;
+    } cases[] = {{33, 32}, {64, 32}, {32, 33}, {32, 64}, {32, 0}};
+    for (const auto& c : cases) {
+        std::vector<unsigned char> out(64, 0xAA);
+        BOOST_CHECK_MESSAGE(neoscrypt_blake2s(input.data(), input.size(), key.data(), c.key_len, out.data(), c.out_len) != 0,
+                            "key " << int{c.key_len} << ", digest " << int{c.out_len} << " accepted");
+        for (const unsigned char b : out)
+            BOOST_CHECK_EQUAL(b, 0xAA);
     }
 }
 
