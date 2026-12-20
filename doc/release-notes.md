@@ -53,6 +53,17 @@ is not recommended.
 Notable changes
 ===============
 
+Negative transaction versions are rejected
+------------------------------------------
+A transaction's `nVersion` and `nType` share one 32-bit field. Earlier releases
+re-serialized a transaction with a negative `nVersion` with different bytes than
+it was received with, so nodes could disagree about a block containing one.
+This release serializes the field exactly as received and adds a consensus rule:
+once DIP0003 is active, a transaction with a negative `nVersion` is invalid
+(`bad-txns-version`). No such transaction exists on mainnet or testnet, so no
+activation height is needed and existing blocks stay valid. Miners and
+masternodes must upgrade. This is a backport of the Dash Core v23.1.9 fix.
+
 Opcode updates
 --------------
 Several opcodes have been reactivated/introduced to broaden the functionality
