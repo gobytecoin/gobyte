@@ -11,6 +11,7 @@
 #include <consensus/tx_verify.h>
 #include <consensus/validation.h>
 #include <core_io.h>
+#include <crypto/common.h>
 #include <key.h>
 #include <keystore.h>
 #include <policy/policy.h>
@@ -19,6 +20,7 @@
 #include <utilstrencodings.h>
 #include <validation.h>
 
+#include <limits>
 #include <map>
 #include <string>
 
@@ -274,6 +276,42 @@ SetupDummyInputs(CBasicKeyStore& keystoreRet, CCoinsViewCache& coinsRet)
     AddCoins(coinsRet, dummyTransactions[1], 0);
 
     return dummyTransactions;
+}
+
+BOOST_AUTO_TEST_CASE(tx_version_type_roundtrip)
+{
+    // nVersion and nType share one 32-bit wire field; a negative nVersion must not sign-extend over nType,
+    // and a negative nType must keep its raw bits
+    const std::vector<std::pair<int16_t, int16_t>> cases{
+        {-1, TRANSACTION_NORMAL}, {-1, -1}, {std::numeric_limits<int16_t>::min(), TRANSACTION_NORMAL}, {1, -23057}};
+    for (const auto& c : cases) {
+        const int16_t version = c.first;
+        const int16_t type = c.second;
+        CMutableTransaction tx;
+        tx.nVersion = version;
+        tx.nType = type;
+        CDataStream mutable_stream(SER_NETWORK, PROTOCOL_VERSION);
+        mutable_stream << tx;
+        CDataStream stream(SER_NETWORK, PROTOCOL_VERSION);
+        stream << CTransaction(tx);
+        BOOST_CHECK_EQUAL(HexStr(stream.begin(), stream.end()), HexStr(mutable_stream.begin(), mutable_stream.end()));
+
+        // The low half of the wire field holds nVersion's raw bits, the high half nType's
+        const uint32_t expected = uint32_t{static_cast<uint16_t>(version)} | (uint32_t{static_cast<uint16_t>(type)} << 16);
+        BOOST_REQUIRE(stream.size() >= 4);
+        BOOST_CHECK_EQUAL(ReadLE32(reinterpret_cast<const unsigned char*>(stream.data())), expected);
+
+        // serialize -> deserialize -> serialize gives the same bytes and the same hash
+        const std::string hex = HexStr(stream.begin(), stream.end());
+        CMutableTransaction tx_read;
+        stream >> tx_read;
+        BOOST_CHECK_EQUAL(tx_read.nVersion, version);
+        BOOST_CHECK_EQUAL(tx_read.nType, type);
+        CDataStream restream(SER_NETWORK, PROTOCOL_VERSION);
+        restream << CTransaction(tx_read);
+        BOOST_CHECK_EQUAL(HexStr(restream.begin(), restream.end()), hex);
+        BOOST_CHECK(CTransaction(tx_read).GetHash() == CTransaction(tx).GetHash());
+    }
 }
 
 BOOST_AUTO_TEST_CASE(test_Get)
