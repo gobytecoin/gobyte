@@ -140,6 +140,18 @@ BOOST_AUTO_TEST_CASE(get_next_work)
     BOOST_CHECK_EQUAL(GetNextWorkRequired(&blockIndexLast, &blockHeader, chainParamsDev->GetConsensus()), 0x207fffff); // Block #123457 has 0x207fffff
 }
 
+/* GoByte never used Kimoto Gravity Well: every network goes straight from the BTC retarget to Dark Gravity Wave */
+BOOST_AUTO_TEST_CASE(no_kgw_on_any_network)
+{
+    for (const auto& network : {CBaseChainParams::MAIN, CBaseChainParams::TESTNET, CBaseChainParams::DEVNET, CBaseChainParams::REGTEST}) {
+        const auto chainParams = CreateChainParams(network);
+        const auto& consensus = chainParams->GetConsensus();
+        BOOST_CHECK_MESSAGE(consensus.nPowKGWHeight == consensus.nPowDGWHeight, network + ": nPowKGWHeight != nPowDGWHeight");
+    }
+    // Mainnet switched to DGW at block 700
+    BOOST_CHECK_EQUAL(CreateChainParams(CBaseChainParams::MAIN)->GetConsensus().nPowDGWHeight, 700);
+}
+
 /* Test the constraint on the upper bound for next work */
 // BOOST_AUTO_TEST_CASE(get_next_work_pow_limit)
 // {
