@@ -132,24 +132,27 @@ extern "C" {
  * neoscrypt - NeoScrypt proof-of-work hash function.
  *
  * password    : 80-byte block header (used as both password and salt).
- * output      : 32-byte output buffer.  On any internal failure (OOM)
- *               the buffer is zeroed before returning.
+ * output      : 32-byte output buffer.
  * profile     : algorithm selector — GoByte always passes 0x0
  *               (NeoScrypt with FastKDF-BLAKE2s, Salsa20/20, ChaCha20/20).
+ *
+ * Returns 0 on success. Returns -1 and leaves `output` untouched if a
+ * custom profile (bit 31) asks for too much memory or the memory cannot be
+ * allocated. Profile 0x0 runs in a fixed stack buffer and never fails.
  */
-void neoscrypt(const unsigned char *password, unsigned char *output,
-               unsigned int profile);
+int neoscrypt(const unsigned char *password, unsigned char *output,
+              unsigned int profile);
 
 /*
  * neoscrypt_blake2s - single-call BLAKE2s with key.
  *
  * Produces `output_size` bytes of keyed hash into `output`.
- * key_size and output_size must both be <= BLOCK_SIZE (64).
- * Keys longer than BLOCK_SIZE are silently truncated.
+ * Returns 0 on success. Returns -1 and leaves `output` untouched when
+ * key_size is above 32 or output_size is not in 1..32 (RFC 7693 limits).
  */
-void neoscrypt_blake2s(const void *input,       const unsigned int  input_size,
-                       const void *key,         const unsigned char key_size,
-                       void       *output,      const unsigned char output_size);
+int neoscrypt_blake2s(const void *input,       const unsigned int  input_size,
+                      const void *key,         const unsigned char key_size,
+                      void       *output,      const unsigned char output_size);
 
 /*
  * Low-level memory primitives.

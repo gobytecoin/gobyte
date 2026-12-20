@@ -28,7 +28,7 @@
  */
 
 #include <stdint.h>   /* uintptr_t */
-#include <stdlib.h>   /* malloc, free */
+#include <stdlib.h>   /* malloc, free (large custom profiles only) */
 #include <string.h>   /* memcpy, memmove */
 
 #include "neoscrypt.h"
@@ -1521,18 +1521,26 @@ static void blake2s_update(blake2s_state *S, const uchar *input,
     }
 }
 
+/* BLAKE2s limits (RFC 7693 section 2.1) */
+#define BLAKE2S_KEY_MAX    32U
+#define BLAKE2S_DIGEST_MAX 32U
+
 /*
  * neoscrypt_blake2s - single-call keyed BLAKE2s.
  *
  * Produces output_size bytes of hash into output.
- * key_size must be <= BLOCK_SIZE (64); keys longer than BLOCK_SIZE are
- * silently truncated to BLOCK_SIZE.
+ * Returns 0 on success. Returns -1 without touching output when key_size
+ * is above 32 or output_size is not in 1..32 (RFC 7693 limits).
  */
-void neoscrypt_blake2s(const void *input, const uint input_size,
+int neoscrypt_blake2s(const void *input, const uint input_size,
   const void *key, const uchar key_size, void *output, const uchar output_size) {
     uchar block[BLOCK_SIZE];
     blake2s_param P[1];
     blake2s_state S[1];
+
+    if(key_size > BLAKE2S_KEY_MAX || output_size == 0 ||
+      output_size > BLAKE2S_DIGEST_MAX)
+        return -1;
 
     /* Initialise the parameter block */
     neoscrypt_erase(P, 32);
@@ -1548,10 +1556,7 @@ void neoscrypt_blake2s(const void *input, const uint input_size,
 
     /* Absorb the key block (zero-padded to BLOCK_SIZE) */
     neoscrypt_erase(block, BLOCK_SIZE);
-    {
-        uchar klen = (key_size > BLOCK_SIZE) ? (uchar)BLOCK_SIZE : key_size;
-        neoscrypt_copy(block, key, klen);
-    }
+    neoscrypt_copy(block, key, key_size);
     blake2s_update(S, block, BLOCK_SIZE);
 
     /* Absorb the message */
@@ -1571,6 +1576,7 @@ void neoscrypt_blake2s(const void *input, const uint input_size,
 
     /* Write the first output_size bytes of h[] as the digest */
     neoscrypt_copy(output, S->h, output_size);
+    return 0;
 }
 
 
@@ -1582,12 +1588,22 @@ void neoscrypt_blake2s(const void *input, const uint input_size,
 
 #define FASTKDF_BUFFER_SIZE 256U
 
+/* Work space of neoscrypt_fastkdf(): 2 * 256 + 64 + 32 + 32 = 704 bytes */
+#define FASTKDF_WORK_SIZE (2U * FASTKDF_BUFFER_SIZE + 64U + 32U + 32U)
+
 /*
  * neoscrypt_fastkdf - FastKDF with BLAKE2s as PRF.
  *
  * FASTKDF_BUFFER_SIZE must be a power of 2.
- * password_len, salt_len, and output_len must not exceed FASTKDF_BUFFER_SIZE.
+ * password_len and salt_len are capped at FASTKDF_BUFFER_SIZE, and so is
+ * output_len (bytes past it are not written).
  * prf_output_size must be <= prf_key_size.
+ * Returns 0 on success, -1 without touching output if password_len or
+ * salt_len is 0.
+ *
+ * The work space is a fixed buffer on the stack, as in GoByte 0.16, so the
+ * function cannot fail for lack of memory. It is only accessed byte-wise;
+ * uint[] just gives it word alignment.
  *
  * Stack layout (relative to 64-byte-aligned base A):
  *
@@ -1597,34 +1613,24 @@ void neoscrypt_blake2s(const void *input, const uint input_size,
  *   B[ 256..287]: extended PRF key window (prf_key_size = 32 bytes)
  *   prf_output[608..639]: PRF output workspace (prf_output_size = 32 bytes)
  */
-void neoscrypt_fastkdf(const uchar *password, uint password_len,
+int neoscrypt_fastkdf(const uchar *password, uint password_len,
   const uchar *salt, uint salt_len, uint N, uchar *output, uint output_len) {
     const uintptr_t stack_align = 0x40;
     const uint kdf_buf_size = FASTKDF_BUFFER_SIZE,
       prf_input_size = 64, prf_key_size = 32, prf_output_size = 32;
     uint bufptr, a, b, i, j;
     uchar *A, *B, *prf_input, *prf_key, *prf_output;
-    uchar *stack;
+    uint stack[(FASTKDF_WORK_SIZE + 0x40U) / sizeof(uint)];
 
-    const size_t stack_size = (size_t)(2U * kdf_buf_size + prf_input_size
-      + prf_key_size + prf_output_size) + (size_t)stack_align;
-    stack = (uchar *)malloc(stack_size);
-    if(!stack) {
-        neoscrypt_erase(output, output_len);
-        return;
-    }
+    if(password_len == 0 || salt_len == 0)
+        return -1;
 
-    A          = (uchar *)(((uintptr_t)stack & ~(stack_align - 1U)) + stack_align);
+    A          = (uchar *)(((uintptr_t)stack + (stack_align - 1U)) & ~(stack_align - 1U));
     B          = &A[kdf_buf_size + prf_input_size];
     prf_output = &A[2U * kdf_buf_size + prf_input_size + prf_key_size];
 
     /* Initialise the password buffer */
     if(password_len > kdf_buf_size) password_len = kdf_buf_size;
-    if(password_len == 0) {
-        free(stack);
-        neoscrypt_erase(output, output_len);
-        return;
-    }
 
     a = kdf_buf_size / password_len;
     for(i = 0; i < a; i++)
@@ -1636,11 +1642,6 @@ void neoscrypt_fastkdf(const uchar *password, uint password_len,
 
     /* Initialise the salt buffer */
     if(salt_len > kdf_buf_size) salt_len = kdf_buf_size;
-    if(salt_len == 0) {
-        free(stack);
-        neoscrypt_erase(output, output_len);
-        return;
-    }
 
     a = kdf_buf_size / salt_len;
     for(i = 0; i < a; i++)
@@ -1685,7 +1686,7 @@ void neoscrypt_fastkdf(const uchar *password, uint password_len,
         neoscrypt_copy(&output[a], &B[0], output_len - a);
     }
 
-    free(stack);
+    return 0;
 }
 
 #else /* OPT */
@@ -1711,38 +1712,25 @@ static const uint blake2s_IV_P_XOR[8] = {
 
 /*
  * neoscrypt_fastkdf_opt - performance-optimised FastKDF with BLAKE2s
- * integrated (no intermediate malloc for the PRF state).
+ * integrated.
  *
- * Stack layout (relative to 64-byte-aligned base A, 864 bytes total):
+ * Work space (fixed, on the stack, so the function cannot fail):
  *
- *   Offset   Size   Region
- *   ------   ----   ------
- *        0    320   A: password buffer (256 circular + 64 extended)
- *      320    288   B: salt buffer (256 circular + 32 extended key)
- *      608    256   S: blake2s_state (256 bytes, per _Static_assert)
- *
- * S is addressed via blake2s_state* so field accesses are typed and the
- * compiler can reason about aliasing correctly (C99 §6.3.2.3 permits
- * conversion between object pointer types through void*).
+ *   A[  0..319]: password buffer (256 circular + 64 extended)
+ *   B = A + 320, B[0..287]: salt buffer (256 circular + 32 extended key)
+ *   S: BLAKE2s state, a separate blake2s_state object so that its fields
+ *      are always accessed through their own type.
  */
 void neoscrypt_fastkdf_opt(const uchar *password, const uchar *salt,
   uchar *output, uint mode) {
     const uintptr_t stack_align = 0x40;
     uint bufptr, output_len, i, j;
     uchar *A, *B;
-    blake2s_state *S;
-    uchar *stack;
+    blake2s_state S[1];
+    uint stack[(608U + 0x40U) / sizeof(uint)];
 
-    const size_t stack_size = 864U + (size_t)stack_align;
-    stack = (uchar *)malloc(stack_size);
-    if(!stack) {
-        neoscrypt_erase(output, mode ? 32U : 256U);
-        return;
-    }
-
-    A = (uchar *)(((uintptr_t)stack & ~(stack_align - 1U)) + stack_align);
+    A = (uchar *)(((uintptr_t)stack + (stack_align - 1U)) & ~(stack_align - 1U));
     B = &A[320];
-    S = (blake2s_state *)(void *)&A[608];
 
     neoscrypt_copy(&A[0],   &password[0], 80);
     neoscrypt_copy(&A[80],  &password[0], 80);
@@ -1815,7 +1803,6 @@ void neoscrypt_fastkdf_opt(const uchar *password, const uchar *salt,
         neoscrypt_copy(&output[i], &B[0], output_len - i);
     }
 
-    free(stack);
 }
 
 #endif /* ASM */
@@ -1908,6 +1895,16 @@ static void neoscrypt_blkmix(uint *X, uint *Y, uint r, uint mixmode) {
 }
 
 
+/* Work space of the default profile 0x0 (N = 128, r = 2): 33,536 bytes */
+#define NEOSCRYPT_DEFAULT_WORK_SIZE ((128U + 3U) * 2U * 2U * BLOCK_SIZE)
+/* Largest work space neoscrypt() accepts for a custom profile: 2 GiB */
+#define NEOSCRYPT_MAX_WORK_SIZE 0x80000000U
+
+/* A checked work_size plus alignment always fits in size_t */
+#if SIZE_MAX < (NEOSCRYPT_MAX_WORK_SIZE + 0x40U)
+#error "size_t is too small for NEOSCRYPT_MAX_WORK_SIZE"
+#endif
+
 /*
  * neoscrypt - NeoScrypt proof-of-work hash function.
  *
@@ -1919,57 +1916,61 @@ static void neoscrypt_blkmix(uint *X, uint *Y, uint r, uint mixmode) {
  * profile bits 7-5 : rfactor  (r = 1 << rfactor, max 128)
  * profile bits 12-8: Nfactor  (N = 2 ^ (Nfactor+1), max 2^31)
  * profile bits 30-13: reserved
+ * Bits 0 and 31 are independent: with both set, Salsa20/8 runs with the
+ * custom N and r.
  *
- * On any failure (OOM, invalid parameters) output is zeroed before
- * returning to prevent the caller from propagating uninitialised data
- * into block validation logic.
+ * Returns 0 on success. Returns -1 without touching output if the profile
+ * asks for more than NEOSCRYPT_MAX_WORK_SIZE of work space or if memory
+ * for a large custom profile cannot be allocated. The default profile 0x0,
+ * the only one GoByte uses, runs in a fixed stack buffer (as in GoByte
+ * 0.16) and never fails.
  */
-void neoscrypt(const uchar *password, uchar *output, uint profile) {
+int neoscrypt(const uchar *password, uchar *output, uint profile) {
     const uintptr_t stack_align = 0x40;
     uint N = 128, r = 2, dblmix = 1, mixmode = 0x14;
     uint kdf, i, j;
     uint *X, *Y, *Z, *V;
-    size_t stack_size;
-    uchar *stack;
+    /* uint[] because the work space is read as 32-bit words */
+    uint stack[(NEOSCRYPT_DEFAULT_WORK_SIZE + 0x40U) / sizeof(uint)];
+    uint *heap = NULL;
+    uint64_t work_size;
+    int ret = 0;
 
     if(profile & 0x1) {
         N       = 1024;
         r       = 1;
         dblmix  = 0;
         mixmode = 0x08;
-    } else if(profile >> 31) {
+    }
+
+    if(profile >> 31) {
         uint nfactor = (profile >>  8) & 0x1F;
         uint rfactor = (profile >>  5) & 0x7;
 
-        N = (nfactor < 31) ? (1U << (nfactor + 1)) : 0x80000000U;
-        r = (rfactor <  7) ? (1U << rfactor)        : 128U;
-        if(N < 2) N = 2;
-        if(r < 1) r = 1;
+        /* N = 2^32 does not fit in uint */
+        if(nfactor == 31)
+            return -1;
+        N = 1U << (nfactor + 1);
+        r = 1U << rfactor;
     }
 
     /*
-     * Guard against parameter combinations that overflow size_t before
-     * any multiplication.  N and r are independently bounded first, then
-     * the product is capped at 2 GiB to prevent OOM on 32-bit builds.
+     * X, Z, Y and the N-entry table V take (N + 3) * r * 2 * BLOCK_SIZE
+     * bytes. Compute it in 64 bits so it cannot wrap around where size_t
+     * has 32 bits.
      */
-    if(N > 0x800000U || r > 128U) {
-        neoscrypt_erase(output, 32);
-        return;
-    }
-    stack_size = (size_t)(N + 3U) * (size_t)r * 2U * BLOCK_SIZE
-               + (size_t)stack_align;
-    if(stack_size > 0x80000000U) {
-        neoscrypt_erase(output, 32);
-        return;
-    }
+    work_size = ((uint64_t)N + 3U) * r * 2U * BLOCK_SIZE;
+    if(work_size > NEOSCRYPT_MAX_WORK_SIZE)
+        return -1;
 
-    stack = (uchar *)malloc(stack_size);
-    if(!stack) {
-        neoscrypt_erase(output, 32);
-        return;
+    if(work_size <= NEOSCRYPT_DEFAULT_WORK_SIZE) {
+        X = (uint *)(((uintptr_t)stack + (stack_align - 1U)) & ~(stack_align - 1U));
+    } else {
+        heap = (uint *)malloc((size_t)work_size + (size_t)stack_align);
+        if(!heap)
+            return -1;
+        X = (uint *)(((uintptr_t)heap + (stack_align - 1U)) & ~(stack_align - 1U));
     }
-
-    X = (uint *)(((uintptr_t)stack & ~(stack_align - 1U)) + stack_align);
     Z = &X[32U * r];          /* Copy of X for the ChaCha pass             */
     Y = &X[64U * r];          /* Temporary work space (r * 2 * BLOCK_SIZE) */
     V = &X[96U * r];          /* Scratch table: N * r * 2 * BLOCK_SIZE     */
@@ -1988,7 +1989,7 @@ void neoscrypt(const uchar *password, uchar *output, uint profile) {
 #ifdef OPT
             neoscrypt_fastkdf_opt(password, password, (uchar *)X, 0);
 #else
-            neoscrypt_fastkdf(password, 80, password, 80, 32,
+            ret = neoscrypt_fastkdf(password, 80, password, 80, 32,
               (uchar *)X, r * 2U * BLOCK_SIZE);
 #endif
             break;
@@ -2007,6 +2008,10 @@ void neoscrypt(const uchar *password, uchar *output, uint profile) {
             break;
 #endif
     }
+
+    /* Never mix a work space the first KDF did not fill */
+    if(ret)
+        goto out;
 
     /*
      * NeoScrypt: run ChaCha SMix first, Salsa SMix second, then XOR.
@@ -2051,7 +2056,7 @@ void neoscrypt(const uchar *password, uchar *output, uint profile) {
 #ifdef OPT
             neoscrypt_fastkdf_opt(password, (uchar *)X, output, 1);
 #else
-            neoscrypt_fastkdf(password, 80, (uchar *)X,
+            ret = neoscrypt_fastkdf(password, 80, (uchar *)X,
               r * 2U * BLOCK_SIZE, 32, output, 32);
 #endif
             break;
@@ -2071,7 +2076,9 @@ void neoscrypt(const uchar *password, uchar *output, uint profile) {
 #endif
     }
 
-    free(stack);
+out:
+    free(heap);
+    return ret;
 }
 
 #endif /* !ASM */
@@ -2309,12 +2316,10 @@ static const uint blake2s_IV_P_XOR_4way[32] = {
 void neoscrypt_blake2s_4way(const uchar *input, const uchar *key, uchar *output) {
     const uintptr_t stack_align = 0x40;
     uint *T;
-    uchar *stack;
+    /* Fixed work space, so the function cannot fail and leave output stale */
+    uint stack[(704U + 0x40U) / sizeof(uint)];
 
-    const size_t stack_size = 704U + (size_t)stack_align;
-    stack = (uchar *)malloc(stack_size);
-    if(!stack) return;
-    T = (uint *)(((uintptr_t)stack & ~(stack_align - 1U)) + stack_align);
+    T = (uint *)(((uintptr_t)stack + (stack_align - 1U)) & ~(stack_align - 1U));
 
     neoscrypt_copy(&T[0],  blake2s_IV_P_XOR_4way, 128);
     neoscrypt_erase(&T[32], 64);
@@ -2333,7 +2338,6 @@ void neoscrypt_blake2s_4way(const uchar *input, const uchar *key, uchar *output)
 
     neoscrypt_unpack_4way(&output[0], &T[0], 128);
 
-    free(stack);
 }
 
 
