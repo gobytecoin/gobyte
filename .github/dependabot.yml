@@ -1,0 +1,19 @@
+# Keeps the SHA-pinned GitHub Actions in .github/workflows/ up to date.
+# Dependabot updates the commit SHA and its "# vX.Y.Z" comment together.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    target-branch: "develop"
+    # One pull request per week for all actions
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    # PR titles must pass semantic-pull-request.yml ("ci: bump ...")
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "ci"
