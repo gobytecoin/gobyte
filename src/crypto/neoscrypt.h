@@ -175,6 +175,10 @@ unsigned int cpu_vec_exts(void);
 /*
  * 4-way parallel miner API (requires ASM=1 and MINER_4WAY=1).
  * These are NOT part of the consensus-critical node build.
+ *
+ * `scratchpad` is work space the caller provides. It must be 64-byte aligned
+ * memory without a declared type, for example from malloc() or
+ * aligned_alloc(), because these functions access it as 32-bit words.
  */
 #if defined(ASM) && defined(MINER_4WAY)
 

@@ -201,12 +201,12 @@ typedef struct sha256_hmac_state_t {
 static inline void neoscrypt_hmac_init_sha256(sha256_hmac_state *st,
   const uchar *key, uint keylen) {
     uchar pad[BLOCK_SIZE + DIGEST_SIZE];
-    uint *P = (uint *) pad;
     uint i;
 
-    /* Initialise the pad for the inner loop (ipad = 0x36) */
-    for(i = 0; i < (BLOCK_SIZE >> 2); i++)
-        P[i] = 0x36363636;
+    /* Initialise the pad for the inner loop (ipad = 0x36). Byte stores:
+     * pad[] is a uchar array and must not be written through a uint view. */
+    for(i = 0; i < BLOCK_SIZE; i++)
+        pad[i] = 0x36;
 
     if(keylen <= BLOCK_SIZE) {
         /* XOR the key directly into the pad */
@@ -224,8 +224,8 @@ static inline void neoscrypt_hmac_init_sha256(sha256_hmac_state *st,
     neoscrypt_hash_update_sha256(&st->inner, pad, BLOCK_SIZE);
 
     /* Re-initialise the pad for the outer loop (opad = 0x5C = ipad ^ 0x6A) */
-    for(i = 0; i < (BLOCK_SIZE >> 2); i++)
-        P[i] ^= (0x36363636 ^ 0x5C5C5C5C);
+    for(i = 0; i < BLOCK_SIZE; i++)
+        pad[i] ^= (0x36 ^ 0x5C);
 
     neoscrypt_hash_init_sha256(&st->outer);
     neoscrypt_hash_update_sha256(&st->outer, pad, BLOCK_SIZE);
@@ -494,12 +494,12 @@ typedef struct blake256_hmac_state_t {
 static inline void neoscrypt_hmac_init_blake256(blake256_hmac_state *st,
   const uchar *key, uint keylen) {
     uchar pad[BLOCK_SIZE + DIGEST_SIZE];
-    uint *P = (uint *) pad;
     uint i;
 
-    /* Initialise the pad for the inner loop (ipad = 0x36) */
-    for(i = 0; i < (BLOCK_SIZE >> 2); i++)
-        P[i] = 0x36363636;
+    /* Initialise the pad for the inner loop (ipad = 0x36). Byte stores:
+     * pad[] is a uchar array and must not be written through a uint view. */
+    for(i = 0; i < BLOCK_SIZE; i++)
+        pad[i] = 0x36;
 
     if(keylen <= BLOCK_SIZE) {
         neoscrypt_xor(pad, key, keylen);
@@ -515,8 +515,8 @@ static inline void neoscrypt_hmac_init_blake256(blake256_hmac_state *st,
     neoscrypt_hash_update_blake256(&st->inner, pad, BLOCK_SIZE);
 
     /* Re-initialise the pad for the outer loop (opad = 0x5C) */
-    for(i = 0; i < (BLOCK_SIZE >> 2); i++)
-        P[i] ^= (0x36363636 ^ 0x5C5C5C5C);
+    for(i = 0; i < BLOCK_SIZE; i++)
+        pad[i] ^= (0x36 ^ 0x5C);
 
     neoscrypt_hash_init_blake256(&st->outer);
     neoscrypt_hash_update_blake256(&st->outer, pad, BLOCK_SIZE);
@@ -2356,6 +2356,25 @@ void neoscrypt_blake2s_4way(const uchar *input, const uchar *key, uchar *output)
  *   Bc[640..711]: salt buffer lane 2
  *   Bd[712..783]: salt buffer lane 3
  */
+/*
+ * The lane buffers are indexed by bufptr, which can be any value 0..255, so
+ * 32-bit words in them may be misaligned. Read and write them with memcpy():
+ * same bytes and word order as a direct uint access, without the undefined
+ * behaviour of a misaligned uint lvalue into a uchar buffer.
+ */
+static inline uint neoscrypt_ld32(const uchar *p) {
+    uint w;
+    memcpy(&w, p, sizeof(w));
+    return w;
+}
+
+static inline void neoscrypt_xor32(uchar *p, uint v) {
+    uint w;
+    memcpy(&w, p, sizeof(w));
+    w ^= v;
+    memcpy(p, &w, sizeof(w));
+}
+
 void neoscrypt_fastkdf_4way(const uchar *password, const uchar *salt,
   uchar *output, uchar *scratchpad, const uint mode) {
     uint bufptr_a = 0, bufptr_b = 0, bufptr_c = 0, bufptr_d = 0;
@@ -2435,14 +2454,14 @@ void neoscrypt_fastkdf_4way(const uchar *password, const uchar *salt,
         neoscrypt_erase(&T[32], 64);
 
         for(j = 0; j < 32; j += 8) {
-            T[j + 48] = *((const uint *) &Ba[bufptr_a + j]);
-            T[j + 49] = *((const uint *) &Bb[bufptr_b + j]);
-            T[j + 50] = *((const uint *) &Bc[bufptr_c + j]);
-            T[j + 51] = *((const uint *) &Bd[bufptr_d + j]);
-            T[j + 52] = *((const uint *) &Ba[bufptr_a + j + 4]);
-            T[j + 53] = *((const uint *) &Bb[bufptr_b + j + 4]);
-            T[j + 54] = *((const uint *) &Bc[bufptr_c + j + 4]);
-            T[j + 55] = *((const uint *) &Bd[bufptr_d + j + 4]);
+            T[j + 48] = neoscrypt_ld32(&Ba[bufptr_a + j]);
+            T[j + 49] = neoscrypt_ld32(&Bb[bufptr_b + j]);
+            T[j + 50] = neoscrypt_ld32(&Bc[bufptr_c + j]);
+            T[j + 51] = neoscrypt_ld32(&Bd[bufptr_d + j]);
+            T[j + 52] = neoscrypt_ld32(&Ba[bufptr_a + j + 4]);
+            T[j + 53] = neoscrypt_ld32(&Bb[bufptr_b + j + 4]);
+            T[j + 54] = neoscrypt_ld32(&Bc[bufptr_c + j + 4]);
+            T[j + 55] = neoscrypt_ld32(&Bd[bufptr_d + j + 4]);
         }
         neoscrypt_erase(&T[80], 128);
 
@@ -2450,14 +2469,14 @@ void neoscrypt_fastkdf_4way(const uchar *password, const uchar *salt,
         blake2s_compress_4way(&T[0]);
 
         for(j = 0; j < 64; j += 8) {
-            T[j + 48] = *((const uint *) &Aa[bufptr_a + j]);
-            T[j + 49] = *((const uint *) &Ab[bufptr_b + j]);
-            T[j + 50] = *((const uint *) &Ac[bufptr_c + j]);
-            T[j + 51] = *((const uint *) &Ad[bufptr_d + j]);
-            T[j + 52] = *((const uint *) &Aa[bufptr_a + j + 4]);
-            T[j + 53] = *((const uint *) &Ab[bufptr_b + j + 4]);
-            T[j + 54] = *((const uint *) &Ac[bufptr_c + j + 4]);
-            T[j + 55] = *((const uint *) &Ad[bufptr_d + j + 4]);
+            T[j + 48] = neoscrypt_ld32(&Aa[bufptr_a + j]);
+            T[j + 49] = neoscrypt_ld32(&Ab[bufptr_b + j]);
+            T[j + 50] = neoscrypt_ld32(&Ac[bufptr_c + j]);
+            T[j + 51] = neoscrypt_ld32(&Ad[bufptr_d + j]);
+            T[j + 52] = neoscrypt_ld32(&Aa[bufptr_a + j + 4]);
+            T[j + 53] = neoscrypt_ld32(&Ab[bufptr_b + j + 4]);
+            T[j + 54] = neoscrypt_ld32(&Ac[bufptr_c + j + 4]);
+            T[j + 55] = neoscrypt_ld32(&Ad[bufptr_d + j + 4]);
         }
 
         T[32] = 128; T[33] = 128; T[34] = 128; T[35] = 128;
@@ -2479,14 +2498,14 @@ void neoscrypt_fastkdf_4way(const uchar *password, const uchar *salt,
         bufptr_c &= 0xFF; bufptr_d &= 0xFF;
 
         for(j = 0; j < 32; j += 8) {
-            *((uint *) &Ba[bufptr_a + j])     ^= T[j];
-            *((uint *) &Bb[bufptr_b + j])     ^= T[j + 1];
-            *((uint *) &Bc[bufptr_c + j])     ^= T[j + 2];
-            *((uint *) &Bd[bufptr_d + j])     ^= T[j + 3];
-            *((uint *) &Ba[bufptr_a + j + 4]) ^= T[j + 4];
-            *((uint *) &Bb[bufptr_b + j + 4]) ^= T[j + 5];
-            *((uint *) &Bc[bufptr_c + j + 4]) ^= T[j + 6];
-            *((uint *) &Bd[bufptr_d + j + 4]) ^= T[j + 7];
+            neoscrypt_xor32(&Ba[bufptr_a + j], T[j]);
+            neoscrypt_xor32(&Bb[bufptr_b + j], T[j + 1]);
+            neoscrypt_xor32(&Bc[bufptr_c + j], T[j + 2]);
+            neoscrypt_xor32(&Bd[bufptr_d + j], T[j + 3]);
+            neoscrypt_xor32(&Ba[bufptr_a + j + 4], T[j + 4]);
+            neoscrypt_xor32(&Bb[bufptr_b + j + 4], T[j + 5]);
+            neoscrypt_xor32(&Bc[bufptr_c + j + 4], T[j + 6]);
+            neoscrypt_xor32(&Bd[bufptr_d + j + 4], T[j + 7]);
         }
 
         if(bufptr_a < 32)
