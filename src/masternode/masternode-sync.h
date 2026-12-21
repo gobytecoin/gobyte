@@ -7,6 +7,8 @@
 #include <chain.h>
 #include <net.h>
 
+#include <atomic>
+
 class CMasternodeSync;
 
 static const int MASTERNODE_SYNC_BLOCKCHAIN = 1;
@@ -29,19 +31,19 @@ class CMasternodeSync
 {
 private:
     // Keep track of current asset
-    int nCurrentAsset;
+    std::atomic<int> nCurrentAsset;
     // Count peers we've requested the asset from
-    int nTriedPeerCount;
+    std::atomic<int> nTriedPeerCount;
 
     // Time when current masternode asset sync started
-    int64_t nTimeAssetSyncStarted;
+    std::atomic<int64_t> nTimeAssetSyncStarted;
     // ... last bumped
-    int64_t nTimeLastBumped;
+    std::atomic<int64_t> nTimeLastBumped;
 
     /// Set to true if best header is reached in CMasternodeSync::UpdatedBlockTip
-    bool fReachedBestHeader{false};
+    std::atomic<bool> fReachedBestHeader{false};
     /// Last time UpdateBlockTip has been called
-    int64_t nTimeLastUpdateBlockTip{0};
+    std::atomic<int64_t> nTimeLastUpdateBlockTip{0};
 
 public:
     CMasternodeSync() { Reset(true, false); }
