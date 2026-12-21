@@ -3,8 +3,11 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <chainparams.h>
+#include <clientversion.h>
 #include <consensus/validation.h>
 #include <pow.h>
+#include <protocol.h>
+#include <streams.h>
 #include <primitives/block.h>
 #include <validation.h>
 #include <validationinterface.h>
@@ -118,6 +121,36 @@ BOOST_AUTO_TEST_CASE(block_reconnected_from_disk_costs_one_hash)
 
     BOOST_CHECK(reconnected);
     BOOST_CHECK_EQUAL(TipHeight(), tip->nHeight);
+    CHECK_HASH_COUNT(hashes, 1U);
+}
+
+BOOST_AUTO_TEST_CASE(block_loaded_from_block_file_costs_one_hash)
+{
+    const CScript script_pub_key = CScript() << ToByteVector(coinbaseKey.GetPubKey()) << OP_CHECKSIG;
+    const CBlock block = CreateBlock({}, script_pub_key);
+    const uint256 block_hash = block.GetHash();
+
+    // A block file as -reindex and -loadblock read it: message start, size, block.
+    CDataStream block_data(SER_DISK, CLIENT_VERSION);
+    block_data << block;
+    const uint32_t block_size = block_data.size();
+    FILE* file = tmpfile();
+    BOOST_REQUIRE(file);
+    fwrite(Params().MessageStart(), 1, CMessageHeader::MESSAGE_START_SIZE, file);
+    fwrite(&block_size, sizeof(block_size), 1, file); // little-endian, as on disk
+    fwrite(block_data.data(), 1, block_data.size(), file);
+    rewind(file);
+
+    const uint64_t hashes = CountBlockHashes([&] {
+        LoadExternalBlockFile(Params(), file); // closes file
+    });
+
+    {
+        LOCK(cs_main);
+        const CBlockIndex* pindex = LookupBlockIndex(block_hash);
+        BOOST_REQUIRE(pindex);
+        BOOST_CHECK(pindex->nStatus & BLOCK_HAVE_DATA);
+    }
     CHECK_HASH_COUNT(hashes, 1U);
 }
 
