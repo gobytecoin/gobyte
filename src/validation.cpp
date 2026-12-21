@@ -2779,7 +2779,7 @@ bool CChainState::ConnectTip(CValidationState& state, const CChainParams& chainp
 
         CCoinsViewCache view(pcoinsTip.get());
         bool rv = ConnectBlock(blockConnecting, state, pindexNew, view, chainparams, /*fJustCheck=*/false, block_hash);
-        GetMainSignals().BlockChecked(blockConnecting, state);
+        GetMainSignals().BlockChecked(blockConnecting, state, pindexNew->GetBlockHash());
         if (!rv) {
             if (state.IsInvalid())
                 InvalidBlockFound(pindexNew, state);
@@ -4002,7 +4002,7 @@ bool ProcessNewBlock(const CChainParams& chainparams, const std::shared_ptr<cons
             ret = g_chainstate.AcceptBlock(pblock, state, chainparams, &pindex, fForceProcessing, nullptr, fNewBlock, &hash);
         }
         if (!ret) {
-            GetMainSignals().BlockChecked(*pblock, state);
+            GetMainSignals().BlockChecked(*pblock, state, hash);
             return error("%s: AcceptBlock FAILED: %s", __func__, FormatStateMessage(state));
         }
     }
