@@ -93,4 +93,32 @@ BOOST_AUTO_TEST_CASE(new_block_on_tip_costs_one_hash)
     CHECK_HASH_COUNT(hashes, 1U);
 }
 
+BOOST_AUTO_TEST_CASE(block_reconnected_from_disk_costs_one_hash)
+{
+    CBlockIndex* tip = nullptr;
+    CValidationState state;
+    {
+        LOCK(cs_main);
+        tip = chainActive.Tip();
+        BOOST_CHECK(InvalidateBlock(state, Params(), tip));
+    }
+    BOOST_CHECK(ActivateBestChain(state, Params()));
+    BOOST_CHECK_EQUAL(TipHeight(), tip->nHeight - 1);
+
+    // The block is read back from disk, which must check it against its
+    // index entry: that one hash is all that connecting it may cost.
+    bool reconnected = false;
+    const uint64_t hashes = CountBlockHashes([&] {
+        {
+            LOCK(cs_main);
+            ResetBlockFailureFlags(tip);
+        }
+        reconnected = ActivateBestChain(state, Params());
+    });
+
+    BOOST_CHECK(reconnected);
+    BOOST_CHECK_EQUAL(TipHeight(), tip->nHeight);
+    CHECK_HASH_COUNT(hashes, 1U);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

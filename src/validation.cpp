@@ -1054,7 +1054,7 @@ static bool WriteBlockToDisk(const CBlock& block, CDiskBlockPos& pos, const CMes
     return true;
 }
 
-bool ReadBlockFromDisk(CBlock& block, const CDiskBlockPos& pos, const Consensus::Params& consensusParams)
+bool ReadBlockFromDisk(CBlock& block, const CDiskBlockPos& pos, const Consensus::Params& consensusParams, uint256* block_hash)
 {
     block.SetNull();
 
@@ -1071,9 +1071,11 @@ bool ReadBlockFromDisk(CBlock& block, const CDiskBlockPos& pos, const Consensus:
     }
 
     // Check the header
-    if (!CheckProofOfWork(block.GetHash(), block.nBits, consensusParams))
+    const uint256 hash = block.GetHash();
+    if (!CheckProofOfWork(hash, block.nBits, consensusParams))
         return error("ReadBlockFromDisk: Errors in block header at %s", pos.ToString());
 
+    if (block_hash) *block_hash = hash;
     return true;
 }
 
@@ -1085,9 +1087,10 @@ bool ReadBlockFromDisk(CBlock& block, const CBlockIndex* pindex, const Consensus
         blockPos = pindex->GetBlockPos();
     }
 
-    if (!ReadBlockFromDisk(block, blockPos, consensusParams))
+    uint256 block_hash;
+    if (!ReadBlockFromDisk(block, blockPos, consensusParams, &block_hash))
         return false;
-    if (block.GetHash() != pindex->GetBlockHash())
+    if (block_hash != pindex->GetBlockHash())
         return error("ReadBlockFromDisk(CBlock&, CBlockIndex*): GetHash() doesn't match index for %s at %s",
             pindex->ToString(), pindex->GetBlockPos().ToString());
     return true;
@@ -2754,11 +2757,14 @@ bool CChainState::ConnectTip(CValidationState& state, const CChainParams& chainp
     // Read block from disk.
     int64_t nTime1 = GetTimeMicros();
     std::shared_ptr<const CBlock> pthisBlock;
+    const uint256* block_hash = known_hash;
     if (!pblock) {
         std::shared_ptr<CBlock> pblockNew = std::make_shared<CBlock>();
         if (!ReadBlockFromDisk(*pblockNew, pindexNew, chainparams.GetConsensus()))
             return AbortNode(state, "Failed to read block");
         pthisBlock = pblockNew;
+        // ReadBlockFromDisk() checked the block's hash against its index entry.
+        block_hash = pindexNew->phashBlock;
     } else {
         pthisBlock = pblock;
     }
@@ -2772,7 +2778,7 @@ bool CChainState::ConnectTip(CValidationState& state, const CChainParams& chainp
         auto dbTx = evoDb->BeginTransaction();
 
         CCoinsViewCache view(pcoinsTip.get());
-        bool rv = ConnectBlock(blockConnecting, state, pindexNew, view, chainparams, /*fJustCheck=*/false, pblock ? known_hash : nullptr);
+        bool rv = ConnectBlock(blockConnecting, state, pindexNew, view, chainparams, /*fJustCheck=*/false, block_hash);
         GetMainSignals().BlockChecked(blockConnecting, state);
         if (!rv) {
             if (state.IsInvalid())
