@@ -607,12 +607,7 @@ int main(int argc, char* argv[])
         qputenv("QT_XKB_CONFIG_ROOT", "/usr/share/X11/xkb");
     }
 
-    // 2. Force XCB: Ensures stability for legacy Qt event loops on Wayland-default distros.
-    if (!env.contains("QT_QPA_PLATFORM")) {
-        qputenv("QT_QPA_PLATFORM", "xcb");
-    }
-
-    // 3. Targeted IBus Fix: Only disable IM_MODULE if IBus is detected active.
+    // 2. Targeted IBus Fix: Only disable IM_MODULE if IBus is detected active.
     // This prevents the 'dead-input' bug on Ubuntu 24.04/GNOME 46 while
     // preserving IME support for users on Fcitx or other frameworks.
     if (!env.contains("QT_IM_MODULE")) {
