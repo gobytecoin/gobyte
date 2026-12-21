@@ -123,7 +123,7 @@ bool CQuorumBlockProcessor::ProcessBlock(const CBlock& block, const CBlockIndex*
 
     bool fDIP0003Active = pindex->nHeight >= Params().GetConsensus().DIP0003Height;
     if (!fDIP0003Active) {
-        evoDb.Write(DB_BEST_BLOCK_UPGRADE, block.GetHash());
+        evoDb.Write(DB_BEST_BLOCK_UPGRADE, pindex->GetBlockHash());
         return true;
     }
 
@@ -158,7 +158,7 @@ bool CQuorumBlockProcessor::ProcessBlock(const CBlock& block, const CBlockIndex*
         }
     }
 
-    auto blockHash = block.GetHash();
+    auto blockHash = pindex->GetBlockHash();
 
     for (auto& p : qcs) {
         auto& qc = p.second;

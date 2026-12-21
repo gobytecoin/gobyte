@@ -51,6 +51,12 @@ CBlockHeader MineChildHeader(const CBlockHeader& prev)
     return header;
 }
 
+int TipHeight()
+{
+    LOCK(cs_main);
+    return chainActive.Height();
+}
+
 } // namespace
 
 BOOST_FIXTURE_TEST_SUITE(block_hash_once_tests, TestChain100Setup)
@@ -69,6 +75,22 @@ BOOST_AUTO_TEST_CASE(new_headers_cost_one_hash_each)
 
     BOOST_CHECK(accepted);
     CHECK_HASH_COUNT(hashes, 2U);
+}
+
+BOOST_AUTO_TEST_CASE(new_block_on_tip_costs_one_hash)
+{
+    const CScript script_pub_key = CScript() << ToByteVector(coinbaseKey.GetPubKey()) << OP_CHECKSIG;
+    const auto block = std::make_shared<const CBlock>(CreateBlock({}, script_pub_key));
+    const int height_before = TipHeight();
+
+    bool accepted = false;
+    const uint64_t hashes = CountBlockHashes([&] {
+        accepted = ProcessNewBlock(Params(), block, /*fForceProcessing=*/true, /*fNewBlock=*/nullptr);
+    });
+
+    BOOST_CHECK(accepted);
+    BOOST_CHECK_EQUAL(TipHeight(), height_before + 1);
+    CHECK_HASH_COUNT(hashes, 1U);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
