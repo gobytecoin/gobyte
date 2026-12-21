@@ -48,7 +48,7 @@ set +e
 # doesn't know (--timeoutscale, --nocleanup, --gobyted-arg) are passed on to every test.
 mkdir -p testdatadirs
 # shellcheck disable=SC2086
-LD_LIBRARY_PATH="$DEPENDS_DIR/$HOST/lib" ./test/functional/test_runner.py --ci --combinedlogslen=4000 --tmpdirprefix="$(pwd)/testdatadirs" ${TEST_RUNNER_EXTRA} --failfast $PASS_ARGS --timeoutscale="${TEST_RUNNER_TIMEOUT_FACTOR}" --nocleanup $EXTRA_ARGS
+LD_LIBRARY_PATH="$DEPENDS_DIR/$HOST/lib" ./test/functional/test_runner.py --ci --combinedlogslen=4000 --tmpdirprefix="$(pwd)/testdatadirs" ${TEST_RUNNER_EXTRA} $PASS_ARGS --timeoutscale="${TEST_RUNNER_TIMEOUT_FACTOR}" --nocleanup $EXTRA_ARGS
 RESULT=$?
 set -e
 
