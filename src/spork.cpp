@@ -143,6 +143,10 @@ void CSporkManager::ProcessSpork(CNode* pfrom, const std::string& strCommand, CD
         CKeyID keyIDSigner;
 
         if (!spork.GetSignerKeyID(keyIDSigner) || !setSporkPubKeyIDs.count(keyIDSigner)) {
+            if (setRetiredSporkPubKeyIDs.count(keyIDSigner)) {
+                LogPrint(BCLog::SPORK, "CSporkManager::ProcessSpork -- ignoring spork %d signed with a retired key, peer=%d\n", spork.nSporkID, pfrom->GetId());
+                return;
+            }
             LOCK(cs_main);
             LogPrint(BCLog::SPORK, "CSporkManager::ProcessSpork -- ERROR: invalid signature\n");
             Misbehaving(pfrom->GetId(), 100);
@@ -299,6 +303,19 @@ bool CSporkManager::SetSporkAddress(const std::string& strAddress)
         return false;
     }
     setSporkPubKeyIDs.insert(*keyID);
+    return true;
+}
+
+bool CSporkManager::SetRetiredSporkAddress(const std::string& strAddress)
+{
+    LOCK(cs);
+    CTxDestination dest = DecodeDestination(strAddress);
+    const CKeyID* keyID = boost::get<CKeyID>(&dest);
+    if (!keyID) {
+        LogPrintf("CSporkManager::SetRetiredSporkAddress -- Failed to parse spork address\n");
+        return false;
+    }
+    setRetiredSporkPubKeyIDs.insert(*keyID);
     return true;
 }
 
