@@ -40,7 +40,7 @@ public:
     /**
      * Overridden from CValidationInterface.
      */
-    void BlockChecked(const CBlock& block, const CValidationState& state) override;
+    void BlockChecked(const CBlock& block, const CValidationState& state, const uint256& block_hash) override;
     /**
      * Overridden from CValidationInterface.
      */
