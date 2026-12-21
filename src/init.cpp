@@ -1639,6 +1639,12 @@ bool AppInitMain()
         }
     }
 
+    for (const auto& address : Params().RetiredSporkAddresses()) {
+        if (!sporkManager.SetRetiredSporkAddress(address)) {
+            return InitError(_("Invalid retired spork address in chain parameters"));
+        }
+    }
+
     int minsporkkeys = gArgs.GetArg("-minsporkkeys", Params().MinSporkKeys());
     if (!sporkManager.SetMinSporkKeys(minsporkkeys)) {
         return InitError(_("Invalid minimum number of spork signers specified with -minsporkkeys"));
