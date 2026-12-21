@@ -10,6 +10,14 @@
 #include <serialize.h>
 #include <uint256.h>
 
+#include <atomic>
+#include <cstdint>
+
+/** Number of block hashes this process has computed. A block hash is a
+ * NeoScrypt hash and costs about 230 µs of CPU, so tests use this count to
+ * check that a validation path hashes each header and block only once. */
+extern std::atomic<uint64_t> g_block_hash_count;
+
 /** Nodes collect new transactions into a block, hash them into a hash tree,
  * and scan through nonce values to make the block's hash satisfy proof-of-work
  * requirements.  When they solve the proof-of-work, they broadcast the block

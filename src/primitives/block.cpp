@@ -11,8 +11,11 @@
 #include <tinyformat.h>
 #include <utilstrencodings.h>
 
+std::atomic<uint64_t> g_block_hash_count{0};
+
 uint256 CBlockHeader::GetHash() const
 {
+    g_block_hash_count.fetch_add(1, std::memory_order_relaxed);
     std::vector<unsigned char> vch(80);
     CVectorWriter ss(SER_GETHASH, PROTOCOL_VERSION, vch, 0);
     ss << *this;

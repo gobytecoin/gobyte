@@ -6,7 +6,16 @@
 #define BITCOIN_SPAN_H
 
 #include <type_traits>
+#include <cassert>
 #include <cstddef>
+
+/** Assert x only in --enable-debug builds, for checks too expensive for
+ * release builds, such as recomputing a block hash that was passed in. */
+#ifdef DEBUG
+#define ASSERT_IF_DEBUG(x) assert((x))
+#else
+#define ASSERT_IF_DEBUG(x)
+#endif
 
 /** A Span is an object that can refer to a contiguous sequence of objects.
  *
