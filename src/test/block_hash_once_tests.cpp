@@ -4,6 +4,7 @@
 
 #include <chainparams.h>
 #include <clientversion.h>
+#include <compat/endian.h>
 #include <consensus/validation.h>
 #include <pow.h>
 #include <protocol.h>
@@ -133,11 +134,11 @@ BOOST_AUTO_TEST_CASE(block_loaded_from_block_file_costs_one_hash)
     // A block file as -reindex and -loadblock read it: message start, size, block.
     CDataStream block_data(SER_DISK, CLIENT_VERSION);
     block_data << block;
-    const uint32_t block_size = block_data.size();
+    const uint32_t block_size = htole32(block_data.size()); // little-endian, as on disk
     FILE* file = tmpfile();
     BOOST_REQUIRE(file);
     fwrite(Params().MessageStart(), 1, CMessageHeader::MESSAGE_START_SIZE, file);
-    fwrite(&block_size, sizeof(block_size), 1, file); // little-endian, as on disk
+    fwrite(&block_size, sizeof(block_size), 1, file);
     fwrite(block_data.data(), 1, block_data.size(), file);
     rewind(file);
 
