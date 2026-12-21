@@ -10,8 +10,9 @@
 #include <cstddef>
 
 /** Assert x only in --enable-debug builds, for checks too expensive for
- * release builds, such as recomputing a block hash that was passed in. */
-#ifdef DEBUG
+ * release builds, such as recomputing a block hash that was passed in.
+ * Keyed to DEBUG_CORE, not DEBUG, because bls/bls.h undefines DEBUG. */
+#ifdef DEBUG_CORE
 #define ASSERT_IF_DEBUG(x) assert((x))
 #else
 #define ASSERT_IF_DEBUG(x)

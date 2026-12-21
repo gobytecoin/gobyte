@@ -22,7 +22,7 @@
 
 // --enable-debug builds recompute every passed-in hash to check it
 // (ASSERT_IF_DEBUG), so there the counts are only lower bounds.
-#ifdef DEBUG
+#ifdef DEBUG_CORE
 #define CHECK_HASH_COUNT(count, expected) BOOST_CHECK_GE(count, expected)
 #else
 #define CHECK_HASH_COUNT(count, expected) BOOST_CHECK_EQUAL(count, expected)
