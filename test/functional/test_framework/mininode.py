@@ -26,8 +26,6 @@ import threading
 from test_framework.messages import *
 from test_framework.util import wait_until
 
-MSG_TX = 1
-MSG_BLOCK = 2
 MSG_TYPE_MASK = 0xffffffff >> 2
 
 logger = logging.getLogger("TestFramework.mininode")
@@ -45,6 +43,8 @@ MESSAGEMAP = {
     b"headers": msg_headers,
     b"inv": msg_inv,
     b"mempool": msg_mempool,
+    b"merkleblock": msg_merkleblock,
+    b"notfound": msg_notfound,
     b"ping": msg_ping,
     b"pong": msg_pong,
     b"reject": msg_reject,
@@ -60,7 +60,6 @@ MESSAGEMAP = {
     b"govsync": None,
     b"islock": msg_islock,
     b"mnlistdiff": msg_mnlistdiff,
-    b"notfound": None,
     b"qfcommit": None,
     b"qsendrecsigs": None,
     b"qgetdata": msg_qgetdata,
@@ -242,7 +241,13 @@ class P2PConnection(asyncore.dispatcher):
         if not self.is_connected:
             raise IOError('Not connected')
         self._log_message("send", message)
-        tmsg = self._build_message(message)
+        self.send_raw_message(self.build_message(message))
+
+    def send_raw_message(self, raw_message_bytes):
+        """Send bytes over the socket as they are, for messages with an invalid header."""
+        if not self.is_connected:
+            raise IOError('Not connected')
+        tmsg = raw_message_bytes
         with mininode_lock:
             if len(self.sendbuf) == 0:
                 try:
@@ -255,7 +260,7 @@ class P2PConnection(asyncore.dispatcher):
 
     # Class utility methods
 
-    def _build_message(self, message):
+    def build_message(self, message):
         """Build a serialized P2P message"""
         command = message.command
         data = message.serialize()
@@ -316,7 +321,7 @@ class P2PInterface(P2PConnection):
             vt.addrFrom.ip = "0.0.0.0"
             vt.addrFrom.port = 0
             vt.strSubVer = self.strSubVer
-            self.sendbuf = self._build_message(vt)  # Will be sent right after handle_connect
+            self.sendbuf = self.build_message(vt)  # Will be sent right after handle_connect
 
     # Message receiving methods
 
@@ -356,6 +361,8 @@ class P2PInterface(P2PConnection):
     def on_getheaders(self, message): pass
     def on_headers(self, message): pass
     def on_mempool(self, message): pass
+    def on_merkleblock(self, message): pass
+    def on_notfound(self, message): pass
     def on_pong(self, message): pass
     def on_reject(self, message): pass
     def on_sendcmpct(self, message): pass
@@ -401,6 +408,29 @@ class P2PInterface(P2PConnection):
 
     def wait_for_block(self, blockhash, timeout=60):
         test_function = lambda: self.last_message.get("block") and self.last_message["block"].block.rehash() == blockhash
+        wait_until(test_function, timeout=timeout, lock=mininode_lock)
+
+    def wait_for_tx(self, txid, timeout=60):
+        def test_function():
+            if not self.last_message.get('tx'):
+                return False
+            tx = self.last_message['tx'].tx
+            tx.rehash()
+            return tx.hash == txid
+
+        wait_until(test_function, timeout=timeout, lock=mininode_lock)
+
+    def wait_for_header(self, blockhash, timeout=60):
+        def test_function():
+            last_headers = self.last_message.get('headers')
+            if not last_headers or not last_headers.headers:
+                return False
+            return last_headers.headers[0].rehash() == blockhash
+
+        wait_until(test_function, timeout=timeout, lock=mininode_lock)
+
+    def wait_for_merkleblock(self, timeout=60):
+        test_function = lambda: self.last_message.get("merkleblock")
         wait_until(test_function, timeout=timeout, lock=mininode_lock)
 
     def wait_for_getdata(self, timeout=60):
