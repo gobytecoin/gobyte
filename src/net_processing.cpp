@@ -2947,9 +2947,11 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
     {
         CBlockHeaderAndShortTxIDs cmpctblock;
         vRecv >> cmpctblock;
-        const uint256 cmpctblock_hash = cmpctblock.header.GetHash();
 
         bool received_new_header = false;
+        // Hashed only once the block is known to connect: a NeoScrypt hash is
+        // too expensive to spend on compact blocks we would drop anyway.
+        uint256 cmpctblock_hash;
 
         {
             LOCK(cs_main);
@@ -2961,6 +2963,7 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
                 return true;
             }
 
+            cmpctblock_hash = cmpctblock.header.GetHash();
             if (!LookupBlockIndex(cmpctblock_hash)) {
                 received_new_header = true;
             }
