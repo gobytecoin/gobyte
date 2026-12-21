@@ -501,6 +501,7 @@ public:
         nFulfilledRequestExpireTime = 60 * 60; // fulfilled requests expire in 1 hour
 
         vSporkAddresses = {"GS7REhk1msjCJsmcUdSdpgYBiiyjA1eM6Z"};
+        vRetiredSporkAddresses = {"GX324HN5jrHLZg1oV1QLsTeuFsPBzhAXNd"}; // used up to v0.16.2.1
         nMinSporkKeys = 1;
         fBIP9CheckMasternodesUpgraded = true;
 

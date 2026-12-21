@@ -167,6 +167,7 @@ private:
     std::unordered_map<SporkId, std::map<CKeyID, CSporkMessage>> mapSporksActive;
 
     std::set<CKeyID> setSporkPubKeyIDs;
+    std::set<CKeyID> setRetiredSporkPubKeyIDs;
     int nMinSporkKeys;
     CKey sporkPrivKey;
 
@@ -281,6 +282,13 @@ public:
      * valid spork signers.
      */
     bool SetSporkAddress(const std::string& strAddress);
+
+    /**
+     * SetRetiredSporkAddress sets the public key ID of a former spork key.
+     * Sporks signed with it are ignored, without punishing the peer that sent
+     * them: nodes which still trust that key relay them in good faith.
+     */
+    bool SetRetiredSporkAddress(const std::string& strAddress);
 
     /**
      * SetMinSporkKeys is used to set the required spork signer threshold, for

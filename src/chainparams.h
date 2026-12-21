@@ -100,6 +100,8 @@ public:
     int PoolMaxParticipants() const { return nPoolMaxParticipants; }
     int FulfilledRequestExpireTime() const { return nFulfilledRequestExpireTime; }
     const std::vector<std::string>& SporkAddresses() const { return vSporkAddresses; }
+    /** Former spork keys: their sporks are ignored, but peers relaying them are not punished */
+    const std::vector<std::string>& RetiredSporkAddresses() const { return vRetiredSporkAddresses; }
     int MinSporkKeys() const { return nMinSporkKeys; }
     bool BIP9CheckMasternodesUpgraded() const { return fBIP9CheckMasternodesUpgraded; }
 
@@ -130,6 +132,7 @@ protected:
     int nPoolMaxParticipants;
     int nFulfilledRequestExpireTime;
     std::vector<std::string> vSporkAddresses;
+    std::vector<std::string> vRetiredSporkAddresses;
     int nMinSporkKeys;
     bool fBIP9CheckMasternodesUpgraded;
 };
