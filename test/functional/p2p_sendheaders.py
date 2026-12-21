@@ -107,6 +107,7 @@ from test_framework.util import (
 )
 
 DIRECT_FETCH_RESPONSE_TIME = 0.05
+MAX_BLOCKS_IN_TRANSIT_PER_PEER = 28  # 16 in Dash and Bitcoin, see src/validation.h
 
 class BaseNode(P2PInterface):
     def __init__(self):
@@ -495,7 +496,7 @@ class SendHeadersTest(BitcoinTestFramework):
         blocks = []
 
         # Create extra blocks for later
-        for b in range(20):
+        for b in range(MAX_BLOCKS_IN_TRANSIT_PER_PEER + 4):
             blocks.append(create_block(tip, create_coinbase(height), block_time))
             blocks[-1].solve()
             tip = blocks[-1].sha256
@@ -516,15 +517,15 @@ class SendHeadersTest(BitcoinTestFramework):
         test_node.sync_with_ping()
         test_node.wait_for_getdata([x.sha256 for x in blocks[0:2]], timeout=DIRECT_FETCH_RESPONSE_TIME)
 
-        # Announcing 16 more headers should trigger direct fetch for 14 more
-        # blocks
-        test_node.send_header_for_blocks(blocks[2:18])
+        # Announcing 28 more headers should trigger direct fetch for 26 more
+        # blocks (2 are already in flight)
+        test_node.send_header_for_blocks(blocks[2:MAX_BLOCKS_IN_TRANSIT_PER_PEER + 2])
         test_node.sync_with_ping()
-        test_node.wait_for_getdata([x.sha256 for x in blocks[2:16]], timeout=DIRECT_FETCH_RESPONSE_TIME)
+        test_node.wait_for_getdata([x.sha256 for x in blocks[2:MAX_BLOCKS_IN_TRANSIT_PER_PEER]], timeout=DIRECT_FETCH_RESPONSE_TIME)
 
         # Announcing 1 more header should not trigger any response
         test_node.last_message.pop("getdata", None)
-        test_node.send_header_for_blocks(blocks[18:19])
+        test_node.send_header_for_blocks(blocks[MAX_BLOCKS_IN_TRANSIT_PER_PEER + 2:MAX_BLOCKS_IN_TRANSIT_PER_PEER + 3])
         test_node.sync_with_ping()
         with mininode_lock:
             assert "getdata" not in test_node.last_message

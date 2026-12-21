@@ -7,6 +7,8 @@
 from test_framework.test_framework import BitcoinTestFramework
 from test_framework.util import connect_nodes_bi
 
+DEVNET_GENESISTIME = 1621860500  # see CDevNetParams in src/chainparams.cpp
+
 class ConnectDevnetNodes(BitcoinTestFramework):
     def set_test_params(self):
         self.setup_clean_chain = True
@@ -14,6 +16,8 @@ class ConnectDevnetNodes(BitcoinTestFramework):
         self.num_nodes = 2
 
     def setup_network(self):
+        # The devnet genesis block is newer than the regtest one that the default mocktime is based on
+        self.mocktime = DEVNET_GENESISTIME
         self.add_nodes(self.num_nodes)
         self.start_node(0)
         self.start_node(1)

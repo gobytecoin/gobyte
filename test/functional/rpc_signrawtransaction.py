@@ -21,7 +21,7 @@ class SignRawTransactionsTest(BitcoinTestFramework):
 
         1) The transaction has a complete set of signatures
         2) No script verification error occurred"""
-        privKeys = ['cUeKHd5orzT3mz8P9pxyREHfsWtVfgsfDjiZZBcjUBAaGk1BTj7N', 'cVKpPfVKSJxKqVpE9awvXNWuLHCa5j5tiE7K6zbUSptFpTEtiFrA']
+        privKeys = ['cdDwrnSi39NBkW99huMsDQPA7x69W79PPBLh7dxpxevHZ57R3e1x', 'cduSxprDcTsTp1pzhfLpKYcPaiQDv9McsfjSfSwZwJdy6nV9G1ee']
 
         inputs = [
             # Valid pay-to-pubkey scripts
@@ -55,7 +55,7 @@ class SignRawTransactionsTest(BitcoinTestFramework):
         4) Two script verification errors occurred
         5) Script verification errors have certain properties ("txid", "vout", "scriptSig", "sequence", "error")
         6) The verification errors refer to the invalid (vin 1) and missing input (vin 2)"""
-        privKeys = ['cUeKHd5orzT3mz8P9pxyREHfsWtVfgsfDjiZZBcjUBAaGk1BTj7N']
+        privKeys = ['cdDwrnSi39NBkW99huMsDQPA7x69W79PPBLh7dxpxevHZ57R3e1x']
 
         inputs = [
             # Valid pay-to-pubkey script

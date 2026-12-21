@@ -35,6 +35,10 @@ JSONDecodeError = getattr(json, "JSONDecodeError", ValueError)
 BITCOIND_PROC_WAIT_TIMEOUT = 60
 
 
+# Key that signs sporks in the tests, and its address
+SPORK_PRIVKEY = "cXdrtRLD3SNB7rEcEi14rDdXnxw2p9roRMCzZikY8eeT4ti2MGMk"
+SPORK_ADDRESS = "nTgAajfQQ3ggooBsCju9ur716KFAXL4v9R"
+
 class FailedToStartError(Exception):
     """Raised when a node fails to start correctly."""
 
@@ -126,6 +130,9 @@ class TestNode():
         if stderr is None:
             stderr = self.stderr
         all_args = self.args + self.extra_args_from_options + extra_args
+        if not any(arg.startswith("-sporkaddr=") for arg in all_args):
+            # The private key for regtest's built-in spork address isn't known, use the one of SPORK_PRIVKEY
+            all_args = all_args + ["-sporkaddr=%s" % SPORK_ADDRESS]
         if self.mocktime != 0:
             all_args = all_args + ["-mocktime=%d" % self.mocktime]
         # Delete any existing cookie file -- if such a file exists (eg due to

@@ -22,16 +22,17 @@ class TxnMallTest(BitcoinTestFramework):
         disconnect_nodes(self.nodes[2], 1)
 
     def run_test(self):
-        # All nodes should start with 12,500 GBX:
-        starting_balance = 12500
+        # All nodes should start with 25 mature block rewards of 15 GBX. One of node0's is block 1, which pays 850,000 GBX:
+        starting_balance = 850000 + 24 * 15
+        starting_balance_others = 25 * 15
         for i in range(4):
-            assert_equal(self.nodes[i].getbalance(), starting_balance)
+            assert_equal(self.nodes[i].getbalance(), starting_balance if i == 0 else starting_balance_others)
             self.nodes[i].getnewaddress()  # bug workaround, coins generated assigned to first getnewaddress!
 
         self.nodes[0].settxfee(.001)
 
         node0_address1 = self.nodes[0].getnewaddress()
-        node0_txid1 = self.nodes[0].sendtoaddress(node0_address1, 12190)
+        node0_txid1 = self.nodes[0].sendtoaddress(node0_address1, 850050)
         node0_tx1 = self.nodes[0].gettransaction(node0_txid1)
 
         node0_address2 = self.nodes[0].getnewaddress()
@@ -80,11 +81,11 @@ class TxnMallTest(BitcoinTestFramework):
         tx1 = self.nodes[0].gettransaction(txid1)
         tx2 = self.nodes[0].gettransaction(txid2)
 
-        # Node0's balance should be starting balance, plus 500GBX for another
+        # Node0's balance should be starting balance, plus 15GBX for another
         # matured block, minus tx1 and tx2 amounts, and minus transaction fees:
         expected = starting_balance + node0_tx1["fee"] + node0_tx2["fee"]
         if self.options.mine_block:
-            expected += 500
+            expected += 15
         expected += tx1["amount"] + tx1["fee"]
         expected += tx2["amount"] + tx2["fee"]
         assert_equal(self.nodes[0].getbalance(), expected)
@@ -119,11 +120,11 @@ class TxnMallTest(BitcoinTestFramework):
         assert_equal(tx1_clone["confirmations"], 2)
         assert_equal(tx2["confirmations"], 1)
 
-        # Check node0's total balance; should be same as before the clone, + 1000 GBX for 2 matured,
+        # Check node0's total balance; should be same as before the clone, + 30 GBX for 2 matured,
         # less possible orphaned matured subsidy
-        expected += 1000
+        expected += 30
         if (self.options.mine_block):
-            expected -= 500
+            expected -= 15
         assert_equal(self.nodes[0].getbalance(), expected)
 
 if __name__ == '__main__':

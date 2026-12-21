@@ -58,43 +58,43 @@ class AddressIndexTest(BitcoinTestFramework):
         assert_equal(self.nodes[2].getbalance(), 0)
 
         # Check that balances are correct
-        balance0 = self.nodes[1].getaddressbalance("93bVhahvUKmQu8gu9g3QnPPa2cxFK98pMB")
+        balance0 = self.nodes[1].getaddressbalance("9Sw6gh1DBWEHiZpzB6NjGWfMf8DBydbLWB")
         balance_mining = self.nodes[1].getaddressbalance(mining_address)
         assert_equal(balance0["balance"], 0)
-        assert_equal(balance_mining["balance"], 105 * 500 * COIN)
-        assert_equal(balance_mining["balance_immature"], 100 * 500 * COIN)
-        assert_equal(balance_mining["balance_spendable"], 5 * 500 * COIN)
+        assert_equal(balance_mining["balance"], (850000 + 104 * 15) * COIN) # block 1 pays 850000
+        assert_equal(balance_mining["balance_immature"], 100 * 15 * COIN)
+        assert_equal(balance_mining["balance_spendable"], (850000 + 4 * 15) * COIN)
 
         # Check p2pkh and p2sh address indexes
         self.log.info("Testing p2pkh and p2sh address index...")
 
-        txid0 = self.nodes[0].sendtoaddress("yMNJePdcKvXtWWQnFYHNeJ5u8TF2v1dfK4", 10)
+        txid0 = self.nodes[0].sendtoaddress("n5uR5MHYSsZMcNWMZnxT4nTsWL2d13pk1g", 10)
         self.nodes[0].generate(1)
 
-        txidb0 = self.nodes[0].sendtoaddress("93bVhahvUKmQu8gu9g3QnPPa2cxFK98pMB", 10)
+        txidb0 = self.nodes[0].sendtoaddress("9Sw6gh1DBWEHiZpzB6NjGWfMf8DBydbLWB", 10)
         self.nodes[0].generate(1)
 
-        txid1 = self.nodes[0].sendtoaddress("yMNJePdcKvXtWWQnFYHNeJ5u8TF2v1dfK4", 15)
+        txid1 = self.nodes[0].sendtoaddress("n5uR5MHYSsZMcNWMZnxT4nTsWL2d13pk1g", 15)
         self.nodes[0].generate(1)
 
-        txidb1 = self.nodes[0].sendtoaddress("93bVhahvUKmQu8gu9g3QnPPa2cxFK98pMB", 15)
+        txidb1 = self.nodes[0].sendtoaddress("9Sw6gh1DBWEHiZpzB6NjGWfMf8DBydbLWB", 15)
         self.nodes[0].generate(1)
 
-        txid2 = self.nodes[0].sendtoaddress("yMNJePdcKvXtWWQnFYHNeJ5u8TF2v1dfK4", 20)
+        txid2 = self.nodes[0].sendtoaddress("n5uR5MHYSsZMcNWMZnxT4nTsWL2d13pk1g", 20)
         self.nodes[0].generate(1)
 
-        txidb2 = self.nodes[0].sendtoaddress("93bVhahvUKmQu8gu9g3QnPPa2cxFK98pMB", 20)
+        txidb2 = self.nodes[0].sendtoaddress("9Sw6gh1DBWEHiZpzB6NjGWfMf8DBydbLWB", 20)
         self.nodes[0].generate(1)
 
         self.sync_all()
 
-        txids = self.nodes[1].getaddresstxids("yMNJePdcKvXtWWQnFYHNeJ5u8TF2v1dfK4")
+        txids = self.nodes[1].getaddresstxids("n5uR5MHYSsZMcNWMZnxT4nTsWL2d13pk1g")
         assert_equal(len(txids), 3)
         assert_equal(txids[0], txid0)
         assert_equal(txids[1], txid1)
         assert_equal(txids[2], txid2)
 
-        txidsb = self.nodes[1].getaddresstxids("93bVhahvUKmQu8gu9g3QnPPa2cxFK98pMB")
+        txidsb = self.nodes[1].getaddresstxids("9Sw6gh1DBWEHiZpzB6NjGWfMf8DBydbLWB")
         assert_equal(len(txidsb), 3)
         assert_equal(txidsb[0], txidb0)
         assert_equal(txidsb[1], txidb1)
@@ -103,7 +103,7 @@ class AddressIndexTest(BitcoinTestFramework):
         # Check that limiting by height works
         self.log.info("Testing querying txids by range of block heights..")
         height_txids = self.nodes[1].getaddresstxids({
-            "addresses": ["93bVhahvUKmQu8gu9g3QnPPa2cxFK98pMB"],
+            "addresses": ["9Sw6gh1DBWEHiZpzB6NjGWfMf8DBydbLWB"],
             "start": 105,
             "end": 110
         })
@@ -112,7 +112,7 @@ class AddressIndexTest(BitcoinTestFramework):
         assert_equal(height_txids[1], txidb1)
 
         # Check that multiple addresses works
-        multitxids = self.nodes[1].getaddresstxids({"addresses": ["93bVhahvUKmQu8gu9g3QnPPa2cxFK98pMB", "yMNJePdcKvXtWWQnFYHNeJ5u8TF2v1dfK4"]})
+        multitxids = self.nodes[1].getaddresstxids({"addresses": ["9Sw6gh1DBWEHiZpzB6NjGWfMf8DBydbLWB", "n5uR5MHYSsZMcNWMZnxT4nTsWL2d13pk1g"]})
         assert_equal(len(multitxids), 6)
         assert_equal(multitxids[0], txid0)
         assert_equal(multitxids[1], txidb0)
@@ -122,7 +122,7 @@ class AddressIndexTest(BitcoinTestFramework):
         assert_equal(multitxids[5], txidb2)
 
         # Check that balances are correct
-        balance0 = self.nodes[1].getaddressbalance("93bVhahvUKmQu8gu9g3QnPPa2cxFK98pMB")
+        balance0 = self.nodes[1].getaddressbalance("9Sw6gh1DBWEHiZpzB6NjGWfMf8DBydbLWB")
         assert_equal(balance0["balance"], 45 * 100000000)
 
         # Check that outputs with the same address will only return one txid
@@ -141,19 +141,19 @@ class AddressIndexTest(BitcoinTestFramework):
         self.nodes[0].generate(1)
         self.sync_all()
 
-        txidsmany = self.nodes[1].getaddresstxids("93bVhahvUKmQu8gu9g3QnPPa2cxFK98pMB")
+        txidsmany = self.nodes[1].getaddresstxids("9Sw6gh1DBWEHiZpzB6NjGWfMf8DBydbLWB")
         assert_equal(len(txidsmany), 4)
         assert_equal(txidsmany[3], sent_txid)
 
         # Check that balances are correct
         self.log.info("Testing balances...")
-        balance0 = self.nodes[1].getaddressbalance("93bVhahvUKmQu8gu9g3QnPPa2cxFK98pMB")
+        balance0 = self.nodes[1].getaddressbalance("9Sw6gh1DBWEHiZpzB6NjGWfMf8DBydbLWB")
         assert_equal(balance0["balance"], 45 * 100000000 + 21)
 
         # Check that balances are correct after spending
         self.log.info("Testing balances after spending...")
-        privkey2 = "cU4zhap7nPJAWeMFu4j6jLrfPmqakDAzy8zn8Fhb3oEevdm4e5Lc"
-        address2 = "yeMpGzMj3rhtnz48XsfpB8itPHhHtgxLc3"
+        privkey2 = "ccedGkB1xYDJVAN2T97zXWx9eD3EadSj8acugi3gYGzNCxzo1WYF"
+        address2 = "nNtvhx1fAojMtr9hr8Ltbd6rmAUt1h2f5N"
         addressHash2 = binascii.unhexlify("C5E4FB9171C22409809A3E8047A29C83886E325D")
         scriptPubKey2 = CScript([OP_DUP, OP_HASH160, addressHash2, OP_EQUALVERIFY, OP_CHECKSIG])
         self.nodes[0].importprivkey(privkey2)
@@ -247,8 +247,8 @@ class AddressIndexTest(BitcoinTestFramework):
         # Check mempool indexing
         self.log.info("Testing mempool indexing...")
 
-        privKey3 = "cRyrMvvqi1dmpiCmjmmATqjAwo6Wu7QTjKu1ABMYW5aFG4VXW99K"
-        address3 = "yWB15aAdpeKuSaQHFVJpBDPbNSLZJSnDLA"
+        privKey3 = "caZUw6HjtAYuoEDYHrA4G1pfCEJAjXgBtmX8idhdzZKxYPh7b7zq"
+        address3 = "nEi7WXpZwbMNYSVrZjytbhmZkK89Pb6coQ"
         addressHash3 = binascii.unhexlify("6C186B3A308A77C779A9BB71C3B5A7EC28232A13")
         scriptPubKey3 = CScript([OP_DUP, OP_HASH160, addressHash3, OP_EQUALVERIFY, OP_CHECKSIG])
         # address4 = "2N8oFVB2vThAKury4vnLquW2zVjsYjjAkYQ"
@@ -313,8 +313,8 @@ class AddressIndexTest(BitcoinTestFramework):
         assert_equal(mempool3[1]["prevout"], 1)
 
         # sending and receiving to the same address
-        privkey1 = "cMvZn1pVWntTEcsK36ZteGQXRAcZ8CoTbMXF1QasxBLdnTwyVQCc"
-        address1 = "yM9Eed1bxjy7tYxD3yZDHxjcVT48WdRoB1"
+        privkey1 = "cWWCMBBPgwobD8t5bAxnSSW1fbpCxd5Bko9NZrvySf6M4oCqbkVc"
+        address1 = "n5gM5afY5gzazR3nNEEHiT7asKqicsoBKC"
         address1hash = binascii.unhexlify("0909C84A817651502E020AAD0FBCAE5F656E7D8A")
         address1script = CScript([OP_DUP, OP_HASH160, address1hash, OP_EQUALVERIFY, OP_CHECKSIG])
 
