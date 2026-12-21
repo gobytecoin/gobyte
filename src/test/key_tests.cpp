@@ -16,14 +16,14 @@
 
 #include <boost/test/unit_test.hpp>
 
-static const std::string strSecret1 = "7qh6LYnLN2w2ntz2wwUhRUEgkQ2j8XB16FGw77ZRDZmC29bn7cD";
-static const std::string strSecret2 = "7rve4MxeWFQHGbSYH6J2yaaZd3MBUqoDEwN6ZAZ6ZHmhTT4r3hW";
-static const std::string strSecret1C = "XBuxZHH6TqXUuaSjbVTFR1DQSYecxCB9QA1Koyx5tTc3ddhqEnhm";
-static const std::string strSecret2C = "XHMkZqWcY6Zkoq1j42NBijD8z5N5FtNy2Wx7WyAfXX2HZgxry8cr";
-static const std::string addr1 = "Xywgfc872nn5CKtpATCoAjZCc4v96pJczy";
-static const std::string addr2 = "XpmouUj9KKJ99ZuU331ZS1KqsboeFnLGgK";
-static const std::string addr1C = "XxV9h4Xmv6Pup8tVAQmH97K6grzvDwMG9F";
-static const std::string addr2C = "Xn7ZrYdExuk79Dm7CJCw7sfUWi2qWJSbRy";
+static const std::string strSecret1 = "7e2dHA69FUsfyyVoWTkhhYe3FiLREJ7kNQrHeDS3Fdis4P1N3hk";
+static const std::string strSecret2 = "7fGAzyGTPhLvTfxJqca3Feyv8MesacjxX6wT6GRibMjNVkoN4b3";
+static const std::string strSecret1C = "WJSB8K7hQv2f4UN8H35tdxeUwwShwgYnRWGYTFsWwb5mweafKTHG";
+static const std::string strSecret2C = "WPsy8sMDVB4vxiw7jZzpwgeDVUAAFNkc3sDLAF66aeW1shmpQCDt";
+static const std::string addr1 = "Gh6mFUoA3wAn7rbXEWYgjyDJgu8J72tcLH";
+static const std::string addr2 = "GXvtVMQCLTgr56cB76MT1EywxS1oCDN6em";
+static const std::string addr1C = "GfeEGwCpwEncjfbCEU7AiLyCmhD5A3KWsz";
+static const std::string addr2C = "GVGeSRJHz48p4kTpGMYph7KabYEzYyPDXr";
 
 static const std::string strAddressBad = "Xta1praZQjyELweyMByXyiREw1ZRsjXzVP";
 
