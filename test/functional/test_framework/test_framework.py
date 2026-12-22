@@ -855,7 +855,10 @@ class GoByteTestFramework(BitcoinTestFramework):
             return all(node.spork('show') == sporks for node in self.nodes[1:])
         wait_until(check_sporks_same, timeout=timeout, sleep=0.5)
 
-    def wait_for_quorum_connections(self, expected_connections, nodes, timeout = 60, wait_proc=None):
+    def wait_for_quorum_connections(self, expected_connections, nodes, mninfos_valid, timeout = 60, wait_proc=None):
+        valid_nodes = [mn.node for mn in mninfos_valid]
+        valid_protxs = {mn.proTxHash for mn in mninfos_valid}
+
         def check_quorum_connections():
             all_ok = True
             for node in nodes:
@@ -873,7 +876,12 @@ class GoByteTestFramework(BitcoinTestFramework):
                 for c in s["llmq_test"]:
                     if c["connected"]:
                         cnt += 1
-                if cnt < expected_connections:
+                    elif c["outbound"] and node in valid_nodes and c["proTxHash"] in valid_protxs:
+                        # DKG messages are only relayed over the outbound connections, and only to the
+                        # peers connected at the time, so a member must have all of them before it
+                        # sends anything
+                        all_ok = False
+                if not all_ok or cnt < expected_connections:
                     all_ok = False
                     break
             if not all_ok and wait_proc is not None:
@@ -1008,7 +1016,7 @@ class GoByteTestFramework(BitcoinTestFramework):
 
         self.log.info("Waiting for phase 1 (init)")
         self.wait_for_quorum_phase(q, 1, expected_members, None, 0, mninfos_online)
-        self.wait_for_quorum_connections(expected_connections, nodes, wait_proc=lambda: self.bump_mocktime(1, nodes=nodes))
+        self.wait_for_quorum_connections(expected_connections, nodes, [mn for mn in mninfos_valid if mn in mninfos_online], wait_proc=lambda: self.bump_mocktime(1, nodes=nodes))
         if spork23_active:
             self.wait_for_masternode_probes(mninfos_valid, wait_proc=lambda: self.bump_mocktime(1, nodes=nodes))
         self.bump_mocktime(1, nodes=nodes)
