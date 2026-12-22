@@ -4,6 +4,7 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """Test running gobyted with the -rpcbind and -rpcallowip options."""
 
+import socket
 import sys
 
 from test_framework.test_framework import BitcoinTestFramework, SkipTest
@@ -59,6 +60,16 @@ class RPCBindTest(BitcoinTestFramework):
         node.getnetworkinfo()
         self.stop_nodes()
 
+    @staticmethod
+    def libevent_binds_ipv6():
+        """libevent looks addresses up with AI_ADDRCONFIG, which leaves out ::1 on hosts where only
+        the loopback interface has an IPv6 address, for example in most Docker containers."""
+        try:
+            socket.getaddrinfo('::1', None, type=socket.SOCK_STREAM, flags=socket.AI_ADDRCONFIG)
+        except socket.gaierror:
+            return False
+        return True
+
     def run_test(self):
         # due to OS-specific network stats queries, this test works only on Linux
         if sum([self.options.run_ipv4, self.options.run_ipv6, self.options.run_nonloopback]) > 1:
@@ -69,8 +80,8 @@ class RPCBindTest(BitcoinTestFramework):
             raise SkipTest("This test can only be run on linux.")
 
         self.log.info("Check for ipv6")
-        have_ipv6 = test_ipv6_local()
-        if not have_ipv6 and not self.options.run_ipv4:
+        have_ipv6 = test_ipv6_local() and self.libevent_binds_ipv6()
+        if not have_ipv6 and not (self.options.run_ipv4 or self.options.run_nonloopback):
             raise SkipTest("This test requires ipv6 support.")
 
         self.log.info("Check for non-loopback interface")
