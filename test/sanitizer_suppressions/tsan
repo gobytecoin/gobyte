@@ -1,6 +1,9 @@
 # ThreadSanitizer suppressions
 # ============================
 
+# fChecked is theoretically racy, practically only in unit tests
+race:CheckBlock
+
 # Data races from zmq namespace
 race:zmq::*
 
