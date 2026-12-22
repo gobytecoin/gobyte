@@ -718,10 +718,10 @@ bool PaymentServer::verifyExpired(const payments::PaymentDetails& requestDetails
 {
     bool fVerified = (requestDetails.has_expires() && (int64_t)requestDetails.expires() < GetTime());
     if (fVerified) {
-        const QString requestExpires = QString::fromStdString(FormatISO8601DateTime((int64_t)requestDetails.expires()));
-        qWarning() << QString("PaymentServer::%1: Payment request expired \"%2\".")
+        // The request can hold any 64-bit value, which FormatISO8601DateTime can't always handle
+        qWarning() << QString("PaymentServer::%1: Payment request expired at Unix time %2.")
                           .arg(__func__)
-                          .arg(requestExpires);
+                          .arg((qint64)requestDetails.expires());
     }
     return fVerified;
 }
