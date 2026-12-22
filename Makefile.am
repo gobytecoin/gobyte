@@ -43,7 +43,9 @@ DIST_DOCS = $(wildcard doc/*.md) $(wildcard doc/release-notes/*.md)
 DIST_CONTRIB = $(top_srcdir)/contrib/gobyte-cli.bash-completion \
 	       $(top_srcdir)/contrib/gobyte-tx.bash-completion \
 	       $(top_srcdir)/contrib/gobyted.bash-completion \
-	       $(top_srcdir)/contrib/init
+	       $(top_srcdir)/contrib/init \
+	       $(top_srcdir)/contrib/linearize/linearize-data.py \
+	       $(top_srcdir)/contrib/linearize/linearize-hashes.py
 DIST_SHARE = \
   $(top_srcdir)/share/genbuild.sh \
   $(top_srcdir)/share/rpcauth
