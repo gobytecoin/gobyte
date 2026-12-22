@@ -11,6 +11,7 @@
 #include <evo/deterministicmns.h>
 #include <sync.h>
 
+#include <atomic>
 #include <deque>
 #include <map>
 #include <memory>
@@ -196,7 +197,7 @@ private:
     std::deque<CCoinJoinClientSession> deqSessions;
     mutable CCriticalSection cs_deqsessions;
 
-    bool fMixing{false};
+    std::atomic<bool> fMixing{false};
 
     int nCachedLastSuccessBlock;
     int nMinBlocksToWait; // how many blocks to wait after one successful mixing tx in non-multisession mode
