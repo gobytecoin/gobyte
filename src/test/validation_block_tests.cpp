@@ -159,14 +159,15 @@ BOOST_AUTO_TEST_CASE(processnewblock_signals_ordering)
         threads.create_thread([&blocks]() {
             bool ignored;
             for (int i = 0; i < 1000; i++) {
-                auto block = blocks[GetRand(blocks.size() - 1)];
+                // CheckBlock() caches its result in the block, so every thread needs its own copy
+                auto block = std::make_shared<const CBlock>(*blocks[GetRand(blocks.size() - 1)]);
                 ProcessNewBlock(Params(), block, true, &ignored);
             }
 
             // to make sure that eventually we process the full chain - do it here
             for (auto block : blocks) {
                 if (block->vtx.size() == 1) {
-                    bool processed = ProcessNewBlock(Params(), block, true, &ignored);
+                    bool processed = ProcessNewBlock(Params(), std::make_shared<const CBlock>(*block), true, &ignored);
                     assert(processed);
                 }
             }
