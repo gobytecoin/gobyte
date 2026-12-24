@@ -2,7 +2,10 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
+#include <atomic>
 #include <memory>
+#include <thread>
+#include <vector>
 
 #include <boost/test/unit_test.hpp>
 
@@ -67,6 +70,26 @@ BOOST_AUTO_TEST_CASE(getwalletenv_g_dbenvs_free_instance)
 
     BOOST_CHECK(env_1_a != env_1_b);
     BOOST_CHECK(env_2_a == env_2_b);
+}
+
+// Get and release the same environment from several threads: there must always be a valid one
+BOOST_AUTO_TEST_CASE(getwalletenv_concurrent)
+{
+    const fs::path datadir = SetDataDir("tempdir_concurrent");
+    std::atomic<int> invalid{0};
+    std::vector<std::thread> threads;
+    for (int i = 0; i < 4; i++) {
+        threads.emplace_back([&] {
+            for (int j = 0; j < 2000; j++) {
+                std::string filename;
+                if (GetWalletEnv(datadir, filename) == nullptr) invalid++;
+            }
+        });
+    }
+    for (auto& thread : threads) {
+        thread.join();
+    }
+    BOOST_CHECK_EQUAL(invalid.load(), 0);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

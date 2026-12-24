@@ -87,22 +87,28 @@ bool IsWalletLoaded(const fs::path& wallet_path)
 /**
  * @param[in] wallet_path Path to wallet directory. Or (for backwards compatibility only) a path to a berkeley btree data file inside a wallet directory.
  * @param[out] database_filename Filename of berkeley btree data file inside the wallet directory.
- * @return A shared pointer to the BerkeleyEnvironment object for the wallet directory, never empty because ~BerkeleyEnvironment
- * erases the weak pointer from the g_dbenvs map.
+ * @return A shared pointer to the BerkeleyEnvironment object for the wallet directory, never empty.
  * @post A new BerkeleyEnvironment weak pointer is inserted into g_dbenvs if the directory path key was not already in the map.
  */
 std::shared_ptr<BerkeleyEnvironment> GetWalletEnv(const fs::path& wallet_path, std::string& database_filename)
 {
     fs::path env_directory;
     SplitWalletPath(wallet_path, env_directory, database_filename);
-    LOCK(cs_db);
-    auto inserted = g_dbenvs.emplace(env_directory.string(), std::weak_ptr<BerkeleyEnvironment>());
-    if (inserted.second) {
-        auto env = std::make_shared<BerkeleyEnvironment>(env_directory.string());
-        inserted.first->second = env;
-        return env;
+    while (true) {
+        {
+            LOCK(cs_db);
+            auto inserted = g_dbenvs.emplace(env_directory.string(), std::weak_ptr<BerkeleyEnvironment>());
+            if (inserted.second) {
+                auto env = std::make_shared<BerkeleyEnvironment>(env_directory.string());
+                inserted.first->second = env;
+                return env;
+            }
+            if (auto env = inserted.first->second.lock()) return env;
+        }
+        // Another thread released the last reference, but ~BerkeleyEnvironment is still waiting for cs_db. Let it
+        // close the environment and erase it from g_dbenvs first.
+        MilliSleep(1);
     }
-    return inserted.first->second.lock();
 }
 
 //
@@ -136,8 +142,6 @@ void BerkeleyEnvironment::Close()
         DbEnv((u_int32_t)0).remove(strPath.c_str(), 0);
 
     if (error_file) fclose(error_file);
-
-    UnlockDirectory(strPath, ".walletlock");
 }
 
 void BerkeleyEnvironment::Reset()
@@ -157,6 +161,8 @@ BerkeleyEnvironment::~BerkeleyEnvironment()
     LOCK(cs_db);
     g_dbenvs.erase(strPath);
     Close();
+    // Not in Close(), because Flush() still removes the log files after that
+    UnlockDirectory(strPath, ".walletlock");
 }
 
 bool BerkeleyEnvironment::Open(bool retry)
@@ -538,8 +544,14 @@ BerkeleyBatch::BerkeleyBatch(BerkeleyDatabase& database, const char* pszMode, bo
             // be implemented, so no equality checks are needed at all. (Newer
             // versions of BDB have an set_lk_exclusive method for this
             // purpose, but the older version we use does not.)
-            for (auto& env : g_dbenvs) {
-                CheckUniqueFileid(*env.second.lock().get(), strFilename, *pdb_temp, this->env->m_fileids[strFilename]);
+            // Skip environments that are about to be destroyed. Keep the others alive until after the loop, because
+            // ~BerkeleyEnvironment changes g_dbenvs.
+            std::vector<std::shared_ptr<BerkeleyEnvironment>> envs;
+            for (const auto& entry : g_dbenvs) {
+                if (auto shared_env = entry.second.lock()) envs.push_back(std::move(shared_env));
+            }
+            for (const auto& shared_env : envs) {
+                CheckUniqueFileid(*shared_env, strFilename, *pdb_temp, this->env->m_fileids[strFilename]);
             }
 
             pdb = pdb_temp.release();
@@ -859,15 +871,10 @@ void BerkeleyDatabase::Flush(bool shutdown)
     if (!IsDummy()) {
         env->Flush(shutdown);
         if (shutdown) {
+            // ~BerkeleyEnvironment erases the environment from g_dbenvs when its last database releases it
             LOCK(cs_db);
-            g_dbenvs.erase(env->Directory().string());
             env = nullptr;
         } else {
-            // TODO: To avoid g_dbenvs.erase erasing the environment prematurely after the
-            // first database shutdown when multiple databases are open in the same
-            // environment, should replace raw database `env` pointers with shared or weak
-            // pointers, or else separate the database and environment shutdowns so
-            // environments can be shut down after databases.
             env->m_fileids.erase(strFile);
         }
     }
