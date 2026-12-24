@@ -2420,9 +2420,6 @@ bool CWalletTx::InMempool() const
 
 bool CWalletTx::IsTrusted() const
 {
-    // Quick answer in most cases
-    if (!CheckFinalTx(*tx))
-        return false;
     int nDepth = GetDepthInMainChain();
     if (nDepth >= 1)
         return true;
@@ -2730,7 +2727,7 @@ CAmount CWallet::GetLegacyBalance(const isminefilter& filter, int minDepth, cons
     for (const auto& entry : mapWallet) {
         const CWalletTx& wtx = entry.second;
         const int depth = wtx.GetDepthInMainChain();
-        if (depth < 0 || !CheckFinalTx(*wtx.tx) || wtx.GetBlocksToMaturity() > 0) {
+        if (depth < 0 || wtx.GetBlocksToMaturity() > 0) {
             continue;
         }
 
@@ -2786,9 +2783,6 @@ void CWallet::AvailableCoins(std::vector<COutput> &vCoins, bool fOnlySafe, const
 
         for (auto pcoin : GetSpendableTXs()) {
             const uint256& wtxid = pcoin->GetHash();
-
-            if (!CheckFinalTx(*pcoin->tx))
-                continue;
 
             if (pcoin->IsCoinBase() && pcoin->GetBlocksToMaturity() > 0)
                 continue;

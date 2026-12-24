@@ -115,6 +115,7 @@ BASE_SCRIPTS= [
     'blockchain.py',
     'deprecated_rpc.py',
     'disablewallet.py',
+    'wallet-timelock.py',
     'net.py',
     'keypool.py',
     'keypool-hd.py',
