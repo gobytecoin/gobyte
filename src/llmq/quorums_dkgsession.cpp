@@ -940,7 +940,24 @@ void CDKGSession::VerifyAndCommit(CDKGPendingMessages& pendingMessages)
         }
     }
 
-    if (!badMembers.empty() || !openComplaintMembers.empty()) {
+    // A member can copy another member's whole contribution. All of its shares verify, but the quorum verification
+    // vector can't be built from both, so there would be no commitment at all. The copy can't be told from the
+    // original, so continue without both of them. Members with the same contributions come to the same result.
+    std::vector<size_t> remainingMembers;
+    std::vector<BLSVerificationVectorPtr> remainingVvecs;
+    for (const auto& m : members) {
+        if (!m->bad) {
+            remainingMembers.emplace_back(m->idx);
+            remainingVvecs.emplace_back(receivedVvecs[m->idx]);
+        }
+    }
+    std::vector<size_t> sharedCoefficientMembers;
+    for (const auto i : CBLSWorker::FindVerificationVectorsWithSharedCoefficients(remainingVvecs)) {
+        MarkBadMember(remainingMembers[i]);
+        sharedCoefficientMembers.emplace_back(remainingMembers[i]);
+    }
+
+    if (!badMembers.empty() || !openComplaintMembers.empty() || !sharedCoefficientMembers.empty()) {
         logger.Batch("verification result:");
     }
     if (!badMembers.empty()) {
@@ -952,6 +969,12 @@ void CDKGSession::VerifyAndCommit(CDKGPendingMessages& pendingMessages)
     if (!openComplaintMembers.empty()) {
         logger.Batch("  members with open complaints and now marked as bad:");
         for (const auto& idx : openComplaintMembers) {
+            logger.Batch("    %s", members[idx]->dmn->proTxHash.ToString());
+        }
+    }
+    if (!sharedCoefficientMembers.empty()) {
+        logger.Batch("  members sharing verification vector coefficients and now marked as bad:");
+        for (const auto& idx : sharedCoefficientMembers) {
             logger.Batch("    %s", members[idx]->dmn->proTxHash.ToString());
         }
     }
