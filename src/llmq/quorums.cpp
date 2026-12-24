@@ -100,12 +100,13 @@ bool CQuorum::IsValidMember(const uint256& proTxHash) const
 
 CBLSPublicKey CQuorum::GetPubKeyShare(size_t memberIdx) const
 {
-    LOCK(cs);
-    if (!HasVerificationVector() || memberIdx >= members.size() || !qc.validMembers[memberIdx]) {
+    // Recovering a share is slow, so don't hold the lock meanwhile. The vector itself never changes.
+    const BLSVerificationVectorPtr vvec = WITH_LOCK(cs, return quorumVvec);
+    if (vvec == nullptr || memberIdx >= members.size() || !qc.validMembers[memberIdx]) {
         return CBLSPublicKey();
     }
     auto& m = members[memberIdx];
-    return blsCache.BuildPubKeyShare(m->proTxHash, quorumVvec, CBLSId(m->proTxHash));
+    return blsCache.BuildPubKeyShare(m->proTxHash, vvec, CBLSId(m->proTxHash));
 }
 
 bool CQuorum::HasVerificationVector() const
