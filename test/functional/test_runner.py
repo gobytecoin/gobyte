@@ -131,6 +131,7 @@ BASE_SCRIPTS= [
     'mining.py',
     'rpcnamedargs.py',
     'listsinceblock.py',
+    'p2p_getdata.py',
     'p2p-leaktests.py',
     'p2p-compactblocks.py',
     'sporks.py',
