@@ -760,6 +760,12 @@ void CBLSWorker::AsyncVerifyContributionShares(const CBLSId& forId, const std::v
         return;
     }
 
+    // Empty input never schedules any work, so doneCallback would never be called
+    if (vvecs.empty()) {
+        doneCallback(std::vector<bool>{});
+        return;
+    }
+
     auto verifier = new ContributionVerifier(forId, vvecs, skShares, 8, parallel, aggregated, workerPool, std::move(doneCallback));
     verifier->Start();
 }
