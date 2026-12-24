@@ -179,6 +179,9 @@ public:
 #define LOCK2(cs1, cs2) CCriticalBlock criticalblock1(cs1, #cs1, __FILE__, __LINE__), criticalblock2(cs2, #cs2, __FILE__, __LINE__)
 #define TRY_LOCK(cs, name) CCriticalBlock name(cs, #cs, __FILE__, __LINE__, true)
 
+//! Run code while locking a mutex, for example: int val = WITH_LOCK(cs, return shared_val);
+#define WITH_LOCK(cs, code) [&] { LOCK(cs); code; }()
+
 #define ENTER_CRITICAL_SECTION(cs)                            \
     {                                                         \
         EnterCritical(#cs, __FILE__, __LINE__, (void*)(&cs)); \
