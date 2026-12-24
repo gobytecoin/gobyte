@@ -1,8 +1,9 @@
-# GoByte Core version 0.16.2.2
+# GoByte Core version 0.16.2.3
 ===============================
 
-This is a new minor version release, bringing various bugfixes and performance improvements.
-This release is **optional** for all nodes, although recommended.
+This is a security release. It fixes bugs that let any peer crash a node, and it contains a
+consensus fix. This release is **mandatory** for all masternodes, miners, exchanges and pools, and
+strongly recommended for everybody else. Please upgrade as soon as possible.
 
 Please report bugs using the issue tracker at GitHub:
 
@@ -38,29 +39,64 @@ unsupported systems.
 Notable changes
 ===============
 
-- Fixed a critical bug that caused testnet nodes to permanently stall at block 87682. The issue was that null quorum commitments (harmless zero-value commitments) referencing unregistered LLMQ types (like type 102 from v0.17 dev builds) were incorrectly rejected. The fix reorders validation checks so null commitments are validated before checking if the LLMQ type is registered - since null commitments commit no quorum state, they are safe to accept regardless of type registration. (gobyte#49)
+Security: invalid quorum messages could crash a node
+----------------------------------------------------
+Nodes didn't check all parts of the messages that masternodes exchange to create a quorum (DKG)
+before using them:
 
-- Removed the unused `LLMQ_5_60` quorum type (which conflicted with `LLMQ_TEST`) and updated testnet to use `LLMQ_50_60` (50 members, 30 threshold) instead. This aligns testnet with mainnet and upstream Dash configuration, and prepares for a testnet restart with standardized LLMQ parameters. (gobyte#50)
+- An invalid signature in such a message crashed the node. Any peer could send one, without owning a
+  masternode, and every node was affected, not only masternodes.
+- A quorum member could crash other members with an invalid secret key share, or nodes with an invalid
+  justification message.
+- A quorum member could copy the contribution of another member. Honest members were then accused of
+  sending invalid data, or the quorum could not be created at all.
 
-- Complete testnet reset due to incompatible blocks containing LLMQ types (102, 130) that v0.16.x nodes cannot validate. Changes include: new genesis block (hash: `0x00000488...`), all deployments set to activate April 1st, 2026 with infinite timeout, cleared old checkpoints, updated spork keys. All existing testnet data becomes invalid - nodes must resync from genesis. (gobyte#52)
+Such messages are now rejected, and only the members that are at fault are excluded from the quorum.
+If a whole contribution was copied, both the copy and the original are excluded, because they can't be
+told apart. (gobyte#108)
 
-- Re-enabled BIP34 coinbase height validation (previously commented out) and corrected `BIP34Height` from 1 to 17. This strengthens block validation by ensuring coinbase transactions contain the correct block height encoding, aligning the codebase with upstream Dash and reducing technical debt. Only affects pre-DIP0003 blocks. (gobyte#47)
+All 0.16 releases before 0.16.2.3 are affected by these and the next bug. There is no workaround other than upgrading.
 
-- Removed a hardcoded version check in `net_processing.cpp` that automatically disconnected any peer not running version 0.16.x. This check was overly restrictive and prevented network interoperability with nodes running different (compatible) versions. (gobyte#44)
+Security: one small message could keep a CPU core busy
+------------------------------------------------------
+A `getdata` message with an unknown type was never removed from the queue of the peer. The node then
+used a whole CPU core until the peer disconnected. Any peer could cause this. Unknown types are now
+dropped. (gobyte#111)
 
+Consensus: negative transaction versions are rejected
+-----------------------------------------------------
+A transaction's `nVersion` and `nType` share one 32-bit field. Earlier releases re-serialized a
+transaction with a negative `nVersion` with different bytes than it was received with, so nodes could
+disagree about a block containing one. This release serializes the field exactly as received and adds a
+consensus rule: once DIP0003 is active, a transaction with a negative `nVersion` is invalid
+(`bad-txns-version`). No such transaction exists on mainnet up to block 1,688,412 or on testnet, so no
+activation height is needed and existing blocks stay valid. **Miners and masternodes must upgrade.**
+This is a backport of the Dash Core v23.1.9 fix. (gobyte#96)
 
-Low-level changes
-=================
+Sporks signed with the previous key
+-----------------------------------
+The mainnet spork key changed in 0.16.2.2. Nodes banned peers that still relayed sporks signed with the
+previous key, although these peers did nothing wrong. Such sporks are now ignored without banning the
+peer. (gobyte#100)
 
-- [263a25a86] chore: update copyright year in configure.ac
-- [7b1833001] chore(depends): update dependency download mirrors to reliable sources
-- [4bd9935b8] chore: update GPG key
-- [534be8a33] chore: update testnet seeds
-- [b6e1a708b] chore: Add issues templates
-- [9e69306ef] chore: Add SECURITY.md
-- [bde5c7d3d] chore: add release nodes template
-- [4e0dc56cf] chore: update docs inside /doc/
+`submitblock` could crash a node
+--------------------------------
+The node could stop with a crash after `submitblock`, which mining pools call for every block. (gobyte#129)
 
+New testnet
+-----------
+The testnet starts again from a new genesis block, together with GoByte Core 0.17. Back up testnet
+wallets that you still need, then delete the `testnet3` folder before you start this version on
+testnet. DIP0020 can activate there after January 15, 2027. 0.16 doesn't know it, so testnet nodes need
+0.17 after that. Mainnet isn't affected. (gobyte#128)
+
+Existing regtest data has to be deleted too. (gobyte#127)
+
+Other changes
+-------------
+- Links that start with `gobyte://` give the right address now. (gobyte#130)
+- Release files are named after the full version, for example
+  `gobytecore-0.16.2.3-x86_64-linux-gnu.tar.gz`. (gobyte#136)
 
 See detailed [set of changes][set-of-changes].
 
@@ -69,7 +105,6 @@ See detailed [set of changes][set-of-changes].
 Thanks to everyone who directly contributed to this release:
 
 - D0WN3D
-- sirbond
 - The Bitcoin Core Developers
 - The Dash Core Developers
 
@@ -80,8 +115,9 @@ debug the release candidates.
 
 These releases are considered obsolete. Old release notes can be found here:
 
+- [v16.2.2](https://github.com/gobytecoin/gobyte/blob/master/doc/release-notes/gobyte/release-notes-0.16.2.2.md) released Apr/01/2026
 - [v16.2.1](https://github.com/gobytecoin/gobyte/blob/master/doc/release-notes/gobyte/release-notes-0-16.2.1.md) released Dec/06/2021
 - [v16.1.1](https://github.com/gobytecoin/gobyte/blob/master/doc/release-notes/gobyte/release-notes-0-16.1.1.md) released Oct/05/2021
 - [v12.2.4](https://github.com/gobytecoin/gobyte/blob/master/doc/release-notes/gobyte/release-notes-0-12.2.4.md) released Jun/18/2018
 
-[set-of-changes]: https://github.com/gobytecoin/gobyte/compare/0.16.2.1...gobytecoin:0.16.2.2
+[set-of-changes]: https://github.com/gobytecoin/gobyte/compare/v0.16.2.2...gobytecoin:v0.16.2.3
