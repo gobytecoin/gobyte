@@ -216,4 +216,16 @@ BOOST_AUTO_TEST_CASE(invalid_signature)
     BOOST_CHECK(PreVerify(*session, justification, ban));
 }
 
+// A share can be decrypted and still not be a valid key. Only its sender may be complained about.
+BOOST_AUTO_TEST_CASE(invalid_share)
+{
+    const CBLSSecretKey invalid_share;
+    for (size_t i = 0; i < QUORUM_SIZE; i++) {
+        Receive(*session, i == 2 ? MakeContribution(i, &invalid_share) : MakeContribution(i));
+    }
+    std::vector<bool> expected(QUORUM_SIZE, false);
+    expected[2] = true;
+    BOOST_CHECK(GetComplaints() == expected);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
