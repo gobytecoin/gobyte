@@ -45,6 +45,7 @@ BITCOIN_TESTS =\
   test/block_hash_once_tests.cpp \
   test/bloom_tests.cpp \
   test/bls_tests.cpp \
+  test/bls_worker_tests.cpp \
   test/bswap_tests.cpp \
   test/checkdatasig_tests.cpp \
   test/checkqueue_tests.cpp \
