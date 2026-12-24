@@ -334,6 +334,10 @@ void CDKGSession::ReceiveMessage(const uint256& hash, const CDKGContribution& qc
     if (!qc.contributions->Decrypt(myIdx, *activeMasternodeInfo.blsKeyOperator, skContribution, PROTOCOL_VERSION)) {
         logger.Batch("contribution from %s could not be decrypted", member->dmn->proTxHash.ToString());
         complain = true;
+    } else if (!skContribution.IsValid()) {
+        // e.g. all zeros. It must not be kept, as only valid keys can be aggregated for the batched verification
+        logger.Batch("contribution from %s decrypted to an invalid share", member->dmn->proTxHash.ToString());
+        complain = true;
     } else if (member->idx != myIdx && ShouldSimulateError("complain-lie")) {
         logger.Batch("lying/complaining for %s", member->dmn->proTxHash.ToString());
         complain = true;
