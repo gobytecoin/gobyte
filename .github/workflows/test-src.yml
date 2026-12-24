@@ -31,7 +31,8 @@ jobs:
     timeout-minutes: 150
     container:
       image: ${{ inputs.container-path }}
-      options: --user root
+      # ThreadSanitizer turns off ASLR for itself, which Docker's default seccomp profile forbids
+      options: --user root${{ inputs.build-target == 'linux64_tsan' && ' --security-opt seccomp=unconfined' || '' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -78,4 +79,4 @@ jobs:
             test_logs-${{ inputs.build-target }}.tar.zst.sha256
           compression-level: 0
           overwrite: true
-          retention-days: 1
+          retention-days: 7
