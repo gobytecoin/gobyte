@@ -9,6 +9,8 @@
 
 #include <util.h>
 
+#include <map>
+
 template <typename T>
 bool VerifyVectorHelper(const std::vector<T>& vec, size_t start, size_t count)
 {
@@ -727,9 +729,32 @@ CBLSPublicKey CBLSWorker::BuildPubKeyShare(const BLSVerificationVectorPtr& vvec,
 void CBLSWorker::AsyncVerifyContributionShares(const CBLSId& forId, const std::vector<BLSVerificationVectorPtr>& vvecs, const BLSSecretKeyVector& skShares,
                                                bool parallel, bool aggregated, std::function<void(const std::vector<bool>&)> doneCallback)
 {
-    if (!forId.IsValid() || !VerifyVerificationVectors(vvecs)) {
+    if (!forId.IsValid()) {
         std::vector<bool> result;
         result.assign(vvecs.size(), false);
+        doneCallback(result);
+        return;
+    }
+
+    // Empty input never schedules any work, so doneCallback would never be called
+    if (vvecs.empty()) {
+        doneCallback(std::vector<bool>{});
+        return;
+    }
+
+    if (!VerifyVerificationVectors(vvecs)) {
+        // Don't reject the whole batch, or a member that copies a coefficient of another member's verification vector
+        // makes all others in the batch look bad. Verify them one by one, so that only bad contributions are rejected.
+        std::vector<std::future<bool>> futures;
+        futures.reserve(vvecs.size());
+        for (size_t i = 0; i < vvecs.size(); i++) {
+            futures.emplace_back(AsyncVerifyContributionShare(forId, vvecs[i], skShares[i]));
+        }
+        std::vector<bool> result;
+        result.reserve(vvecs.size());
+        for (auto& f : futures) {
+            result.push_back(f.get());
+        }
         doneCallback(result);
         return;
     }
@@ -756,7 +781,8 @@ std::future<bool> CBLSWorker::AsyncVerifyContributionShare(const CBLSId& forId,
                                                            const BLSVerificationVectorPtr& vvec,
                                                            const CBLSSecretKey& skContribution)
 {
-    if (!forId.IsValid() || !VerifyVerificationVector(*vvec)) {
+    // there is no vvec if the contribution was never received
+    if (!forId.IsValid() || vvec == nullptr || !VerifyVerificationVector(*vvec)) {
         auto p = BuildFutureDoneCallback<bool>();
         p.first(false);
         return std::move(p.second);
@@ -819,6 +845,25 @@ bool CBLSWorker::VerifyVerificationVectors(const std::vector<BLSVerificationVect
     }
 
     return true;
+}
+
+std::set<size_t> CBLSWorker::FindVerificationVectorsWithSharedCoefficients(const std::vector<BLSVerificationVectorPtr>& vvecs)
+{
+    std::map<uint256, size_t> owners;
+    std::set<size_t> ret;
+    for (size_t i = 0; i < vvecs.size(); i++) {
+        if (vvecs[i] == nullptr) {
+            continue;
+        }
+        for (const auto& coefficient : *vvecs[i]) {
+            const auto p = owners.emplace(coefficient.GetHash(), i);
+            if (!p.second && p.first->second != i) {
+                ret.emplace(p.first->second);
+                ret.emplace(i);
+            }
+        }
+    }
+    return ret;
 }
 
 bool CBLSWorker::VerifySecretKeyVector(const BLSSecretKeyVector& secKeys, size_t start, size_t count)

@@ -12,6 +12,8 @@
 
 #include <future>
 #include <mutex>
+#include <set>
+#include <vector>
 
 #include <boost/lockfree/queue.hpp>
 
@@ -130,6 +132,8 @@ public:
     // Simple verification of vectors. Checks x.IsValid() for every entry and checks for duplicate entries
     bool VerifyVerificationVector(const BLSVerificationVector& vvec, size_t start = 0, size_t count = 0);
     bool VerifyVerificationVectors(const std::vector<BLSVerificationVectorPtr>& vvecs, size_t start = 0, size_t count = 0);
+    // Returns the indexes of all vvecs which have at least one entry in common with another vvec. Missing vvecs are skipped
+    static std::set<size_t> FindVerificationVectorsWithSharedCoefficients(const std::vector<BLSVerificationVectorPtr>& vvecs);
     bool VerifySecretKeyVector(const BLSSecretKeyVector& secKeys, size_t start = 0, size_t count = 0);
     bool VerifySignatureVector(const BLSSignatureVector& sigs, size_t start = 0, size_t count = 0);
 
