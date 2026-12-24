@@ -28,7 +28,7 @@ esac
 export PACKAGES="clang-19 llvm-19 libclang-rt-19-dev libc++abi-19-dev libc++-19-dev python3-zmq"
 # Uses the linux64 depends (GCC and libstdc++); only the source is built with clang
 export DEP_OPTS=""
-export TEST_RUNNER_EXTRA="--extended --exclude feature_pruning,feature_dbcrash,wallet_multiwallet.py" # Temporarily suppress ASan heap-use-after-free (see issue #14163)
+export TEST_RUNNER_EXTRA="--extended --exclude feature_pruning,feature_dbcrash"
 export TEST_RUNNER_EXTRA="${TEST_RUNNER_EXTRA}"  # Timeouts are already scaled by TEST_RUNNER_TIMEOUT_FACTOR (default 4)
 export GOAL="install"
 # depends passes -static-libstdc++ when compiling too. Clang warns about it, and --enable-werror needs a
