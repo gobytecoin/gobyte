@@ -54,6 +54,8 @@ race:^__ram_
 race:^__rep_
 race:^__seq_
 race:^__txn_
+# Its page locks are taken in varying order, even by a single thread that flushes the wallet
+deadlock:__db_pthread_mutex
 
 # https://github.com/bitcoin/bitcoin/pull/20218, https://github.com/bitcoin/bitcoin/pull/20745
 race:epoll_ctl
