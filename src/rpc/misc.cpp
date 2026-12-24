@@ -429,8 +429,7 @@ UniValue mnauth(const JSONRPCRequest& request)
     }
 
     bool fSuccess = g_connman->ForNode(nodeId, CConnman::AllNodes, [&](CNode* pNode) {
-        pNode->SetVerifiedProRegTxHash(proTxHash);
-        pNode->SetVerifiedPubKeyHash(publicKey.GetHash());
+        pNode->SetVerifiedMasternode(proTxHash, publicKey.GetHash());
         return true;
     });
 

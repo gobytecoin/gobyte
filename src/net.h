@@ -1162,13 +1162,10 @@ public:
         receivedMNAuthChallenge = newReceivedMNAuthChallenge;
     }
 
-    void SetVerifiedProRegTxHash(const uint256& newVerifiedProRegTxHash) {
+    //! Sets both under one lock, so that other threads never see one without the other
+    void SetVerifiedMasternode(const uint256& newVerifiedProRegTxHash, const uint256& newVerifiedPubKeyHash) {
         LOCK(cs_mnauth);
         verifiedProRegTxHash = newVerifiedProRegTxHash;
-    }
-
-    void SetVerifiedPubKeyHash(const uint256& newVerifiedPubKeyHash) {
-        LOCK(cs_mnauth);
         verifiedPubKeyHash = newVerifiedPubKeyHash;
     }
 };

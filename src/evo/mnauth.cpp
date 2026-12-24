@@ -177,8 +177,7 @@ void CMNAuth::ProcessMessage(CNode* pnode, const std::string& strCommand, CDataS
             return;
         }
 
-        pnode->SetVerifiedProRegTxHash(mnauth.proRegTxHash);
-        pnode->SetVerifiedPubKeyHash(dmn->pdmnState->pubKeyOperator.GetHash());
+        pnode->SetVerifiedMasternode(mnauth.proRegTxHash, dmn->pdmnState->pubKeyOperator.GetHash());
 
         if (!pnode->m_masternode_iqr_connection && connman.IsMasternodeQuorumRelayMember(pnode->GetVerifiedProRegTxHash())) {
             // Tell our peer that we're interested in plain LLMQ recovered signatures.
