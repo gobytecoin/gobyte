@@ -227,6 +227,13 @@ bool CDKGSession::PreVerifyMessage(const CDKGContribution& qc, bool& retBan) con
         return false;
     }
 
+    // cheap check only, invalid signatures can't be aggregated for the batched verification
+    if (!qc.sig.IsValid()) {
+        logger.Batch("invalid contribution signature");
+        retBan = true;
+        return false;
+    }
+
     if (qc.contributions->blobs.size() != members.size()) {
         logger.Batch("invalid contributions count");
         retBan = true;
@@ -323,6 +330,10 @@ void CDKGSession::ReceiveMessage(const CDKGContribution& qc, bool& retBan)
     CBLSSecretKey skContribution;
     if (!qc.contributions->Decrypt(myIdx, WITH_LOCK(activeMasternodeInfoCs, return *activeMasternodeInfo.blsKeyOperator), skContribution, PROTOCOL_VERSION)) {
         logger.Batch("contribution from %s could not be decrypted", member->dmn->proTxHash.ToString());
+        complain = true;
+    } else if (!skContribution.IsValid()) {
+        // e.g. all zeros. It must not be kept, as only valid keys can be aggregated for the batched verification
+        logger.Batch("contribution from %s decrypted to an invalid share", member->dmn->proTxHash.ToString());
         complain = true;
     } else if (member->idx != myIdx && ShouldSimulateError("complain-lie")) {
         logger.Batch("lying/complaining for %s", member->dmn->proTxHash.ToString());
@@ -554,6 +565,13 @@ bool CDKGSession::PreVerifyMessage(const CDKGComplaint& qc, bool& retBan) const
         return false;
     }
 
+    // cheap check only, invalid signatures can't be aggregated for the batched verification
+    if (!qc.sig.IsValid()) {
+        logger.Batch("invalid complaint signature");
+        retBan = true;
+        return false;
+    }
+
     if (qc.badMembers.size() != (size_t)params.size) {
         logger.Batch("invalid badMembers bitset size");
         retBan = true;
@@ -752,6 +770,13 @@ bool CDKGSession::PreVerifyMessage(const CDKGJustification& qj, bool& retBan) co
         return false;
     }
 
+    // cheap check only, invalid signatures can't be aggregated for the batched verification
+    if (!qj.sig.IsValid()) {
+        logger.Batch("invalid justification signature");
+        retBan = true;
+        return false;
+    }
+
     if (qj.contributions.empty()) {
         logger.Batch("justification with no contributions");
         retBan = true;
@@ -760,7 +785,7 @@ bool CDKGSession::PreVerifyMessage(const CDKGJustification& qj, bool& retBan) co
 
     std::set<size_t> contributionsSet;
     for (const auto& p : qj.contributions) {
-        if (p.first > members.size()) {
+        if (p.first >= members.size()) {
             logger.Batch("invalid contribution index");
             retBan = true;
             return false;
@@ -920,7 +945,24 @@ void CDKGSession::VerifyAndCommit(CDKGPendingMessages& pendingMessages)
         }
     }
 
-    if (!badMembers.empty() || !openComplaintMembers.empty()) {
+    // A member can copy another member's whole contribution. All of its shares verify, but the quorum verification
+    // vector can't be built from both, so there would be no commitment at all. The copy can't be told from the
+    // original, so continue without both of them. Members with the same contributions come to the same result.
+    std::vector<size_t> remainingMembers;
+    std::vector<BLSVerificationVectorPtr> remainingVvecs;
+    for (const auto& m : members) {
+        if (!m->bad) {
+            remainingMembers.emplace_back(m->idx);
+            remainingVvecs.emplace_back(receivedVvecs[m->idx]);
+        }
+    }
+    std::vector<size_t> sharedCoefficientMembers;
+    for (const auto i : CBLSWorker::FindVerificationVectorsWithSharedCoefficients(remainingVvecs)) {
+        MarkBadMember(remainingMembers[i]);
+        sharedCoefficientMembers.emplace_back(remainingMembers[i]);
+    }
+
+    if (!badMembers.empty() || !openComplaintMembers.empty() || !sharedCoefficientMembers.empty()) {
         logger.Batch("verification result:");
     }
     if (!badMembers.empty()) {
@@ -932,6 +974,12 @@ void CDKGSession::VerifyAndCommit(CDKGPendingMessages& pendingMessages)
     if (!openComplaintMembers.empty()) {
         logger.Batch("  members with open complaints and now marked as bad:");
         for (const auto& idx : openComplaintMembers) {
+            logger.Batch("    %s", members[idx]->dmn->proTxHash.ToString());
+        }
+    }
+    if (!sharedCoefficientMembers.empty()) {
+        logger.Batch("  members sharing verification vector coefficients and now marked as bad:");
+        for (const auto& idx : sharedCoefficientMembers) {
             logger.Batch("    %s", members[idx]->dmn->proTxHash.ToString());
         }
     }
