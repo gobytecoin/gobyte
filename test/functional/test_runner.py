@@ -128,6 +128,7 @@ BASE_SCRIPTS= [
     'signmessages.py',
     'nulldummy.py',
     'import-rescan.py',
+    'import-with-label.py',
     'mining.py',
     'rpcnamedargs.py',
     'listsinceblock.py',
