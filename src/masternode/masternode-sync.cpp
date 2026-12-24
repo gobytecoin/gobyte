@@ -312,9 +312,12 @@ void CMasternodeSync::AcceptedBlockHeader(const CBlockIndex* pindexNew)
 
 void CMasternodeSync::NotifyHeaderTip(const CBlockIndex* pindexNew, bool fInitialDownload, CConnman& connman)
 {
+    if (pindexNew == nullptr) {
+        return;
+    }
     LogPrint(BCLog::MNSYNC, "CMasternodeSync::NotifyHeaderTip -- pindexNew->nHeight: %d fInitialDownload=%d\n", pindexNew->nHeight, fInitialDownload);
 
-    if (IsSynced() || !pindexBestHeader)
+    if (IsSynced())
         return;
 
     if (!IsBlockchainSynced()) {
@@ -329,7 +332,13 @@ void CMasternodeSync::UpdatedBlockTip(const CBlockIndex* pindexNew, bool fInitia
 
     nTimeLastUpdateBlockTip = GetAdjustedTime();
 
-    if (IsSynced() || !pindexBestHeader)
+    const CBlockIndex* pindexTip;
+    {
+        LOCK(cs_main);
+        pindexTip = pindexBestHeader;
+    }
+
+    if (IsSynced() || !pindexTip)
         return;
 
     if (!IsBlockchainSynced()) {
@@ -348,7 +357,7 @@ void CMasternodeSync::UpdatedBlockTip(const CBlockIndex* pindexNew, bool fInitia
     }
 
     // Note: since we sync headers first, it should be ok to use this
-    bool fReachedBestHeaderNew = pindexNew->GetBlockHash() == pindexBestHeader->GetBlockHash();
+    bool fReachedBestHeaderNew = pindexNew->GetBlockHash() == pindexTip->GetBlockHash();
 
     if (fReachedBestHeader && !fReachedBestHeaderNew) {
         // Switching from true to false means that we previously stuck syncing headers for some reason,
@@ -359,8 +368,8 @@ void CMasternodeSync::UpdatedBlockTip(const CBlockIndex* pindexNew, bool fInitia
 
     fReachedBestHeader = fReachedBestHeaderNew;
 
-    LogPrint(BCLog::MNSYNC, "CMasternodeSync::UpdatedBlockTip -- pindexNew->nHeight: %d pindexBestHeader->nHeight: %d fInitialDownload=%d fReachedBestHeader=%d\n",
-        pindexNew->nHeight, pindexBestHeader->nHeight, fInitialDownload, fReachedBestHeader);
+    LogPrint(BCLog::MNSYNC, "CMasternodeSync::UpdatedBlockTip -- pindexNew->nHeight: %d pindexTip->nHeight: %d fInitialDownload=%d fReachedBestHeader=%d\n",
+        pindexNew->nHeight, pindexTip->nHeight, fInitialDownload, fReachedBestHeader);
 }
 
 void CMasternodeSync::DoMaintenance(CConnman& connman)
