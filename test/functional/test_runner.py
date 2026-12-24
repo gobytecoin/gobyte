@@ -157,6 +157,7 @@ BASE_SCRIPTS= [
     'mining_basic.py',
     'rpc_named_arguments.py',
     'wallet_listsinceblock.py',
+    'p2p_getdata.py',
     'p2p_leak.py',
     'p2p_leak_tx.py',
     'p2p_blocksonly.py',
