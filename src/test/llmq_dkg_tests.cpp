@@ -228,6 +228,51 @@ BOOST_AUTO_TEST_CASE(invalid_share)
     BOOST_CHECK(GetComplaints() == expected);
 }
 
+// Copying only the verification vector gives shares that don't belong to it. The member it was copied from
+// did nothing wrong.
+BOOST_AUTO_TEST_CASE(copied_verification_vector)
+{
+    const CDKGContribution original{MakeContribution(1)};
+    for (size_t i = 0; i < QUORUM_SIZE; i++) {
+        CDKGContribution qc{i == 1 ? original : MakeContribution(i)};
+        if (i == 2) {
+            qc.vvec = original.vvec;
+            qc.sig = operator_keys[i].Sign(qc.GetSignHash());
+        }
+        Receive(*session, qc);
+    }
+    std::vector<bool> expected(QUORUM_SIZE, false);
+    expected[2] = true;
+    BOOST_CHECK(GetComplaints() == expected);
+}
+
+// Copying the encrypted shares as well gives a contribution that verifies. The quorum verification vector can't
+// be built from both, so the others must continue without them.
+BOOST_AUTO_TEST_CASE(copied_contribution)
+{
+    const CDKGContribution original{MakeContribution(1)};
+    for (size_t i = 0; i < QUORUM_SIZE; i++) {
+        CDKGContribution qc{i == 1 ? original : MakeContribution(i)};
+        if (i == 2) {
+            qc.vvec = original.vvec;
+            qc.contributions = original.contributions;
+            qc.sig = operator_keys[i].Sign(qc.GetSignHash());
+        }
+        Receive(*session, qc);
+    }
+    BOOST_CHECK(GetComplaints() == std::vector<bool>(QUORUM_SIZE, false));
+
+    CDKGPendingMessages pending(10, MSG_QUORUM_PREMATURE_COMMITMENT);
+    session->VerifyAndCommit(pending);
+    const auto msgs = pending.PopAndDeserializeMessages<CDKGPrematureCommitment>(10);
+    BOOST_REQUIRE_EQUAL(msgs.size(), 1U);
+    BOOST_REQUIRE(msgs[0].second != nullptr);
+    std::vector<bool> expected(QUORUM_SIZE, true);
+    expected[1] = false;
+    expected[2] = false;
+    BOOST_CHECK(msgs[0].second->validMembers == expected);
+}
+
 BOOST_AUTO_TEST_CASE(justification_index)
 {
     CDKGJustification justification;
