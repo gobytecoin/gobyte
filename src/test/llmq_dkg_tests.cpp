@@ -228,4 +228,38 @@ BOOST_AUTO_TEST_CASE(invalid_share)
     BOOST_CHECK(GetComplaints() == expected);
 }
 
+BOOST_AUTO_TEST_CASE(justification_index)
+{
+    CDKGJustification justification;
+    FillHeader(justification, 1);
+    justification.contributions.emplace_back(QUORUM_SIZE - 1, operator_keys[1]);
+    justification.sig = operator_keys[1].Sign(justification.GetSignHash());
+    bool ban{false};
+    BOOST_CHECK(PreVerify(*session, justification, ban));
+
+    // The first index after the last member
+    justification.contributions[0].first = QUORUM_SIZE;
+    justification.sig = operator_keys[1].Sign(justification.GetSignHash());
+    CheckBanned(*session, justification);
+}
+
+// Nodes that are not in the quorum also process its messages, but don't mark members without a contribution as bad
+BOOST_AUTO_TEST_CASE(justification_without_contribution)
+{
+    const auto observer = NewSession(uint256());
+
+    CDKGComplaint complaint(Params().GetConsensus().llmqs.at(Consensus::LLMQ_TEST));
+    FillHeader(complaint, 1);
+    complaint.complainForMembers[2] = true;
+    complaint.sig = operator_keys[1].Sign(complaint.GetSignHash());
+    Receive(*observer, complaint);
+
+    CDKGJustification justification;
+    FillHeader(justification, 2);
+    justification.contributions.emplace_back(1, operator_keys[2]);
+    justification.sig = operator_keys[2].Sign(justification.GetSignHash());
+    Receive(*observer, justification);
+    BOOST_CHECK(observer->GetMember(mns[2]->proTxHash)->bad);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

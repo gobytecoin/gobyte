@@ -784,7 +784,7 @@ bool CDKGSession::PreVerifyMessage(const CDKGJustification& qj, bool& retBan) co
 
     std::set<size_t> contributionsSet;
     for (const auto& p : qj.contributions) {
-        if (p.first > members.size()) {
+        if (p.first >= members.size()) {
             logger.Batch("invalid contribution index");
             retBan = true;
             return false;
