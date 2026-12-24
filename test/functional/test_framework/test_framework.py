@@ -12,6 +12,7 @@ import logging
 import optparse
 import os
 import pdb
+import random
 import shutil
 import sys
 import tempfile
@@ -124,6 +125,8 @@ class BitcoinTestFramework():
                           help="Pass extra args to all gobyted instances")
         parser.add_option("--timeoutscale", dest="timeout_scale", default=1, type='int' ,
                           help="Scale the test timeouts by multiplying them with the here provided value (default: 1)")
+        parser.add_option("--randomseed", dest="randomseed", type='int',
+                          help="Seed for Python's random module, to repeat the random choices of an earlier run (default: a new seed, which is logged)")
         self.add_options(parser)
         (self.options, self.args) = parser.parse_args()
 
@@ -156,6 +159,13 @@ class BitcoinTestFramework():
         else:
             self.options.tmpdir = tempfile.mkdtemp(prefix="test")
         self._start_logging()
+
+        # Log the seed, so that a failure that depends on random data can be repeated
+        seed = self.options.randomseed
+        if seed is None:
+            seed = random.randrange(sys.maxsize)
+        random.seed(seed)
+        self.log.info("Random seed: {}".format(seed))
 
         success = TestStatus.FAILED
 
