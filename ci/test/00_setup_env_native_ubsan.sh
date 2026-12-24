@@ -13,5 +13,5 @@ export DEP_OPTS="NO_UPNP=1 DEBUG=1"
 export GOAL="install"
 # depends passes -static-libstdc++ when compiling too. Clang warns about it, and --enable-werror needs a
 # compiler that has no warnings.
-export BITCOIN_CONFIG="--enable-zmq --enable-reduce-exports --enable-crash-hooks --with-sanitizers=undefined CC=clang-19 CXX=clang++-19 CXXFLAGS='-g -Wno-unused-command-line-argument'"
+export BITCOIN_CONFIG="--enable-zmq --enable-reduce-exports --enable-crash-hooks --with-sanitizers=undefined CC=clang-19 CXX=clang++-19 CXXFLAGS='-g -Wno-unused-command-line-argument -fsanitize-ignorelist=${BASE_ROOT_DIR}/test/sanitizer_suppressions/ubsan_ignorelist'"
 export PYZMQ=true
