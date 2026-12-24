@@ -129,6 +129,7 @@ BASE_SCRIPTS= [
     'rpc_blockchain.py',
     'rpc_deprecated.py',
     'wallet_disable.py',
+    'wallet_timelock.py',
     'rpc_net.py',
     'rpc_setban.py',
     'rpc_estimatefee.py',
