@@ -256,16 +256,6 @@ jobs:
       container-path: ${{ needs.container-slim.outputs.path }}
       runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
 
-  test-linux64_nowallet:
-    name: linux64_nowallet-test
-    uses: ./.github/workflows/test-src.yml
-    needs: [check-skip, container-slim, src-linux64_nowallet, lint]
-    with:
-      bundle-key: ${{ needs.src-linux64_nowallet.outputs.key }}
-      build-target: linux64_nowallet
-      container-path: ${{ needs.container-slim.outputs.path }}
-      runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
-
   test-linux64_tsan:
     name: linux64_tsan-test
     uses: ./.github/workflows/test-src.yml

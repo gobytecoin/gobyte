@@ -105,9 +105,9 @@ class WalletBackupTest(BitcoinTestFramework):
         self.nodes[3].generate(100)
         self.sync_blocks()
 
-        assert_equal(self.nodes[0].getbalance(), 500)
-        assert_equal(self.nodes[1].getbalance(), 500)
-        assert_equal(self.nodes[2].getbalance(), 500)
+        assert_equal(self.nodes[0].getbalance(), 850000) # block 1 pays 850000
+        assert_equal(self.nodes[1].getbalance(), 15)
+        assert_equal(self.nodes[2].getbalance(), 15)
         assert_equal(self.nodes[3].getbalance(), 0)
 
         self.log.info("Creating transactions")
@@ -139,8 +139,8 @@ class WalletBackupTest(BitcoinTestFramework):
         total = balance0 + balance1 + balance2 + balance3
 
         # At this point, there are 214 blocks (103 for setup, then 10 rounds, then 101.)
-        # 114 are mature, so the sum of all wallets should be 114 * 500 = 57000.
-        assert_equal(total, 57000)
+        # 114 are mature, so the sum of all wallets should be 850000 + 113 * 15 = 851695.
+        assert_equal(total, 851695)
 
         ##
         # Test restoring spender wallets from backups

@@ -139,17 +139,23 @@ class QuorumDataRecoveryTest(GoByteTestFramework):
             # All members should initially be valid
             self.test_mns(llmq_test, quorum_hash_recover, valid_mns=member_mns_recover_test)
             self.test_mns(llmq_test_v17, quorum_hash_recover, valid_mns=member_mns_recover_v17)
-            try:
-                # As last resorts find one node which is in llmq_test but not in llmq_test_v17 and one other vice versa
-                last_resort_test = self.get_subset_only_in_left(member_mns_recover_test, member_mns_recover_v17)[0]
-                last_resort_v17 = self.get_subset_only_in_left(member_mns_recover_v17, member_mns_recover_test)[0]
+            # Members of any other active llmq_test quorum lose their DKG data to the same reindex and can only recover
+            # it from a member that kept it
+            other_active_members = [self.get_member_mns(llmq_test, quorum_hash)
+                                    for quorum_hash in node.quorum("list")[llmq_type_strings[llmq_test]]
+                                    if quorum_hash != quorum_hash_recover]
+            # As last resorts find one node which is in llmq_test but not in llmq_test_v17 and one other vice versa,
+            # together keeping a member of every other active llmq_test quorum
+            last_resorts = [(mn_test, mn_v17)
+                            for mn_test in self.get_subset_only_in_left(member_mns_recover_test, member_mns_recover_v17)
+                            for mn_v17 in self.get_subset_only_in_left(member_mns_recover_v17, member_mns_recover_test)
+                            if all(mn_test in members or mn_v17 in members for members in other_active_members)]
+            if last_resorts:
+                last_resort_test, last_resort_v17 = last_resorts[0]
                 break
-            except IndexError:
-                continue
         assert last_resort_test != last_resort_v17
         # Reindex all other nodes the to drop their DKG data, first run with recovery disabled to make sure disabling
         # works as expected
-        recover_members = member_mns_recover_test + member_mns_recover_v17
         exclude_members = [last_resort_test, last_resort_v17]
         # Reindex all masternodes but exclude the last_resort for both testing quorums
         self.restart_mns(exclude=exclude_members, reindex=True, qdata_recovery_enabled=False)
@@ -166,14 +172,21 @@ class QuorumDataRecoveryTest(GoByteTestFramework):
         # Mining a block should not result in a chainlock now because the responsible quorum shouldn't have enough
         # valid members.
         self.wait_for_chainlocked_block(node, node.generate(1)[0], False, 5)
-        # Now restart with recovery enabled
-        self.restart_mns(mns=recover_members, exclude=exclude_members, reindex=True, qdata_recovery_enabled=True)
+        # Now restart with recovery enabled. Restart every masternode but the last resorts, so that members of any
+        # other active quorum can recover their data too.
+        self.restart_mns(exclude=exclude_members, reindex=True, qdata_recovery_enabled=True)
         # Validate that all invalid members recover. Note: recover=True leads to mocktime bumps and mining while waiting
         # which trigger CQuorumManger::TriggerQuorumDataRecoveryThreads()
         self.test_mns(llmq_test, quorum_hash_recover, valid_mns=member_mns_recover_test, recover=True)
         self.test_mns(llmq_test_v17, quorum_hash_recover, valid_mns=member_mns_recover_v17, recover=True)
-        # Mining a block should result in a chainlock now because the quorum should be healed
-        self.wait_for_chainlocked_block(node, node.getbestblockhash())
+        # An earlier llmq_test quorum may still be active and be the one that signs, so wait until all of them recovered
+        for quorum_hash in node.quorum("list")[llmq_type_strings[llmq_test]]:
+            if quorum_hash != quorum_hash_recover:
+                logger.info("Waiting for members of other active quorum {} to recover".format(quorum_hash))
+                self.test_mns(llmq_test, quorum_hash, valid_mns=self.get_member_mns(llmq_test, quorum_hash), recover=True)
+        # Mining a block should result in a chainlock now because every active quorum should be healed. The tip mined
+        # last by the recovery loop may have been signed before every member had its key share again.
+        self.wait_for_chainlocked_block(node, node.generate(1)[0])
         logger.info("Test -llmq-qvvec-sync command line parameter")
         # Run with one type separated and then both possible (for regtest) together, both calls generate new quorums
         # and are restarting the nodes with the other parameters

@@ -41,7 +41,8 @@ jobs:
       key:  ${{ steps.bundle.outputs.key }}
     container:
       image: ${{ inputs.container-path }}
-      options: --user root
+      # ThreadSanitizer turns off ASLR for itself, which Docker's default seccomp profile forbids
+      options: --user root${{ inputs.build-target == 'linux64_tsan' && ' --security-opt seccomp=unconfined' || '' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -117,8 +118,6 @@ jobs:
           key: ccache-${{ hashFiles('contrib/containers/ci/ci.Dockerfile', 'depends/packages/*') }}-${{ inputs.build-target }}-${{ github.sha }}
 
       - name: Run unit tests
-        if: true # FIXME: Disable unit tests until they are fixed. Needs fixing.
-        continue-on-error: true
         timeout-minutes: 150
         run: |
           BUILD_TARGET="${{ inputs.build-target }}"

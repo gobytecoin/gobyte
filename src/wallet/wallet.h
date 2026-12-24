@@ -740,10 +740,10 @@ private:
     int64_t nLastResend = 0;
     bool fBroadcastTransactions = false;
 
-    mutable bool fAnonymizableTallyCached = false;
-    mutable std::vector<CompactTallyItem> vecAnonymizableTallyCached;
-    mutable bool fAnonymizableTallyCachedNonDenom = false;
-    mutable std::vector<CompactTallyItem> vecAnonymizableTallyCachedNonDenom;
+    mutable bool fAnonymizableTallyCached GUARDED_BY(cs_wallet) = false;
+    mutable std::vector<CompactTallyItem> vecAnonymizableTallyCached GUARDED_BY(cs_wallet);
+    mutable bool fAnonymizableTallyCachedNonDenom GUARDED_BY(cs_wallet) = false;
+    mutable std::vector<CompactTallyItem> vecAnonymizableTallyCachedNonDenom GUARDED_BY(cs_wallet);
 
     /**
      * Used to keep track of spent outpoints, and

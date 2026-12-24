@@ -22,7 +22,7 @@ class DIP3Test(BitcoinTestFramework):
         self.setup_clean_chain = True
 
         self.extra_args = ["-budgetparams=10:10:10"]
-        self.extra_args += ["-sporkkey=cP4EKFyJsHT39LDqgdcB43Y3YXjNyjb5Fuas1GQSeAtjnZWmZEQK"]
+        self.extra_args += ["-sporkkey=cXdrtRLD3SNB7rEcEi14rDdXnxw2p9roRMCzZikY8eeT4ti2MGMk"]
         self.extra_args += ["-dip3params=135:150"]
 
 

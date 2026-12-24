@@ -12,6 +12,7 @@ import logging
 import optparse
 import os
 import pdb
+import random
 import shutil
 import sys
 import tempfile
@@ -28,7 +29,7 @@ from .messages import (
     ser_compact_size,
     ser_string,
 )
-from .test_node import TestNode
+from .test_node import SPORK_PRIVKEY, TestNode
 from .util import (
     PortSeed,
     MAX_NODES,
@@ -124,6 +125,8 @@ class BitcoinTestFramework():
                           help="Pass extra args to all gobyted instances")
         parser.add_option("--timeoutscale", dest="timeout_scale", default=1, type='int' ,
                           help="Scale the test timeouts by multiplying them with the here provided value (default: 1)")
+        parser.add_option("--randomseed", dest="randomseed", type='int',
+                          help="Seed for Python's random module, to repeat the random choices of an earlier run (default: a new seed, which is logged)")
         self.add_options(parser)
         (self.options, self.args) = parser.parse_args()
 
@@ -156,6 +159,13 @@ class BitcoinTestFramework():
         else:
             self.options.tmpdir = tempfile.mkdtemp(prefix="test")
         self._start_logging()
+
+        # Log the seed, so that a failure that depends on random data can be repeated
+        seed = self.options.randomseed
+        if seed is None:
+            seed = random.randrange(sys.maxsize)
+        random.seed(seed)
+        self.log.info("Random seed: {}".format(seed))
 
         success = TestStatus.FAILED
 
@@ -532,7 +542,7 @@ class GoByteTestFramework(BitcoinTestFramework):
             extra_args = [[]] * num_nodes
         assert_equal(len(extra_args), num_nodes)
         self.extra_args = [copy.deepcopy(a) for a in extra_args]
-        self.extra_args[0] += ["-sporkkey=cP4EKFyJsHT39LDqgdcB43Y3YXjNyjb5Fuas1GQSeAtjnZWmZEQK"]
+        self.extra_args[0] += ["-sporkkey=" + SPORK_PRIVKEY]
         self.fast_dip3_enforcement = fast_dip3_enforcement
         if fast_dip3_enforcement:
             for i in range(0, num_nodes):
@@ -855,7 +865,10 @@ class GoByteTestFramework(BitcoinTestFramework):
             return all(node.spork('show') == sporks for node in self.nodes[1:])
         wait_until(check_sporks_same, timeout=timeout, sleep=0.5)
 
-    def wait_for_quorum_connections(self, expected_connections, nodes, timeout = 60, wait_proc=None):
+    def wait_for_quorum_connections(self, expected_connections, nodes, mninfos_valid, timeout = 60, wait_proc=None):
+        valid_nodes = [mn.node for mn in mninfos_valid]
+        valid_protxs = {mn.proTxHash for mn in mninfos_valid}
+
         def check_quorum_connections():
             all_ok = True
             for node in nodes:
@@ -873,7 +886,12 @@ class GoByteTestFramework(BitcoinTestFramework):
                 for c in s["llmq_test"]:
                     if c["connected"]:
                         cnt += 1
-                if cnt < expected_connections:
+                    elif c["outbound"] and node in valid_nodes and c["proTxHash"] in valid_protxs:
+                        # DKG messages are only relayed over the outbound connections, and only to the
+                        # peers connected at the time, so a member must have all of them before it
+                        # sends anything
+                        all_ok = False
+                if not all_ok or cnt < expected_connections:
                     all_ok = False
                     break
             if not all_ok and wait_proc is not None:
@@ -1008,7 +1026,7 @@ class GoByteTestFramework(BitcoinTestFramework):
 
         self.log.info("Waiting for phase 1 (init)")
         self.wait_for_quorum_phase(q, 1, expected_members, None, 0, mninfos_online)
-        self.wait_for_quorum_connections(expected_connections, nodes, wait_proc=lambda: self.bump_mocktime(1, nodes=nodes))
+        self.wait_for_quorum_connections(expected_connections, nodes, [mn for mn in mninfos_valid if mn in mninfos_online], wait_proc=lambda: self.bump_mocktime(1, nodes=nodes))
         if spork23_active:
             self.wait_for_masternode_probes(mninfos_valid, wait_proc=lambda: self.bump_mocktime(1, nodes=nodes))
         self.bump_mocktime(1, nodes=nodes)

@@ -56,11 +56,11 @@ class LLMQSimplePoSeTest(GoByteTestFramework):
 
         self.repair_masternodes(True)
         self.force_old_mn_proto(self.mninfo[0])
-        self.test_no_banning(3)
+        self.test_no_banning(3, self.mninfo[1:])
 
         self.repair_masternodes(True)
         self.close_mn_port(self.mninfo[0])
-        self.test_no_banning(3)
+        self.test_no_banning(3, self.mninfo[1:])
 
     def isolate_mn(self, mn):
         mn.node.setnetworkactive(False)
@@ -85,9 +85,9 @@ class LLMQSimplePoSeTest(GoByteTestFramework):
         self.reset_probe_timeouts()
         return False
 
-    def test_no_banning(self, expected_connections=None):
+    def test_no_banning(self, expected_connections=None, mninfos_valid=None):
         for i in range(3):
-            self.mine_quorum(expected_connections=expected_connections)
+            self.mine_quorum(expected_connections=expected_connections, mninfos_valid=mninfos_valid)
         for mn in self.mninfo:
             assert(not self.check_punished(mn) and not self.check_banned(mn))
 

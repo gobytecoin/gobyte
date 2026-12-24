@@ -91,6 +91,29 @@ static void SignTransaction(CMutableTransaction& tx, const CKey& coinbaseKey)
     }
 }
 
+// GoByte's regtest blocks pay 15 GBX, except block 1, which pays 850000 GBX. Split that one, so that there
+// are enough coins to register masternodes.
+static CMutableTransaction CreateSplitTx(SimpleUTXOMap& utxos, const CTransaction& txFirstCoinbase, const CKey& coinbaseKey)
+{
+    const CAmount amount = 1000 * COIN;
+    const CTxOut& out = txFirstCoinbase.vout[0];
+    BOOST_ASSERT(out.nValue == 850000 * COIN);
+
+    CMutableTransaction tx;
+    tx.vin.emplace_back(CTxIn(COutPoint(txFirstCoinbase.GetHash(), 0)));
+    for (CAmount left = out.nValue; left >= amount; left -= amount) {
+        tx.vout.emplace_back(CTxOut(amount, out.scriptPubKey));
+    }
+    SignTransaction(tx, coinbaseKey);
+
+    utxos.clear();
+    for (size_t i = 0; i < tx.vout.size(); i++) {
+        // not a coinbase, so it can be spent right away
+        utxos.emplace(COutPoint(tx.GetHash(), i), std::make_pair(1, tx.vout[i].nValue));
+    }
+    return tx;
+}
+
 static CMutableTransaction CreateProRegTx(SimpleUTXOMap& utxos, int port, const CScript& scriptPayout, const CKey& coinbaseKey, CKey& ownerKeyRet, CBLSSecretKey& operatorKeyRet)
 {
     ownerKeyRet.MakeNewKey(true);
@@ -235,7 +258,7 @@ BOOST_FIXTURE_TEST_CASE(dip3_activation, TestChainDIP3BeforeActivationSetup)
     auto utxos = BuildSimpleUtxoMap(coinbaseTxns);
     CKey ownerKey;
     CBLSSecretKey operatorKey;
-    CTxDestination payoutDest = DecodeDestination("yRq1Ky1AfFmf597rnotj7QRxsDUKePVWNF");
+    CTxDestination payoutDest = DecodeDestination("nAN7kvf6nCo8B1DS74ZoXtowF6FunD3g7X");
     auto tx = CreateProRegTx(utxos, 1, GetScriptForDestination(payoutDest), coinbaseKey, ownerKey, operatorKey);
     std::vector<CMutableTransaction> txns = {tx};
 
@@ -269,6 +292,7 @@ BOOST_FIXTURE_TEST_CASE(dip3_protx, TestChainDIP3Setup)
     sporkManager.SetPrivKey(EncodeSecret(sporkKey));
 
     auto utxos = BuildSimpleUtxoMap(coinbaseTxns);
+    CreateAndProcessBlock({CreateSplitTx(utxos, coinbaseTxns[0], coinbaseKey)}, coinbaseKey);
 
     int nHeight = chainActive.Height();
     int port = 1;

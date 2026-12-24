@@ -35,6 +35,10 @@ JSONDecodeError = getattr(json, "JSONDecodeError", ValueError)
 BITCOIND_PROC_WAIT_TIMEOUT = 60
 
 
+# Key that signs sporks in the tests, and its address
+SPORK_PRIVKEY = "cXdrtRLD3SNB7rEcEi14rDdXnxw2p9roRMCzZikY8eeT4ti2MGMk"
+SPORK_ADDRESS = "nTgAajfQQ3ggooBsCju9ur716KFAXL4v9R"
+
 class FailedToStartError(Exception):
     """Raised when a node fails to start correctly."""
 
@@ -126,6 +130,9 @@ class TestNode():
         if stderr is None:
             stderr = self.stderr
         all_args = self.args + self.extra_args_from_options + extra_args
+        if not any(arg.startswith("-sporkaddr=") for arg in all_args):
+            # The private key for regtest's built-in spork address isn't known, use the one of SPORK_PRIVKEY
+            all_args = all_args + ["-sporkaddr=%s" % SPORK_ADDRESS]
         if self.mocktime != 0:
             all_args = all_args + ["-mocktime=%d" % self.mocktime]
         # Delete any existing cookie file -- if such a file exists (eg due to
@@ -210,22 +217,31 @@ class TestNode():
         wait_until(self.is_node_stopped, timeout=timeout)
 
     @contextlib.contextmanager
-    def assert_debug_log(self, expected_msgs):
+    def assert_debug_log(self, expected_msgs, timeout=10):
+        """Check that the code in the with block makes the node log all expected messages.
+
+        The node may write them a little later, from another thread, so wait up to timeout seconds."""
         chain = get_chain_folder(self.datadir, self.chain)
         debug_log = os.path.join(self.datadir, chain, 'debug.log')
         with open(debug_log, encoding='utf-8') as dl:
             dl.seek(0, 2)
             prev_size = dl.tell()
-        try:
-            yield
-        finally:
+
+        yield
+
+        time_end = time.time() + timeout * Options.timeout_scale
+        while True:
             with open(debug_log, encoding='utf-8') as dl:
                 dl.seek(prev_size)
                 log = dl.read()
-            print_log = " - " + "\n - ".join(log.splitlines())
-            for expected_msg in expected_msgs:
-                if re.search(re.escape(expected_msg), log, flags=re.MULTILINE) is None:
-                    self._raise_assertion_error('Expected message "{}" does not partially match log:\n\n{}\n\n'.format(expected_msg, print_log))
+            missing = [msg for msg in expected_msgs if msg not in log]
+            if not missing:
+                return
+            if time.time() >= time_end:
+                break
+            time.sleep(0.05)
+        print_log = " - " + "\n - ".join(log.splitlines())
+        self._raise_assertion_error('Expected messages "{}" do not partially match log:\n\n{}\n\n'.format(missing, print_log))
 
     def assert_start_raises_init_error(self, extra_args=None, expected_msg=None, partial_match=False, *args, **kwargs):
         """Attempt to start the node and expect it to raise an error.

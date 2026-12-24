@@ -53,9 +53,11 @@ class RawTransactionsTest(BitcoinTestFramework):
         #            = 2 bytes * minRelayTxFeePerByte
         feeTolerance = 2 * min_relay_tx_fee/1000
 
-        self.nodes[2].generate(1)
-        self.sync_all()
+        # GoByte's regtest blocks pay 15 GBX, except block 1, which pays 850000 GBX. Give that one to node0 and
+        # send a 500 GBX coin to node2.
         self.nodes[0].generate(121)
+        self.nodes[0].sendtoaddress(self.nodes[2].getnewaddress(), 500)
+        self.nodes[0].generate(1)
         self.sync_all()
 
         # ensure that setting changePosition in fundraw with an exact match is handled properly
@@ -511,7 +513,7 @@ class RawTransactionsTest(BitcoinTestFramework):
         self.sync_all()
 
         # make sure funds are received at node1
-        assert_equal(oldBalance+Decimal('511.0000000'), self.nodes[0].getbalance())
+        assert_equal(oldBalance+Decimal('26.0000000'), self.nodes[0].getbalance())
 
         ###############################################
         # multiple (~19) inputs tx test | Compare fee #
@@ -570,7 +572,7 @@ class RawTransactionsTest(BitcoinTestFramework):
         self.sync_all()
         self.nodes[0].generate(1)
         self.sync_all()
-        assert_equal(oldBalance+Decimal('500.19000000'), self.nodes[0].getbalance()) #0.19+block reward
+        assert_equal(oldBalance+Decimal('15.19000000'), self.nodes[0].getbalance()) #0.19+block reward
 
         #####################################################
         # test fundrawtransaction with OP_RETURN and no vin #

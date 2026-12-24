@@ -12,7 +12,8 @@ from test_framework.util import assert_equal, get_bip9_status, hex_str_to_bytes
 '''
 feature_block_reward_reallocation.py
 
-Checks block reward reallocation correctness
+Checks the realloc deployment. Dash moves the masternode share from 50% to 60% after
+activation. GoByte has no such reallocation, so the share must stay at 70%.
 
 '''
 
@@ -141,7 +142,7 @@ class BlockRewardReallocationTest(GoByteTestFramework):
         assert_equal(bi['bip9_softforks']['realloc']['status'], 'active')
         assert_equal(bi['bip9_softforks']['realloc']['since'], 2500)
 
-        self.log.info("Reward split should stay ~50/50 before the first superblock after activation")
+        self.log.info("Reward split should stay ~30/70 before the first superblock after activation")
         # This applies even if reallocation was activated right at superblock height like it does here
         bt = self.nodes[0].getblocktemplate()
         assert_equal(bt['height'], 2500)
@@ -149,29 +150,29 @@ class BlockRewardReallocationTest(GoByteTestFramework):
         self.nodes[0].generate(9)
         bt = self.nodes[0].getblocktemplate()
         assert_equal(bt['masternode'][0]['amount'], get_masternode_payment(bt['height'], bt['coinbasevalue'], 2500))
-        assert_equal(bt['coinbasevalue'], 13748571607)
-        assert_equal(bt['masternode'][0]['amount'], 6874285801) # 0.4999999998
+        assert_equal(bt['coinbasevalue'], 335518752)
+        assert_equal(bt['masternode'][0]['amount'], 234863126) # 0.7
 
-        self.log.info("Reallocation should kick-in with the superblock mined at height = 2010")
-        for period in range(19):  # there will be 19 adjustments, 3 superblocks long each
+        self.log.info("Reward split should not change with the superblocks after activation")
+        for period in range(19):  # Dash has 19 adjustments here, 3 superblocks long each
             for i in range(3):
                 self.bump_mocktime(10)
                 self.nodes[0].generate(10)
                 bt = self.nodes[0].getblocktemplate()
                 assert_equal(bt['masternode'][0]['amount'], get_masternode_payment(bt['height'], bt['coinbasevalue'], 2500))
 
-        self.log.info("Reward split should reach ~60/40 after reallocation is done")
-        assert_equal(bt['coinbasevalue'], 10221599170)
-        assert_equal(bt['masternode'][0]['amount'], 6132959502) # 0.6
+        self.log.info("Reward split should still be ~30/70 when Dash would be done with the reallocation")
+        assert_equal(bt['coinbasevalue'], 236898635)
+        assert_equal(bt['masternode'][0]['amount'], 165829043) # 0.7
 
-        self.log.info("Reward split should stay ~60/40 after reallocation is done")
+        self.log.info("Reward split should stay ~30/70 after that")
         for period in range(10):  # check 10 next superblocks
             self.bump_mocktime(10)
             self.nodes[0].generate(10)
             bt = self.nodes[0].getblocktemplate()
             assert_equal(bt['masternode'][0]['amount'], get_masternode_payment(bt['height'], bt['coinbasevalue'], 2500))
-        assert_equal(bt['coinbasevalue'], 9491484944)
-        assert_equal(bt['masternode'][0]['amount'], 5694890966) # 0.6
+        assert_equal(bt['coinbasevalue'], 217157083)
+        assert_equal(bt['masternode'][0]['amount'], 152009957) # 0.7
 
         # make sure all nodes are still synced
         self.sync_all()

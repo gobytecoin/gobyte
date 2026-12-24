@@ -553,11 +553,10 @@ static std::map<void*, std::shared_ptr<std::vector<uint64_t>>> g_stacktraces;
 
 #if CRASH_HOOKS_WRAPPED_CXX_ABI
 // These come in through -Wl,-wrap
-// It only works on GCC
 extern "C" void* __real___cxa_allocate_exception(size_t thrown_size);
 extern "C" void __real___cxa_free_exception(void* thrown_exception);
-#if __clang__
-#error not supported on WIN32 (no dlsym support)
+#ifdef __APPLE__
+#error not supported on macOS (its linker has no -wrap)
 #elif WIN32
 extern "C" void __real__assert(const char* assertion, const char* file, unsigned int line);
 extern "C" void __real__wassert(const wchar_t* assertion, const wchar_t* file, unsigned int line);
@@ -565,8 +564,8 @@ extern "C" void __real__wassert(const wchar_t* assertion, const wchar_t* file, u
 extern "C" void __real___assert_fail(const char* assertion, const char* file, unsigned int line, const char* function);
 #endif
 #else
-// Clang does not support -Wl,-wrap, so we must use dlsym
-// This is ok because at the same time Clang only supports dynamic linking to libc/libc++
+// The macOS linker does not support -Wl,-wrap, so we must use dlsym
+// This is ok because macOS only supports dynamic linking to libc/libc++
 extern "C" void* __real___cxa_allocate_exception(size_t thrown_size)
 {
     static auto f = (void* (*)(size_t))dlsym(RTLD_NEXT, "__cxa_allocate_exception");
@@ -577,7 +576,7 @@ extern "C" void __real___cxa_free_exception(void* thrown_exception)
     static auto f = (void (*)(void*))dlsym(RTLD_NEXT, "__cxa_free_exception");
     return f(thrown_exception);
 }
-#if __clang__
+#ifdef __APPLE__
 extern "C" void __attribute__((noreturn)) __real___assert_rtn(const char* function, const char* file, int line, const char* assertion)
 {
     static auto f = (void(__attribute__((noreturn))*)(const char*, const char*, int, const char*))dlsym(RTLD_NEXT, "__assert_rtn");
@@ -642,7 +641,7 @@ static __attribute__((noinline)) crash_info GetCrashInfoFromAssertion(const char
     return ci;
 }
 
-#if __clang__
+#ifdef __APPLE__
 extern "C" void __attribute__((noinline)) WRAPPED_NAME(__assert_rtn)(const char* function, const char* file, int line, const char* assertion)
 {
     auto ci = GetCrashInfoFromAssertion(assertion, file, line, function);

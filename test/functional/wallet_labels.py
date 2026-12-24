@@ -39,13 +39,14 @@ class WalletLabelsTest(BitcoinTestFramework):
         assert_equal(len(node.listunspent()), 0)
 
         # Note each time we call generate, all generated coins go into
-        # the same address, so we call twice to get two addresses w/500 each
+        # the same address, so we call twice to get two addresses, one with
+        # 850000 (block 1) and one with 15
         node.generate(1)
         node.generate(101)
-        assert_equal(node.getbalance(), 1000)
+        assert_equal(node.getbalance(), 850015)
 
         # there should be 2 address groups
-        # each with 1 address with a balance of 500 GoByte
+        # each with 1 address
         address_groups = node.listaddressgroupings()
         assert_equal(len(address_groups), 2)
         # the addresses aren't linked now, but will be after we send to the
@@ -54,16 +55,16 @@ class WalletLabelsTest(BitcoinTestFramework):
         for address_group in address_groups:
             assert_equal(len(address_group), 1)
             assert_equal(len(address_group[0]), 2)
-            assert_equal(address_group[0][1], 500)
             linked_addresses.add(address_group[0][0])
+        assert_equal(sorted(address_group[0][1] for address_group in address_groups), [15, 850000])
 
-        # send 500 from each address to a third address not in this wallet
+        # send everything from each address to a third address not in this wallet
         # There's some fee that will come back to us when the miner reward
         # matures.
-        common_address = "yd5KMREs3GLMe6mTJYr3YrH1juwNwrFCfB"
+        common_address = "nMcRnNtoADMpjxs2coX7yLez7niy5rmsNa"
         txid = node.sendmany(
             fromaccount="",
-            amounts={common_address: 1000},
+            amounts={common_address: 850015},
             minconf=1,
             addlocked=False,
             comment="",
@@ -139,12 +140,12 @@ class WalletLabelsTest(BitcoinTestFramework):
                 node.move(label.name, "", node.getbalance(label.name))
             label.verify(node)
         node.generate(101)
-        expected_account_balances = {"": 52000}
+        expected_account_balances = {"": 1560}
         for label in labels:
             expected_account_balances[label.name] = 0
         if accounts_api:
             assert_equal(node.listaccounts(), expected_account_balances)
-            assert_equal(node.getbalance(""), 52000)
+            assert_equal(node.getbalance(""), 1560)
 
         # Check that setlabel can assign a label to a new unused address.
         for label in labels:

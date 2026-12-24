@@ -32,6 +32,7 @@ MY_SUBVERSION = b"/python-mininode-tester:0.0.3%s/"
 MY_RELAY = 1 # from version 70001 onwards, fRelay should be appended to version messages (BIP37)
 
 MAX_INV_SZ = 50000
+MAX_LOCATOR_SZ = 101
 MAX_BLOCK_SIZE = 1000000
 
 COIN = 100000000 # 1 btc in satoshis
@@ -40,6 +41,10 @@ NODE_NETWORK = (1 << 0)
 # NODE_GETUTXO = (1 << 1)
 NODE_BLOOM = (1 << 2)
 NODE_NETWORK_LIMITED = (1 << 10)
+
+MSG_TX = 1
+MSG_BLOCK = 2
+MSG_FILTERED_BLOCK = 3
 
 # Serialization/deserialization tools
 def sha256(s):
@@ -257,6 +262,7 @@ class CInv():
         0: "Error",
         1: "TX",
         2: "Block",
+        3: "FilteredBlock",
         20: "CompactBlock"
     }
 
@@ -1298,6 +1304,84 @@ class msg_mempool():
 
     def __repr__(self):
         return "msg_mempool()"
+
+class msg_filterload():
+    command = b"filterload"
+
+    def __init__(self, data=b'00', nHashFuncs=0, nTweak=0, nFlags=0):
+        self.data = data
+        self.nHashFuncs = nHashFuncs
+        self.nTweak = nTweak
+        self.nFlags = nFlags
+
+    def deserialize(self, f):
+        self.data = deser_string(f)
+        self.nHashFuncs = struct.unpack("<I", f.read(4))[0]
+        self.nTweak = struct.unpack("<I", f.read(4))[0]
+        self.nFlags = struct.unpack("<B", f.read(1))[0]
+
+    def serialize(self):
+        r = b""
+        r += ser_string(self.data)
+        r += struct.pack("<I", self.nHashFuncs)
+        r += struct.pack("<I", self.nTweak)
+        r += struct.pack("<B", self.nFlags)
+        return r
+
+    def __repr__(self):
+        return "msg_filterload(data={}, nHashFuncs={}, nTweak={}, nFlags={})".format(
+            self.data, self.nHashFuncs, self.nTweak, self.nFlags)
+
+
+class msg_filteradd():
+    command = b"filteradd"
+
+    def __init__(self, data):
+        self.data = data
+
+    def deserialize(self, f):
+        self.data = deser_string(f)
+
+    def serialize(self):
+        return ser_string(self.data)
+
+    def __repr__(self):
+        return "msg_filteradd(data={})".format(self.data)
+
+
+class msg_merkleblock():
+    command = b"merkleblock"
+
+    def __init__(self):
+        self.header = CBlockHeader()
+        self.data = b""
+
+    def deserialize(self, f):
+        self.header.deserialize(f)
+        self.data = f.read()  # the partial merkle tree, not parsed
+
+    def serialize(self):
+        return self.header.serialize() + self.data
+
+    def __repr__(self):
+        return "msg_merkleblock(header={})".format(repr(self.header))
+
+
+class msg_notfound():
+    command = b"notfound"
+
+    def __init__(self, vec=None):
+        self.vec = vec or []
+
+    def deserialize(self, f):
+        self.vec = deser_vector(f, CInv)
+
+    def serialize(self):
+        return ser_vector(self.vec)
+
+    def __repr__(self):
+        return "msg_notfound(vec={})".format(repr(self.vec))
+
 
 class msg_sendheaders():
     command = b"sendheaders"

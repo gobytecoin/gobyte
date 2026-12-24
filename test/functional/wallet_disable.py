@@ -20,7 +20,7 @@ class DisableWalletTest (BitcoinTestFramework):
     def run_test (self):
         # Make sure wallet is really disabled
         assert_raises_rpc_error(-32601, 'Method not found', self.nodes[0].getwalletinfo)
-        x = self.nodes[0].validateaddress('7TSBtVu959hGEGPKyHjJz9k55RpWrPffXz')
+        x = self.nodes[0].validateaddress('53QZyr7Qp4v1KfYopmjQ5Q7MJQGrYpvZAN')
         assert(x['isvalid'] == False)
         x = self.nodes[0].validateaddress('nPPmMTZkgvCNphebhtHgBxE86pXncuZ2T7')
         assert(x['isvalid'] == True)
@@ -28,7 +28,7 @@ class DisableWalletTest (BitcoinTestFramework):
         # Checking mining to an address without a wallet. Generating to a valid address should succeed
         # but generating to an invalid address will fail.
         self.nodes[0].generatetoaddress(1, 'nPPmMTZkgvCNphebhtHgBxE86pXncuZ2T7')
-        assert_raises_rpc_error(-5, "Invalid address", self.nodes[0].generatetoaddress, 1, '7TSBtVu959hGEGPKyHjJz9k55RpWrPffXz')
+        assert_raises_rpc_error(-5, "Invalid address", self.nodes[0].generatetoaddress, 1, '53QZyr7Qp4v1KfYopmjQ5Q7MJQGrYpvZAN')
 
 if __name__ == '__main__':
     DisableWalletTest ().main ()

@@ -86,6 +86,14 @@ bool static LookupIntern(const char *pszName, std::vector<CNetAddr>& vIP, unsign
 #endif
     struct addrinfo *aiRes = nullptr;
     int nErr = getaddrinfo(pszName, nullptr, &aiHint, &aiRes);
+#ifndef WIN32
+    if (nErr && (aiHint.ai_flags & AI_ADDRCONFIG)) {
+        // AI_ADDRCONFIG on some systems may exclude loopback-only addresses
+        // If first lookup failed we perform a second lookup without AI_ADDRCONFIG
+        aiHint.ai_flags &= ~AI_ADDRCONFIG;
+        nErr = getaddrinfo(pszName, nullptr, &aiHint, &aiRes);
+    }
+#endif
     if (nErr)
         return false;
 

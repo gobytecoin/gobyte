@@ -24,5 +24,35 @@ deadlock:src/qt/test/*
 deadlock:libdb
 race:libzmq
 
+# Berkeley DB from depends is linked statically and isn't instrumented, so TSan can't see its own
+# mutexes. Match only its internal functions, so that races in the wallet code are still reported.
+race:^__bam_
+race:^__bamc_
+race:^__crdel_
+race:^__db_
+race:^__dbc_
+race:^__dbreg_
+race:^__env_
+race:^__fop_
+race:^__ham_
+race:^__hamc_
+race:^__lock_
+race:^__log_
+race:^__memp_
+race:^__mutex_
+race:^__op_
+race:^__os_
+race:^__part_
+race:^__partc_
+race:^__partition_
+race:^__qam_
+race:^__qamc_
+race:^__ram_
+race:^__rep_
+race:^__seq_
+race:^__txn_
+# Its page locks are taken in varying order, even by a single thread that flushes the wallet
+deadlock:__db_pthread_mutex
+
 # https://github.com/bitcoin/bitcoin/pull/20218, https://github.com/bitcoin/bitcoin/pull/20745
 race:epoll_ctl

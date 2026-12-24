@@ -85,7 +85,7 @@ class FrameworkInfo(object):
     bundleBinaryDirectory = "Contents/MacOS"
 
     @classmethod
-    def fromOtoolLibraryLine(cls, line):
+    def fromLibraryLine(cls, line):
         # Note: line must be trimmed
         if line == "":
             return None
@@ -96,7 +96,7 @@ class FrameworkInfo(object):
 
         m = cls.reOLine.match(line)
         if m is None:
-            raise RuntimeError("otool line could not be parsed: " + line)
+            raise RuntimeError("objdump line could not be parsed: " + line)
 
         path = m.group(1)
 
@@ -128,7 +128,7 @@ class FrameworkInfo(object):
                     break
                 i += 1
             if i == len(parts):
-                raise RuntimeError("Could not find .framework or .dylib in otool line: " + line)
+                raise RuntimeError("Could not find .framework or .dylib in objdump line: " + line)
 
             info.frameworkName = parts[i]
             info.frameworkDirectory = "/".join(parts[:i])
@@ -200,25 +200,25 @@ class DeploymentInfo(object):
 
 def getFrameworks(binaryPath, verbose):
     if verbose >= 3:
-        print("Inspecting with otool: " + binaryPath)
-    otoolbin=os.getenv("OTOOL", "otool")
-    otool = subprocess.Popen([otoolbin, "-L", binaryPath], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
-    o_stdout, o_stderr = otool.communicate()
-    if otool.returncode != 0:
+        print("Inspecting with objdump: " + binaryPath)
+    objdumpbin=os.getenv("OBJDUMP", "objdump")
+    objdump = subprocess.Popen([objdumpbin, "--macho", "--dylibs-used", binaryPath], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    o_stdout, o_stderr = objdump.communicate()
+    if objdump.returncode != 0:
         if verbose >= 1:
             sys.stderr.write(o_stderr)
             sys.stderr.flush()
-            raise RuntimeError("otool failed with return code %d" % otool.returncode)
+            raise RuntimeError("objdump failed with return code %d" % objdump.returncode)
 
-    otoolLines = o_stdout.split("\n")
-    otoolLines.pop(0) # First line is the inspected binary
+    objdumpLines = o_stdout.split("\n")
+    objdumpLines.pop(0) # First line is the inspected binary
     if ".framework" in binaryPath or binaryPath.endswith(".dylib"):
-        otoolLines.pop(0) # Frameworks and dylibs list themselves as a dependency.
+        objdumpLines.pop(0) # Frameworks and dylibs list themselves as a dependency.
 
     libraries = []
-    for line in otoolLines:
+    for line in objdumpLines:
         line = line.replace("@loader_path", os.path.dirname(binaryPath))
-        info = FrameworkInfo.fromOtoolLibraryLine(line.strip())
+        info = FrameworkInfo.fromLibraryLine(line.strip())
         if info is not None:
             if verbose >= 3:
                 print("Found framework:")
