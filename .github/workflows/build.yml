@@ -114,6 +114,7 @@ jobs:
     needs: [check-skip, container, cache-sources]
     if: |
       vars.SKIP_LINUX64 == '' ||
+      vars.SKIP_LINUX64_ASAN == '' ||
       vars.SKIP_LINUX64_TSAN == '' ||
       vars.SKIP_LINUX64_UBSAN == ''
     with:
@@ -178,6 +179,19 @@ jobs:
     if: ${{ vars.SKIP_LINUX64 == '' }}
     with:
       build-target: linux64
+      container-path: ${{ needs.container.outputs.path }}
+      depends-key: ${{ needs.depends-linux64.outputs.key }}
+      depends-host: ${{ needs.depends-linux64.outputs.host }}
+      depends-dep-opts: ${{ needs.depends-linux64.outputs.dep-opts }}
+      runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
+
+  src-linux64_asan:
+    name: linux64_asan-build
+    uses: ./.github/workflows/build-src.yml
+    needs: [check-skip, container, depends-linux64]
+    if: ${{ vars.SKIP_LINUX64_ASAN == '' }}
+    with:
+      build-target: linux64_asan
       container-path: ${{ needs.container.outputs.path }}
       depends-key: ${{ needs.depends-linux64.outputs.key }}
       depends-host: ${{ needs.depends-linux64.outputs.host }}
@@ -253,6 +267,16 @@ jobs:
     with:
       bundle-key: ${{ needs.src-linux64.outputs.key }}
       build-target: linux64
+      container-path: ${{ needs.container-slim.outputs.path }}
+      runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
+
+  test-linux64_asan:
+    name: linux64_asan-test
+    uses: ./.github/workflows/test-src.yml
+    needs: [check-skip, container-slim, src-linux64_asan, lint]
+    with:
+      bundle-key: ${{ needs.src-linux64_asan.outputs.key }}
+      build-target: linux64_asan
       container-path: ${{ needs.container-slim.outputs.path }}
       runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
 

@@ -10,3 +10,9 @@ leak:libQt5Widgets
 
 # false-positive due to use of secure_allocator<>
 leak:GetRNGState
+
+# Berkeley DB doesn't free the page cache record of an in-memory database when it closes a private
+# environment, and it loses a locker each time DB->verify() is used in a DB_THREAD environment. That is
+# once for every existing wallet at startup. Berkeley DB from depends has no frame pointers on x86_64, so
+# the stack ends at its allocator there.
+leak:__os_malloc
