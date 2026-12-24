@@ -1682,6 +1682,10 @@ void static ProcessGetData(CNode* pfrom, const CChainParams& chainparams, CConnm
         if (inv.type == MSG_BLOCK || inv.type == MSG_FILTERED_BLOCK || inv.type == MSG_CMPCT_BLOCK) {
             it++;
             ProcessGetBlockData(pfrom, chainparams, inv, connman, interruptMsgProc);
+        } else if (!inv.IsKnownType()) {
+            // Drop unknown types. Otherwise the request stays at the front of the queue forever: the node stops
+            // processing messages from this peer, and the message handler thread never sleeps.
+            it++;
         }
     }
 
