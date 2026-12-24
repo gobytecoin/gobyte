@@ -55,8 +55,13 @@ export PKG_CONFIG_PATH=$depends_prefix/share/pkgconfig
 CPPFLAGS="-I$depends_prefix/include/ $CPPFLAGS"
 LDFLAGS="-L$depends_prefix/lib $LDFLAGS"
 
-CC="@CC@"
-CXX="@CXX@"
+# Keep a compiler given to configure, such as clang for the sanitizer builds
+if test -n "@CC@" -a -z "${CC}"; then
+  CC="@CC@"
+fi
+if test -n "@CXX@" -a -z "${CXX}"; then
+  CXX="@CXX@"
+fi
 OBJC="${CC}"
 PYTHONPATH=$depends_prefix/native/lib/python/dist-packages:$PYTHONPATH
 
