@@ -467,6 +467,9 @@ int GetSpendHeight(const CCoinsViewCache& inputs);
 
 extern VersionBitsCache versionbitscache;
 
+/** Whether DIP0008 is active for the block after pindexPrev */
+bool IsDIP0008Active(const CBlockIndex* pindexPrev);
+
 /**
  * Determine what nVersion a new block should use.
  */

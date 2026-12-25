@@ -95,6 +95,7 @@ BITCOIN_TESTS =\
   test/test_gobyte.cpp \
   test/test_gobyte.h \
   test/test_gobyte_main.cpp \
+  test/testnet_tests.cpp \
   test/timedata_tests.cpp \
   test/torcontrol_tests.cpp \
   test/transaction_tests.cpp \
