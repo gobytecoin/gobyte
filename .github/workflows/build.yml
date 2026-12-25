@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux64:
+    name: linux64 build and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      BUILD_TARGET: linux64
+      IMAGE: gobyte-ci-linux64
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Build container
+        run: docker build -t "$IMAGE" - < ci/Dockerfile.linux64
+
+      # The actions need a newer system than the container has, so only the scripts run inside of it
+      - name: Prepare
+        run: |
+          mkdir -p ci-cache-linux64
+          cat > "$RUNNER_TEMP/run" <<EOF
+          #!/bin/sh
+          exec docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp -e BUILD_TARGET=$BUILD_TARGET -v "$PWD:$PWD" -w "$PWD" $IMAGE "\$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/run"
+          "$RUNNER_TEMP/run" g++ --version
+
+      - name: Restore depends
+        id: depends
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ci-cache-linux64/depends
+          key: v16-depends-linux64-${{ hashFiles('depends/**', 'ci/Dockerfile.linux64', 'ci/matrix.sh') }}
+
+      - name: Build depends
+        run: '"$RUNNER_TEMP/run" ./ci/build_depends.sh'
+
+      - name: Save depends
+        if: steps.depends.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ci-cache-linux64/depends
+          key: ${{ steps.depends.outputs.cache-primary-key }}
+
+      - name: Restore ccache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ci-cache-linux64/ccache
+          key: v16-ccache-linux64-${{ github.sha }}
+          restore-keys: v16-ccache-linux64-
+
+      - name: Build source
+        run: '"$RUNNER_TEMP/run" ./ci/build_src.sh'
+
+      - name: Save ccache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ci-cache-linux64/ccache
+          key: v16-ccache-linux64-${{ github.sha }}
+
+      - name: Run unit tests
+        run: '"$RUNNER_TEMP/run" ./ci/test_unittests.sh'

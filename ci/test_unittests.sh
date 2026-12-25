@@ -24,5 +24,6 @@ if [ "$DIRECT_WINE_EXEC_TESTS" = "true" ]; then
   # Inside Docker, binfmt isn't working so we can't trust in make invoking windows binaries correctly
   wine ./src/test/test_gobyte.exe
 else
-  make $MAKEJOBS check VERBOSE=1
+  # Keep going after a failure, so that the log shows every failing test
+  make $MAKEJOBS -k check VERBOSE=1
 fi
