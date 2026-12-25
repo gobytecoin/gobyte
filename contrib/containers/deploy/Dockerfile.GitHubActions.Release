@@ -1,52 +1,45 @@
-FROM ubuntu:jammy
+# syntax=docker/dockerfile:1.3
+
+FROM debian:trixie-slim
 LABEL maintainer="GoByte Developers <dev@gobyte.network>"
 LABEL description="Dockerised GoByteCore"
 
 ARG USER_ID
 ARG GROUP_ID
-ARG TAG
-ARG GITHUB_REPOSITORY
+ARG TARGETARCH
 
-ENV HOME /home/gobyte
+ENV HOME=/home/gobyte
 
 # add user with specified (or default) user/group ids
-ENV USER_ID ${USER_ID:-1000}
-ENV GROUP_ID ${GROUP_ID:-1000}
+ENV USER_ID=${USER_ID:-1000}
+ENV GROUP_ID=${GROUP_ID:-1000}
 RUN groupadd -g ${GROUP_ID} gobyte && \
-    useradd -u ${USER_ID} -g gobyte -s /bin/bash -m -d /home/gobyte gobyte  && \
+    useradd -u ${USER_ID} -g gobyte -s /bin/bash -m -d /home/gobyte gobyte && \
     mkdir /home/gobyte/.gobytecore && \
     chown ${USER_ID}:${GROUP_ID} -R /home/gobyte
 
-RUN apt-get update && \
-    apt-get -y install --no-install-recommends \
-    wget \
-    ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN echo "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${TAG}/gobytecore-${TAG}-$arch.tar.gz"
-
-RUN mach=$(uname -m) \
-    && case $mach in aarch64) arch="aarch64-linux-gnu"; ;; x86_64) arch="x86_64-linux-gnu"; ;;  *) echo "ERROR: Machine type $mach not supported."; ;; esac \
-    && wget https://github.com/${GITHUB_REPOSITORY}/releases/download/v${TAG}/gobytecore-${TAG}-$arch.tar.gz -P /tmp \
-    && tar -xvf /tmp/gobytecore-*.tar.gz -C /tmp/ \
-    && find /tmp/gobytecore*/bin -type f ! -name 'gobyte-qt' -exec cp {} /usr/local/bin \; \
-    && rm -rf /tmp/gobytecore* \
-    && chmod a+x /usr/local/bin/*
-
-RUN apt-get update && \
-    apt list --installed && \
-    apt-get -y purge \
-    wget \
-    ca-certificates \
-    && apt-get -y autoremove \
-    && rm -rf /var/lib/apt/lists/*
+# The release workflow downloads and checks the binaries and puts them into
+# release/ in the build context, one file for each platform
+RUN --mount=type=bind,source=release,target=/release \
+    set -e; \
+    case "$TARGETARCH" in \
+      arm64) arch="aarch64-linux-gnu" ;; \
+      amd64) arch="x86_64-linux-gnu" ;; \
+      *) echo "ERROR: Architecture $TARGETARCH not supported."; exit 1 ;; \
+    esac; \
+    mkdir /tmp/gobytecore; \
+    tar -xf /release/gobytecore-*-$arch.tar.gz -C /tmp/gobytecore --strip-components=1; \
+    find /tmp/gobytecore/bin -type f ! -name 'gobyte-qt' ! -name 'test_gobyte*' -exec install -m 755 {} /usr/local/bin \; ; \
+    rm -rf /tmp/gobytecore; \
+    gobyted --version
 
 USER gobyte
 
 VOLUME ["/home/gobyte"]
 
-COPY docker-entrypoint.sh /docker-entrypoint.sh
+COPY --chmod=755 docker-entrypoint.sh /docker-entrypoint.sh
 ENTRYPOINT ["/docker-entrypoint.sh"]
+CMD ["gobyted", "-printtoconsole"]
 
 EXPOSE 12454 12455 13454 13455
 
