@@ -796,12 +796,15 @@ std::unordered_set<uint256> CInstantSendManager::ProcessPendingInstantSendLocks(
         auto nodeId = p.second.first;
         auto& islock = p.second.second;
 
+        // Locks that are not verified here must not be processed below, so mark them as bad
         if (batchVerifier.badSources.count(nodeId)) {
+            batchVerifier.badMessages.emplace(hash);
             continue;
         }
 
         if (!islock.sig.Get().IsValid()) {
             batchVerifier.badSources.emplace(nodeId);
+            batchVerifier.badMessages.emplace(hash);
             continue;
         }
 
