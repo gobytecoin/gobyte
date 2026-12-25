@@ -122,7 +122,7 @@ void CChainLocksHandler::ProcessNewChainLock(const NodeId from, const llmq::CCha
         }
 
         if (!bestChainLock.IsNull() && clsig.nHeight <= bestChainLock.nHeight) {
-            // no need to process/relay older CLSIGs
+            // no need to process older/same CLSIGs
             return;
         }
     }
@@ -145,6 +145,11 @@ void CChainLocksHandler::ProcessNewChainLock(const NodeId from, const llmq::CCha
 
     {
         LOCK(cs);
+        // newer chainlock could be processed via another thread while we were not holding the lock, re-verify
+        if (!bestChainLock.IsNull() && clsig.nHeight <= bestChainLock.nHeight) {
+            // no need to process older/same CLSIGs
+            return;
+        }
         bestChainLockHash = hash;
         bestChainLock = clsig;
 
