@@ -72,9 +72,10 @@ a combination of previously disabled ones that have been found to be safe and
 new ones previously introduced by Bitcoin Cash. Details of the opcodes are
 provided in [DIP-0020](https://github.com/dashpay/dips/blob/master/dip-0020.md).
 
-These opcodes are activated via a BIP9 style hard fork that will begin
-signalling on July 1st using bit 6. Any nodes that do not upgrade by the time
-this feature is activated will diverge from the rest of the network.
+These opcodes are activated via a BIP9 style hard fork that uses bit 6. On
+mainnet, signalling began on April 1st, 2026 and times out on July 1st, 2027.
+On testnet it begins on January 15th, 2027. Any nodes that do not upgrade by the
+time this feature is activated will diverge from the rest of the network.
 
 DKG Data Sharing
 ----------------

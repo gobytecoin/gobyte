@@ -416,9 +416,9 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_REALLOC].nFalloffCoeff = 5;      // this corresponds to 10 periods
 
         // Deployment of DIP0020, DIP0021 and LLMQ_100_67 quorums
-        consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].bit = 6; // ⚠ VERIFY no prior deployment used this bit (see review note)
+        consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].bit = 6;
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nStartTime = 1775001600; // April 1st, 2026
-        consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nTimeout = 1806537600;   // April 1st, 2027
+        consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nTimeout = 1814400000;   // July 1st, 2027
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nWindowSize = 4032;
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nThresholdStart = 3226; // 80% of 4032
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nThresholdMin = 2420;   // 60% of 4032
@@ -809,9 +809,9 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_REALLOC].nFalloffCoeff = 5;    // this corresponds to 10 periods
 
         // Deployment of DIP0020, DIP0021 and LLMQ_100_67 quorums
-        consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].bit = 6; // ⚠ VERIFY no prior deployment used this bit (see review note)
+        consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].bit = 6;
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nStartTime = 1775001600; // April 1st, 2026
-        consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nTimeout = 1806537600;   // April 1st, 2027
+        consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nTimeout = 1814400000;   // July 1st, 2027
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nWindowSize = 4032;
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nThresholdStart = 80; // 80% of 4032
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nThresholdMin = 60;   // 60% of 4032
