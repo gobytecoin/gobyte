@@ -11,6 +11,12 @@ leak:libQt5Widgets
 # functions. Name each function here instead of ignoring the whole program.
 leak:CRYPTO_malloc
 leak:QLayoutPrivate::createWidgetItem
+# Objects of Qt's minimal platform, which the tests use
+leak:QMinimalIntegration::QMinimalIntegration
+leak:QScreen::QScreen
+leak:QPlatformScreen::QPlatformScreen
+leak:QPlatformIntegration::screenAdded
+leak:QDesktopWidgetPrivate::_q_updateScreens
 
 # false-positive due to use of secure_allocator<>
 leak:GetRNGState
