@@ -82,7 +82,10 @@ bool CCoinJoinQueue::Relay(CConnman& connman)
 
 bool CCoinJoinQueue::IsTimeOutOfBounds() const
 {
-    return GetAdjustedTime() - nTime > COINJOIN_QUEUE_TIMEOUT || nTime - GetAdjustedTime() > COINJOIN_QUEUE_TIMEOUT;
+    const int64_t current_time = GetAdjustedTime();
+    // nTime comes from the network. Two times that aren't negative can be subtracted without an overflow.
+    if (current_time < 0 || nTime < 0) return true;
+    return current_time - nTime > COINJOIN_QUEUE_TIMEOUT || nTime - current_time > COINJOIN_QUEUE_TIMEOUT;
 }
 
 uint256 CCoinJoinBroadcastTx::GetSignatureHash() const
