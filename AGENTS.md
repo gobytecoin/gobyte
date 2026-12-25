@@ -12,9 +12,10 @@ governance and sporks. Proof of work uses the **NeoScrypt** algorithm (Dash uses
 
 - **Released:** the 0.16.x line.
 - **In development:** 0.17.x on `develop`, based on Dash 0.17.0.3.
-- **Roadmap:** follow Dash one major version at a time (0.17 → 18 → 19 → … → 24). Each step starts
-  from Dash's release tag, adds GoByte's own changes, and activates that version's forks on GoByte's
-  chain before the next step begins.
+- **Roadmap:** follow Dash one major version at a time (0.17 → 18 → 19 → … → 24). Each step
+  backports what changed between the two Dash versions onto `develop`, keeps GoByte's own parts, and
+  activates that version's forks on GoByte's chain before the next step begins. Don't start again from
+  a Dash release tag: that means redoing the rename and rebrand at every step.
 
 This software runs a live network that holds real money. A mistake in consensus code, chain
 parameters, sporks or the P2P protocol can split the chain or get nodes banned. See
