@@ -65,14 +65,9 @@ jobs:
           echo "::error::Unexpected release tag"
           exit 1
         fi
-        tags=("$IMAGE:$RELEASE_TAG" "$IMAGE:${RELEASE_TAG#v}")
-        series="$(cut -d. -f1,2 <<< "${RELEASE_TAG#v}")"
-        # Move 0.16 only forward, and latest only to what GitHub shows as the latest release
-        newest="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --exclude-drafts --exclude-pre-releases \
-          --json tagName --jq '.[].tagName' | grep -E "^v${series//./\\.}\." | sort -V | tail -n 1 || true)"
-        if [ "$RELEASE_TAG" = "$newest" ]; then
-          tags+=("$IMAGE:$series")
-        fi
+        # Like Dash, name the image after the version, without the v of the tag
+        tags=("$IMAGE:${RELEASE_TAG#v}")
+        # Move latest only to what GitHub shows as the latest release
         if [ "$RELEASE_TAG" = "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" ]; then
           tags+=("$IMAGE:latest")
         fi
