@@ -10,6 +10,8 @@
 #include <serialize.h>
 #include <uint256.h>
 
+#include <string.h>
+
 /** Nodes collect new transactions into a block, hash them into a hash tree,
  * and scan through nonce values to make the block's hash satisfy proof-of-work
  * requirements.  When they solve the proof-of-work, they broadcast the block
@@ -28,8 +30,10 @@ public:
     uint32_t nBits;
     uint32_t nNonce;
 
-    // memory only
-    uint256 powHash;
+    // memory only: the last calculated hash and the serialized header it belongs to
+    static const size_t HEADER_SIZE = 80;
+    mutable uint256 powHash;
+    mutable unsigned char powHeader[HEADER_SIZE];
 
     CBlockHeader()
     {
@@ -57,6 +61,7 @@ public:
         nBits = 0;
         nNonce = 0;
         powHash.SetNull();
+        memset(powHeader, 0, sizeof(powHeader));
     }
 
     bool IsNull() const
@@ -64,11 +69,7 @@ public:
         return (nBits == 0);
     }
 
-    void SetCache(const uint256& cache) const
-    {
-        memcpy((void*)&powHash, (const void*)&cache, 32);
-    }
-
+    /** NeoScrypt is slow, so the hash is kept and only calculated again when the header has changed. */
     uint256 GetHash() const;
 
     int64_t GetBlockTime() const
