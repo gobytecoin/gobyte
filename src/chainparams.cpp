@@ -892,9 +892,9 @@ public:
         nDefaultPort = 13565;
         nPruneAfterHeight = 1000;
 
-        genesis = CreateGenesisBlock(1510727100, 901219, 0x1e0ffff0, 1, 50 * COIN);
+        genesis = CreateGenesisBlock(1510727100, 0, 0x207fffff, 1, 50 * COIN);
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256S("0x00000dbc9aa1686b4dfb177300185c6a3e0b13d1d4d346c5bccdd19fdf9ebc5a"));
+        assert(consensus.hashGenesisBlock == uint256S("0x5d9817ad30d724370d977acc4dbbff2e4acf07e6b2410d3cfbf31ca3d31a962f"));
         assert(genesis.hashMerkleRoot == uint256S("0xdc9a719dc1bcda39107ea55424f00cab512170a1cb69efa08531f483f2399f21"));
 
         vFixedSeeds.clear(); //!< Regtest mode doesn't have any fixed seeds.
@@ -922,7 +922,7 @@ public:
 
         checkpointData = {
             {
-                {0, uint256S("0x00000dbc9aa1686b4dfb177300185c6a3e0b13d1d4d346c5bccdd19fdf9ebc5a")},
+                {0, uint256S("0x5d9817ad30d724370d977acc4dbbff2e4acf07e6b2410d3cfbf31ca3d31a962f")},
             }};
 
         chainTxData = ChainTxData{

@@ -11,15 +11,19 @@
 #include <utilstrencodings.h>
 #include <crypto/common.h>
 
+#include <string.h>
+
 uint256 CBlockHeader::GetHash() const
 {
-    if (!powHash.IsNull()) return powHash;
-
-    std::vector<unsigned char> vch(80);
+    std::vector<unsigned char> vch(HEADER_SIZE);
     CVectorWriter ss(SER_NETWORK, PROTOCOL_VERSION, vch, 0);
     ss << *this;
+    // Miners change the nonce, so the kept hash may belong to an earlier version of the header
+    if (!powHash.IsNull() && memcmp(powHeader, vch.data(), HEADER_SIZE) == 0) return powHash;
+
     const uint256 cache = HashNeoscrypt((const char *)vch.data(), (const char *)vch.data() + vch.size());
-    SetCache(cache);
+    powHash = cache;
+    memcpy(powHeader, vch.data(), HEADER_SIZE);
     return cache;
 }
 
