@@ -1,6 +1,7 @@
 ---
 name: "gobyte-win-0.16"
 enable_cache: true
+distro: "ubuntu"
 suites:
 - "bionic"
 architectures:
@@ -23,13 +24,14 @@ packages:
 - "ca-certificates"
 - "python"
 - "python3"
-- "rename"
 - "ccache"
 remotes:
 - "url": "https://github.com/gobytecoin/gobyte.git"
   "dir": "gobyte"
 files: []
 script: |
+  set -e -o pipefail
+
   WRAP_DIR=$HOME/wrapped
   HOSTS="i686-w64-mingw32 x86_64-w64-mingw32"
   CONFIGFLAGS="--enable-reduce-exports --disable-miner --disable-bench --disable-gui-tests --enable-crash-hooks"
@@ -152,9 +154,10 @@ script: |
   # Create the release tarball using (arbitrarily) the first host
   ./autogen.sh
   CONFIG_SITE=${BASEPREFIX}/`echo "${HOSTS}" | awk '{print $1;}'`/share/config.site ./configure --prefix=/
-  make dist
-  SOURCEDIST=`echo gobytecore-*.tar.gz`
-  DISTNAME=`echo ${SOURCEDIST} | sed 's/.tar.*//'`
+  # Name the files after the tag: configure's version lacks the fourth number
+  source contrib/gitian-descriptors/assign_DISTNAME
+  make dist VERSION="${VERSION}"
+  SOURCEDIST="${DISTNAME}.tar.gz"
 
   # Correct tar file order
   mkdir -p temp
@@ -188,8 +191,11 @@ script: |
     make ${MAKEOPTS} -C src check-security
     make deploy
     make install DESTDIR=${INSTALLPATH}
-    rename 's/-setup\.exe$/-setup-unsigned.exe/' *-setup.exe
-    cp -f gobytecore-*setup*.exe $OUTDIR/
+    # gobytecore-0.16.2-win64-setup.exe -> gobytecore-0.16.2.3-win64-setup-unsigned.exe
+    for setup in *-setup.exe; do
+      bits="${setup##*-win}"
+      cp -f "$setup" "$OUTDIR/${DISTNAME}-win${bits%-setup.exe}-setup-unsigned.exe"
+    done
     cd installed
     mv ${DISTNAME}/bin/*.dll ${DISTNAME}/lib/
     find . -name "lib*.la" -delete

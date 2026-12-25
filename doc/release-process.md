@@ -54,6 +54,8 @@ Tag version (or release candidate) in git
 
 If you're using the automated script (found in [contrib/gitian-build.py](/contrib/gitian-build.py)), then at this point you should run it with the "--build" command. Otherwise ignore this.
 
+Pushing a `v0.16.*` tag also runs this script on GitHub Actions ("Gitian Build"). Compare the hashes with your own build and sign the files yourself.
+
 Setup Gitian descriptors:
 
     pushd ./gobyte

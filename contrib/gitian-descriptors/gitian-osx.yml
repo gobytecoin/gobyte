@@ -1,6 +1,7 @@
 ---
 name: "gobyte-osx-0.16"
 enable_cache: true
+distro: "ubuntu"
 suites:
 - "bionic"
 architectures:
@@ -36,6 +37,8 @@ remotes:
 files:
 - "MacOSX10.11.sdk.tar.gz"
 script: |
+  set -e -o pipefail
+
   WRAP_DIR=$HOME/wrapped
   HOSTS="x86_64-apple-darwin11"
   CONFIGFLAGS="--enable-reduce-exports --disable-miner --disable-bench --disable-gui-tests GENISOIMAGE=$WRAP_DIR/genisoimage --enable-crash-hooks"
@@ -123,9 +126,10 @@ script: |
   # Create the release tarball using (arbitrarily) the first host
   ./autogen.sh
   CONFIG_SITE=${BASEPREFIX}/`echo "${HOSTS}" | awk '{print $1;}'`/share/config.site ./configure --prefix=/
-  make dist
-  SOURCEDIST=`echo gobytecore-*.tar.gz`
-  DISTNAME=`echo ${SOURCEDIST} | sed 's/.tar.*//'`
+  # Name the files after the tag: configure's version lacks the fourth number
+  source contrib/gitian-descriptors/assign_DISTNAME
+  make dist VERSION="${VERSION}"
+  SOURCEDIST="${DISTNAME}.tar.gz"
 
   # Correct tar file order
   mkdir -p temp
