@@ -65,6 +65,12 @@ BOOST_AUTO_TEST_CASE(shared_interface_lives_until_call_returns)
     GetMainSignals().BlockChecked(CBlock(), CValidationState());
 }
 
+// The debug mode of libstdc++ before GCC 10 has a race of its own here. Boost
+// keeps an iterator to its list of slots. When one thread assigns it while
+// another one destroys an old copy of the list, the debug mode can take the
+// iterator for a singular one and abort. Without the debug mode, the assignment
+// only copies a pointer.
+#if !defined(_GLIBCXX_DEBUG) || __GNUC__ >= 10
 struct TestSubscriberNoop final : public CValidationInterface {
     void BlockChecked(const CBlock&, const CValidationState&) override {}
 };
@@ -97,5 +103,6 @@ BOOST_AUTO_TEST_CASE(unregister_validation_interface_race)
     sub.join();
     BOOST_CHECK(!generate);
 }
+#endif
 
 BOOST_AUTO_TEST_SUITE_END()
