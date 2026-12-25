@@ -83,6 +83,12 @@ peer. (gobyte#100)
 --------------------------------
 The node could stop with a crash after `submitblock`, which mining pools call for every block. (gobyte#129)
 
+A ChainLock could be replaced by an older one
+---------------------------------------------
+If two ChainLocks arrived at almost the same time, a node could replace the newer one with the older one.
+The newest block then had no ChainLock on this node until the next block got one. This is a backport of
+Dash Core #6924. (gobyte#146)
+
 New testnet
 -----------
 The testnet starts again from a new genesis block, together with GoByte Core 0.17. Back up testnet
