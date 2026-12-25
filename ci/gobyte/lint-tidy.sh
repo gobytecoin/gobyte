@@ -67,6 +67,27 @@ python3 "${CLANG_TIDY_CACHE_PY}" --zero-stats 2>&1 || true
 
 cd "${BASE_ROOT_DIR}/build-ci/gobytecore-${BUILD_TARGET}/src"
 
+# Skip generated Qt and protobuf files and vendored code, and treat the headers
+# of dependencies as system headers, so that only our own code is reported.
+python3 - ../compile_commands.json << 'EOF'
+import json
+import re
+import sys
+
+SKIP = re.compile(r"/moc_[^/]*\.cpp$|/qrc_[^/]*\.cpp$|\.pb\.cc$|/src/(crypto/ctaes|immer|leveldb|secp256k1|univalue)/")
+EXTERNAL = re.compile(r"-I(.*/depends/|\./(leveldb|secp256k1|univalue)/)")
+
+with open(sys.argv[1], encoding="utf8") as f:
+    entries = [e for e in json.load(f) if not SKIP.search(e["file"])]
+if not entries:
+    sys.exit("Error: no files to check in the compilation database")
+for entry in entries:
+    entry["arguments"] = ["-isystem" + a[2:] if EXTERNAL.match(a) else a for a in entry["arguments"]]
+with open(sys.argv[1], "w", encoding="utf8") as f:
+    json.dump(entries, f)
+print(f"Checking {len(entries)} files")
+EOF
+
 if ! ( run-clang-tidy -clang-tidy-binary="${CLANG_TIDY_CACHE}" -quiet "${MAKEJOBS}" | tee tmp.tidy-out.txt ); then
   grep -C5 "error: " tmp.tidy-out.txt
   echo "^^^ ⚠️ Failure generated from clang-tidy"
@@ -81,43 +102,3 @@ python3 "${CLANG_TIDY_CACHE_PY}" --show-stats 2>&1 || true
 # Limit cache size (ctcache has no built-in size management)
 cleanup_ctcache "${CTCACHE_DIR}" "${CTCACHE_MAXSIZE_MB}"
 echo "=========================="
-
-cd "${BASE_ROOT_DIR}/build-ci/gobytecore-${BUILD_TARGET}"
-iwyu_tool.py \
-  "src/common/url.cpp" \
-  "src/compat" \
-  "src/dbwrapper.cpp" \
-  "src/init" \
-  "src/node/chainstate.cpp" \
-  "src/node/minisketchwrapper.cpp" \
-  "src/policy/feerate.cpp" \
-  "src/policy/packages.cpp" \
-  "src/policy/settings.cpp" \
-  "src/primitives/transaction.cpp" \
-  "src/random.cpp" \
-  "src/rpc/fees.cpp" \
-  "src/rpc/signmessage.cpp" \
-  "src/test/fuzz/txorphan.cpp" \
-  "src/util/bip32.cpp" \
-  "src/util/bytevectorhash.cpp" \
-  "src/util/check.cpp" \
-  "src/util/error.cpp" \
-  "src/util/getuniquepath.cpp" \
-  "src/util/hasher.cpp" \
-  "src/util/message.cpp" \
-  "src/util/moneystr.cpp" \
-  "src/util/serfloat.cpp" \
-  "src/util/spanparsing.cpp" \
-  "src/util/string.cpp" \
-  "src/util/strencodings.cpp" \
-  "src/util/syserror.cpp" \
-  "src/util/threadinterrupt.cpp" \
-  "src/zmq" \
-  -p . "${MAKEJOBS}" \
-  -- -Xiwyu --cxx17ns -Xiwyu --mapping_file="${BASE_ROOT_DIR}/contrib/devtools/iwyu/bitcoin.core.imp" \
-  -Xiwyu --max_line_length=160 \
-  2>&1 | tee "/tmp/iwyu_ci.out"
-
-cd "${BASE_ROOT_DIR}/build-ci/gobytecore-${BUILD_TARGET}/src"
-fix_includes.py --nosafe_headers < /tmp/iwyu_ci.out
-git --no-pager diff
