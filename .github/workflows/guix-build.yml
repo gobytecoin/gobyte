@@ -1,33 +1,37 @@
 name: Guix Build
 
-permissions:
-  packages: write
-  id-token: write
-  attestations: write
+permissions: {}
 
 # Not run on pull requests: this workflow pushes the builder image and
 # attests artifacts, which needs a write token.
 on:
   push:
+  workflow_dispatch:
   schedule:
     # Run weekly at 3 AM UTC on Sunday on the default branch
     - cron: '0 3 * * 0'
 
+env:
+  DOCKER_BUILD_RECORD_UPLOAD: false
+
 jobs:
   build-image:
-    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-24.04
     if: |
       (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/') || vars.RUN_GUIX_ON_ALL_PUSH == 'true')) ||
+      github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule'
     outputs:
-      image-tag: ${{ steps.prepare.outputs.image-tag }}
-      repo-name: ${{ steps.prepare.outputs.repo-name }}
+      image: ghcr.io/${{ steps.prepare.outputs.repo-name }}/gobytecore-guix-builder@${{ steps.build.outputs.digest }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: gobyte
-          fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -35,13 +39,10 @@ jobs:
       - name: Commit variables
         id: prepare
         run: |
-          echo "hash=$(sha256sum ./gobyte/contrib/containers/guix/Dockerfile | cut -d ' ' -f1)" >> $GITHUB_OUTPUT
-          echo "host_user_id=$(id -u)" >> $GITHUB_OUTPUT
-          echo "host_group_id=$(id -g)" >> $GITHUB_OUTPUT
-          BRANCH_NAME=$(echo "${GITHUB_REF##*/}" | tr '[:upper:]' '[:lower:]')
-          REPO_NAME=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
-          echo "image-tag=${BRANCH_NAME}" >> $GITHUB_OUTPUT
-          echo "repo-name=${REPO_NAME}" >> $GITHUB_OUTPUT
+          echo "host_user_id=$(id -u)" >> "$GITHUB_OUTPUT"
+          echo "host_group_id=$(id -g)" >> "$GITHUB_OUTPUT"
+          echo "image-tag=$(echo "${GITHUB_REF##*/}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+          echo "repo-name=$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
       - name: Login to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -51,6 +52,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build Docker image
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ github.workspace }}/gobyte
@@ -69,13 +71,16 @@ jobs:
 
   build:
     needs: build-image
-    # runs-on: [ "self-hosted", "linux", "x64", "ubuntu-core" ]
-    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: read
+    runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
-        build_target: [x86_64-linux-gnu, aarch64-linux-gnu, riscv64-linux-gnu, powerpc64-linux-gnu, x86_64-w64-mingw32, x86_64-apple-darwin, arm64-apple-darwin]
+        build_target: [x86_64-linux-gnu, arm-linux-gnueabihf, aarch64-linux-gnu, x86_64-w64-mingw32, x86_64-apple-darwin]
 
-    timeout-minutes: 480
+    timeout-minutes: 350
     steps:
       - name: Disable apparmor user namespace restrictions
         run: |
@@ -86,55 +91,56 @@ jobs:
         with:
           path: gobyte
           fetch-depth: 0
+          persist-credentials: false
 
+      # Tag builds are attested, so they build everything from scratch
       - name: Cache depends sources
+        if: github.ref_type != 'tag'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: gobyte/depends/sources
-          key: depends-sources-${{ hashFiles('gobyte/depends/packages/*') }}
+          key: depends-sources-guix-${{ matrix.build_target }}-${{ hashFiles('gobyte/depends/packages/*') }}
           restore-keys: |
-            depends-sources-
+            depends-sources-guix-${{ matrix.build_target }}-
 
-      - name: Cache Guix and depends
-        id: guix-cache-restore
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          path: |
-            ${{ github.workspace }}/.cache
-            ${{ github.workspace }}/gobyte/depends/built
-            ${{ github.workspace }}/gobyte/depends/work
-            /gnu/store
-          key: ${{ runner.os }}-guix-${{ matrix.build_target }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-guix-${{ matrix.build_target }}
-            ${{ runner.os }}-guix-
-
-      - name: Create .cache folder if missing
-        if: steps.guix-cache-restore.outputs.cache-hit != 'true'
-        run: mkdir -p .cache
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run Guix build
-        timeout-minutes: 480
+        env:
+          IMAGE: ${{ needs.build-image.outputs.image }}
+          BUILD_TARGET: ${{ matrix.build_target }}
         run: |
           docker run --privileged -d --rm -t \
             --name guix-daemon \
-            -v ${{ github.workspace }}/gobyte:/src/gobyte \
-            -v ${{ github.workspace }}/.cache:/home/ubuntu/.cache \
+            -v "${GITHUB_WORKSPACE}/gobyte:/src/gobyte" \
             -w /src/gobyte \
-            ghcr.io/${{ needs.build-image.outputs.repo-name }}/gobytecore-guix-builder:${{ needs.build-image.outputs.image-tag }} && \
-          docker exec guix-daemon bash -c 'HOSTS=${{ matrix.build_target }} /usr/local/bin/guix-start /src/gobyte'
-
-      - name: Ensure build passes
-        run: |
-          if [[ $? != 0 ]]; then
-            echo "Guix build failed!"
-            exit 1
-          fi
+            "${IMAGE}"
+          docker exec guix-daemon git config --global --add safe.directory /src/gobyte
+          # Guix's servers often drop this large download, so do it first and
+          # try copies too. Guix checks the pinned commit and its signatures.
+          for url in https://codeberg.org/guix/guix.git \
+                     https://github.com/Millak/guix.git \
+                     https://https.git.savannah.gnu.org/git/guix.git \
+                     https://codeberg.org/guix/guix.git; do
+            if docker exec -e GUIX_REPO_URL="$url" guix-daemon bash -c \
+              'source contrib/guix/libexec/prelude.bash && JOBS="$(nproc)" && time-machine describe'; then
+              docker exec -e HOSTS="${BUILD_TARGET}" -e GUIX_REPO_URL="$url" guix-daemon /usr/local/bin/guix-start /src/gobyte
+              exit
+            fi
+          done
+          echo "::error::Could not download Guix"
+          exit 1
 
       - name: Compute SHA256 checksums
-        continue-on-error: true # It will complain on depending on only some hosts
+        env:
+          HOSTS: ${{ matrix.build_target }}
         run: |
-          HOSTS=${{ matrix.build_target }} ./gobyte/contrib/containers/guix/scripts/guix-check ${{ github.workspace }}/gobyte
+          ./gobyte/contrib/containers/guix/scripts/guix-check "${GITHUB_WORKSPACE}/gobyte"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -142,8 +148,28 @@ jobs:
           name: guix-artifacts-${{ matrix.build_target }}
           path: |
             ${{ github.workspace }}/gobyte/guix-build*/output/${{ matrix.build_target }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: ${{ github.ref_type == 'tag' && 90 || 14 }}
+
+  # Kept out of the build job, so that build code never has the token which
+  # signs the attestations
+  attest:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: guix-artifacts-*
+          path: ${{ runner.temp }}/guix
+          merge-multiple: true
 
       - name: Attest build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: ${{ github.workspace }}/gobyte/guix-build*/output/${{ matrix.build_target }}/*
+          subject-path: ${{ runner.temp }}/guix/**/*
