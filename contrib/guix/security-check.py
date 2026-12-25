@@ -11,6 +11,7 @@ Example usage:
 
     find ../path/to/guix/binaries -type f -executable | xargs python3 contrib/guix/security-check.py
 '''
+import os
 import re
 import sys
 from typing import List
@@ -123,10 +124,6 @@ def check_ELF_CONTROL_FLOW(binary) -> bool:
     return False
 
 def check_ELF_FORTIFY(binary) -> bool:
-    # dash-util does not currently contain any fortified functions
-    if 'Dash Core dash-util utility version ' in binary.strings:
-        return True
-
     chk_funcs = set()
 
     for sym in binary.imported_symbols:
@@ -279,6 +276,10 @@ if __name__ == '__main__':
 
         failed: List[str] = []
         for (name, func) in CHECKS[etype][arch]:
+            # main() of the unit tests is part of Boost, which is built without
+            # control flow protection
+            if name == 'CONTROL_FLOW' and os.path.basename(filename).startswith('test_gobyte'):
+                continue
             if not func(binary):
                 failed.append(name)
         if failed:
