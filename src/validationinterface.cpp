@@ -81,25 +81,45 @@ CMainSignals& GetMainSignals()
     return g_signals;
 }
 
-void RegisterValidationInterface(CValidationInterface* pwalletIn) {
-    g_signals.m_internals->AcceptedBlockHeader.connect(boost::bind(&CValidationInterface::AcceptedBlockHeader, pwalletIn, _1));
-    g_signals.m_internals->NotifyHeaderTip.connect(boost::bind(&CValidationInterface::NotifyHeaderTip, pwalletIn, _1, _2));
-    g_signals.m_internals->UpdatedBlockTip.connect(boost::bind(&CValidationInterface::UpdatedBlockTip, pwalletIn, _1, _2, _3));
-    g_signals.m_internals->SynchronousUpdatedBlockTip.connect(boost::bind(&CValidationInterface::SynchronousUpdatedBlockTip, pwalletIn, _1, _2, _3));
-    g_signals.m_internals->TransactionAddedToMempool.connect(boost::bind(&CValidationInterface::TransactionAddedToMempool, pwalletIn, _1, _2));
-    g_signals.m_internals->BlockConnected.connect(boost::bind(&CValidationInterface::BlockConnected, pwalletIn, _1, _2, _3));
-    g_signals.m_internals->BlockDisconnected.connect(boost::bind(&CValidationInterface::BlockDisconnected, pwalletIn, _1, _2));
-    g_signals.m_internals->NotifyTransactionLock.connect(boost::bind(&CValidationInterface::NotifyTransactionLock, pwalletIn, _1, _2));
-    g_signals.m_internals->NotifyChainLock.connect(boost::bind(&CValidationInterface::NotifyChainLock, pwalletIn, _1, _2));
-    g_signals.m_internals->TransactionRemovedFromMempool.connect(boost::bind(&CValidationInterface::TransactionRemovedFromMempool, pwalletIn, _1));
-    g_signals.m_internals->SetBestChain.connect(boost::bind(&CValidationInterface::SetBestChain, pwalletIn, _1));
-    g_signals.m_internals->Broadcast.connect(boost::bind(&CValidationInterface::ResendWalletTransactions, pwalletIn, _1, _2));
-    g_signals.m_internals->BlockChecked.connect(boost::bind(&CValidationInterface::BlockChecked, pwalletIn, _1, _2));
-    g_signals.m_internals->NewPoWValidBlock.connect(boost::bind(&CValidationInterface::NewPoWValidBlock, pwalletIn, _1, _2));
-    g_signals.m_internals->NotifyGovernanceObject.connect(boost::bind(&CValidationInterface::NotifyGovernanceObject, pwalletIn, _1));
-    g_signals.m_internals->NotifyGovernanceVote.connect(boost::bind(&CValidationInterface::NotifyGovernanceVote, pwalletIn, _1));
-    g_signals.m_internals->NotifyInstantSendDoubleSpendAttempt.connect(boost::bind(&CValidationInterface::NotifyInstantSendDoubleSpendAttempt, pwalletIn, _1, _2));
-    g_signals.m_internals->NotifyMasternodeListChanged.connect(boost::bind(&CValidationInterface::NotifyMasternodeListChanged, pwalletIn, _1, _2, _3));
+//! Connect a callback. If tracked is set, the signal keeps the object alive while it calls the callback.
+template <typename Signal, typename Callback>
+static void Connect(Signal& signal, const Callback& callback, const std::shared_ptr<CValidationInterface>& tracked)
+{
+    typename Signal::slot_type slot(callback);
+    if (tracked) slot.track_foreign(tracked);
+    signal.connect(slot);
+}
+
+void RegisterValidationInterface(CValidationInterface* pwalletIn, const std::shared_ptr<CValidationInterface>& tracked)
+{
+    Connect(g_signals.m_internals->AcceptedBlockHeader, boost::bind(&CValidationInterface::AcceptedBlockHeader, pwalletIn, _1), tracked);
+    Connect(g_signals.m_internals->NotifyHeaderTip, boost::bind(&CValidationInterface::NotifyHeaderTip, pwalletIn, _1, _2), tracked);
+    Connect(g_signals.m_internals->UpdatedBlockTip, boost::bind(&CValidationInterface::UpdatedBlockTip, pwalletIn, _1, _2, _3), tracked);
+    Connect(g_signals.m_internals->SynchronousUpdatedBlockTip, boost::bind(&CValidationInterface::SynchronousUpdatedBlockTip, pwalletIn, _1, _2, _3), tracked);
+    Connect(g_signals.m_internals->TransactionAddedToMempool, boost::bind(&CValidationInterface::TransactionAddedToMempool, pwalletIn, _1, _2), tracked);
+    Connect(g_signals.m_internals->BlockConnected, boost::bind(&CValidationInterface::BlockConnected, pwalletIn, _1, _2, _3), tracked);
+    Connect(g_signals.m_internals->BlockDisconnected, boost::bind(&CValidationInterface::BlockDisconnected, pwalletIn, _1, _2), tracked);
+    Connect(g_signals.m_internals->NotifyTransactionLock, boost::bind(&CValidationInterface::NotifyTransactionLock, pwalletIn, _1, _2), tracked);
+    Connect(g_signals.m_internals->NotifyChainLock, boost::bind(&CValidationInterface::NotifyChainLock, pwalletIn, _1, _2), tracked);
+    Connect(g_signals.m_internals->TransactionRemovedFromMempool, boost::bind(&CValidationInterface::TransactionRemovedFromMempool, pwalletIn, _1), tracked);
+    Connect(g_signals.m_internals->SetBestChain, boost::bind(&CValidationInterface::SetBestChain, pwalletIn, _1), tracked);
+    Connect(g_signals.m_internals->Broadcast, boost::bind(&CValidationInterface::ResendWalletTransactions, pwalletIn, _1, _2), tracked);
+    Connect(g_signals.m_internals->BlockChecked, boost::bind(&CValidationInterface::BlockChecked, pwalletIn, _1, _2), tracked);
+    Connect(g_signals.m_internals->NewPoWValidBlock, boost::bind(&CValidationInterface::NewPoWValidBlock, pwalletIn, _1, _2), tracked);
+    Connect(g_signals.m_internals->NotifyGovernanceObject, boost::bind(&CValidationInterface::NotifyGovernanceObject, pwalletIn, _1), tracked);
+    Connect(g_signals.m_internals->NotifyGovernanceVote, boost::bind(&CValidationInterface::NotifyGovernanceVote, pwalletIn, _1), tracked);
+    Connect(g_signals.m_internals->NotifyInstantSendDoubleSpendAttempt, boost::bind(&CValidationInterface::NotifyInstantSendDoubleSpendAttempt, pwalletIn, _1, _2), tracked);
+    Connect(g_signals.m_internals->NotifyMasternodeListChanged, boost::bind(&CValidationInterface::NotifyMasternodeListChanged, pwalletIn, _1, _2, _3), tracked);
+}
+
+void RegisterSharedValidationInterface(std::shared_ptr<CValidationInterface> callbacks)
+{
+    RegisterValidationInterface(callbacks.get(), callbacks);
+}
+
+void UnregisterSharedValidationInterface(std::shared_ptr<CValidationInterface> callbacks)
+{
+    UnregisterValidationInterface(callbacks.get());
 }
 
 void UnregisterValidationInterface(CValidationInterface* pwalletIn) {
