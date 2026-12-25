@@ -489,7 +489,17 @@ def force_finish_mnsync(node):
     """
     Masternodes won't accept incoming connections while IsSynced is false.
     Force them to switch to this state to speed things up.
+
+    RPC is available while the import thread still connects blocks (-reindex), initializes
+    the masternode and loads the mempool. Loading the mempool is its last step, so wait for
+    that first.
+
+    Tip notifications still queued from startup (e.g. after -reindex) can reset mnsync
+    and clear its last tip time, which lets the next new connection reset it again
+    after it was forced to finish, so they are processed first.
     """
+    wait_until(lambda: node.getmempoolinfo()["loaded"])
+    node.syncwithvalidationinterfacequeue()
     while True:
         if node.mnsync("status")['IsSynced']:
             break
