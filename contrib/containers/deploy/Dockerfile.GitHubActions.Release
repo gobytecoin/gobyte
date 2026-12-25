@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.3
 
-FROM debian:trixie-slim
+FROM ubuntu:24.04
 LABEL maintainer="GoByte Developers <dev@gobyte.network>"
 LABEL description="Dockerised GoByteCore"
 
@@ -10,10 +10,17 @@ ARG TARGETARCH
 
 ENV HOME=/home/gobyte
 
-# add user with specified (or default) user/group ids
+# Install the security updates that are newer than the base image
+RUN apt-get update && \
+    apt-get -y upgrade && \
+    rm -rf /var/lib/apt/lists/*
+
+# add user with specified (or default) user/group ids. The base image has a user
+# with id 1000, which is the id that the data of the earlier images belongs to.
 ENV USER_ID=${USER_ID:-1000}
 ENV GROUP_ID=${GROUP_ID:-1000}
-RUN groupadd -g ${GROUP_ID} gobyte && \
+RUN userdel -r ubuntu 2>/dev/null; \
+    groupadd -g ${GROUP_ID} gobyte && \
     useradd -u ${USER_ID} -g gobyte -s /bin/bash -m -d /home/gobyte gobyte && \
     mkdir /home/gobyte/.gobytecore && \
     chown ${USER_ID}:${GROUP_ID} -R /home/gobyte
