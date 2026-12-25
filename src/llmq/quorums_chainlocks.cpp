@@ -121,7 +121,7 @@ void CChainLocksHandler::ProcessNewChainLock(NodeId from, const llmq::CChainLock
         }
 
         if (!bestChainLock.IsNull() && clsig.nHeight <= bestChainLock.nHeight) {
-            // no need to process/relay older CLSIGs
+            // no need to process older/same CLSIGs
             return;
         }
     }
@@ -139,6 +139,12 @@ void CChainLocksHandler::ProcessNewChainLock(NodeId from, const llmq::CChainLock
 
     {
         LOCK2(cs_main, cs);
+
+        // newer chainlock could be processed via another thread while we were not holding the lock, re-verify
+        if (!bestChainLock.IsNull() && clsig.nHeight <= bestChainLock.nHeight) {
+            // no need to process older/same CLSIGs
+            return;
+        }
 
         if (InternalHasConflictingChainLock(clsig.nHeight, clsig.blockHash)) {
             // This should not happen. If it happens, it means that a malicious entity controls a large part of the MN
