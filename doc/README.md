@@ -39,7 +39,7 @@ The following are developer notes on how to build GoByte Core on your native pla
 - [Unix Build Notes](build-unix.md)
 - [Windows Build Notes](build-windows.md)
 - [OpenBSD Build Notes](build-openbsd.md)
-- [Gitian Building Guide](gitian-building.md)
+- [Guix Building Guide](../contrib/guix/README.md)
 
 Development
 ---------------------

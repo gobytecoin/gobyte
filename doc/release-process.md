@@ -95,8 +95,8 @@ git -C ./guix.sigs pull
 
 _Note: this step can be skipped if [our CI](https://github.com/gobytecoin/gobyte/blob/master/ci/test/00_setup_env.sh#L64) still uses bitcoin's SDK package (see SDK_URL)_
 
-Create the macOS SDK tarball, see the [macOS build
-instructions](build-osx.md#deterministic-macos-app-notes) for
+Create the macOS SDK tarball, see the [macOS deployment
+notes](/contrib/macdeploy/README.md) for
 details.
 
 ### Build and attest to build outputs
@@ -126,23 +126,23 @@ popd
 
 ### macOS codesigner only: Create detached macOS signatures (assuming [signapple](https://github.com/achow101/signapple/) is installed and up to date with master branch)
 
-* Transfer `gobytecore-osx-unsigned.tar.gz` to macOS for signing
+* Transfer `gobytecore-${VERSION}-x86_64-apple-darwin-unsigned.tar.gz` to macOS for signing
 * Extract and sign:
 
     ```sh
-    tar xf gobytecore-osx-unsigned.tar.gz
-    ./detached-sig-create.sh /path/to/codesign.p12 -o runtime
+    tar xf gobytecore-${VERSION}-x86_64-apple-darwin-unsigned.tar.gz
+    ./detached-sig-create.sh /path/to/codesign.p12
     ```
 
 * Enter the keychain password and authorize the signature
-* `signature-osx.tar.gz` will be created
+* `signature-osx-x86_64.tar.gz` will be created
 
 ### Windows codesigner only: Create detached Windows signatures
 
 * Extract and sign:
 
     ```sh
-    tar xf gobytecore-win-unsigned.tar.gz
+    tar xf gobytecore-${VERSION}-win64-unsigned.tar.gz
     ./detached-sig-create.sh -key /path/to/codesign.key
     ```
 
@@ -160,7 +160,7 @@ pushd ~/gobyte-detached-sigs
 # checkout the appropriate branch for this release series
 git checkout "v${VERSION}"
 rm -rf *
-tar xf signature-osx.tar.gz
+tar xf signature-osx-x86_64.tar.gz
 tar xf signature-win.tar.gz
 git add -A
 git commit -m "add detached sigs for win/osx for ${VERSION}"
@@ -254,15 +254,15 @@ xcrun notarytool store-credentials "AC_PASSWORD" --apple-id "AC_USERNAME" --team
 ```
 
 #### Notarization
-Open Terminal, and navigate to the location of the .dmg file.
+Open Terminal, and navigate to the location of the .zip file.
 
-Then, run the following command to notarize the .dmg file:
+Then, run the following command to notarize the .zip file:
 
 ```sh
-xcrun notarytool submit gobytecore-{version}-{x86_64, arm64}-apple-darwin.dmg --keychain-profile "AC_PASSWORD" --wait
+xcrun notarytool submit gobytecore-{version}-x86_64-apple-darwin.zip --keychain-profile "AC_PASSWORD" --wait
 ```
 
-Replace `{version}` with the version you are notarizing. This command uploads the .dmg file to Apple's notary service.
+Replace `{version}` with the version you are notarizing. This command uploads the .zip file to Apple's notary service.
 
 The `--wait` option makes the command wait to return until the notarization process is complete.
 
@@ -270,7 +270,7 @@ If the notarization process is successful, the notary service generates a log fi
 
 #### Notarization Validation
 
-After successfully notarizing the .dmg file, extract `GoByte-Qt.app` from the .dmg.
+After successfully notarizing the .zip file, extract `GoByte-Qt.app` from the .zip.
 To verify that the notarization process was successful, run the following command:
 
 ```sh
