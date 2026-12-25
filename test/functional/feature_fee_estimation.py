@@ -138,9 +138,12 @@ class EstimateFeeTest(BitcoinTestFramework):
         But first we need to use one node to create a lot of outputs
         which we will use to generate our transactions.
         """
-        self.add_nodes(3, extra_args=[["-maxorphantxsize=1000", "-whitelist=127.0.0.1"],
-                                      ["-blockmaxsize=17000", "-maxorphantxsize=1000", "-whitelist=127.0.0.1"],
-                                      ["-blockmaxsize=8000", "-maxorphantxsize=1000", "-whitelist=127.0.0.1"]])
+        # The test spends unconfirmed outputs when it runs out of confirmed ones. The chains that this creates have
+        # random lengths, which can be over the default limit of 25.
+        common_args = ["-maxorphantxsize=1000", "-whitelist=127.0.0.1", "-limitancestorcount=200", "-limitdescendantcount=200"]
+        self.add_nodes(3, extra_args=[common_args,
+                                      common_args + ["-blockmaxsize=17000"],
+                                      common_args + ["-blockmaxsize=8000"]])
         # Use node0 to mine blocks for input splitting
         # Node1 mines small blocks but that are bigger than the expected transaction rate.
         # NOTE: the CreateNewBlock code starts counting block size at 1,000 bytes,
