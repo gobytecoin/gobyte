@@ -410,6 +410,15 @@ src/gobyted -debug=all -printtoconsole
 - `test/functional/`: functional test suite
 
 ## Porting From Dash
+- **Bug fixes: look for an upstream fix first.** Before you write your own fix, search Dash Core and then
+  Bitcoin Core for one (their current code, merged PRs and `git log -S`). Many bugs in this tree were fixed
+  there years ago.
+  - Backport the upstream fix with its tests, and name it: `backport: Dash #NNNN` or
+    `backport: bitcoin#NNNN`. Say so if it is only a part of it, or if it differs, and why.
+  - Review it like new code. Upstream fixes had bugs too, so look for follow-up fixes.
+  - Write your own fix only if there is none, or if it doesn't fit this version. Say in the PR what you
+    searched for.
+  - Fixes that change consensus rules often have an activation upstream. Don't backport them without one.
 - Follow Dash, not Bitcoin directly. Dash already contains the Bitcoin backports that matter.
 - Keep GoByte's own parts: NeoScrypt, chain parameters, rewards, spork keys, ports and prefixes.
 - Dash's fork activation heights belong to Dash's chain. Every fork needs its own GoByte height or
