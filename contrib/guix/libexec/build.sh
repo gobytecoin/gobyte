@@ -135,9 +135,6 @@ for p in "${PATHS[@]}"; do
     fi
 done
 
-# Disable Guix ld auto-rpath behavior
-export GUIX_LD_WRAPPER_DISABLE_RPATH=yes
-
 # Make /usr/bin if it doesn't exist
 [ -e /usr/bin ] || mkdir -p /usr/bin
 
@@ -171,6 +168,7 @@ export TZ="UTC"
 ####################
 
 # Build the depends tree, overriding variables that assume multilib gcc
+# and the Qt platform for x86_64, which would use the native compiler
 make -C depends --jobs="$JOBS" HOST="$HOST" \
                                    ${V:+V=1} \
                                    ${SOURCES_PATH+SOURCES_PATH="$SOURCES_PATH"} \
@@ -181,7 +179,8 @@ make -C depends --jobs="$JOBS" HOST="$HOST" \
                                    x86_64_linux_AR=x86_64-linux-gnu-gcc-ar \
                                    x86_64_linux_RANLIB=x86_64-linux-gnu-gcc-ranlib \
                                    x86_64_linux_NM=x86_64-linux-gnu-gcc-nm \
-                                   x86_64_linux_STRIP=x86_64-linux-gnu-strip
+                                   x86_64_linux_STRIP=x86_64-linux-gnu-strip \
+                                   qt_config_opts_x86_64_linux='-platform linux-g++ -xplatform bitcoin-linux-g++'
 
 case "$HOST" in
     *darwin*)
@@ -191,6 +190,18 @@ case "$HOST" in
         unset LIBRARY_PATH
         ;;
 esac
+
+# With libtool archives, libtool adds the depends directory to the RUNPATH of
+# gobyte-qt. Qt needs the archives' library paths to find the dependencies of
+# fontconfig, so they can only be removed now.
+find "${BASEPREFIX}/${HOST}/lib" -maxdepth 1 -name '*.la' -delete
+
+# Disable Guix ld auto-rpath behavior
+#
+# This has to wait until depends is built: depends compiles tools which run
+# during the build (cmake, protoc, qmake) and which need the auto-rpath to find
+# libstdc++ inside the container.
+export GUIX_LD_WRAPPER_DISABLE_RPATH=yes
 
 ###########################
 # Source Tarball Building #
@@ -211,7 +222,7 @@ mkdir -p "$OUTDIR"
 ###########################
 
 # CONFIGFLAGS
-CONFIGFLAGS+=" --enable-reduce-exports --disable-bench --disable-gui-tests --disable-fuzz-binary"
+CONFIGFLAGS+=" --enable-reduce-exports --disable-bench --disable-gui-tests --enable-crash-hooks"
 case "$HOST" in
     *mingw*) CONFIGFLAGS+=" --disable-miner" ;;
 esac
@@ -264,10 +275,10 @@ mkdir -p "$DISTSRC"
                     ${HOST_CXXFLAGS:+CXXFLAGS="${HOST_CXXFLAGS}"} \
                     ${HOST_LDFLAGS:+LDFLAGS="${HOST_LDFLAGS}"}
 
-    sed -i.old 's/-lstdc++ //g' {./,src/dashbls/,src/secp256k1/}{config.status,libtool}
+    sed -i.old 's/-lstdc++ //g' {./,src/univalue/,src/secp256k1/}{config.status,libtool}
 
 
-    # Build Dash Core
+    # Build GoByte Core
     make --jobs="$JOBS" ${V:+V=1}
 
     # Make macos-specific debug symbols
@@ -291,12 +302,12 @@ mkdir -p "$DISTSRC"
             ;;
     esac
 
-    # Setup the directory where our Dash Core build for HOST will be
+    # Setup the directory where our GoByte Core build for HOST will be
     # installed. This directory will also later serve as the input for our
     # binary tarballs.
     INSTALLPATH="${PWD}/installed/${DISTNAME}"
     mkdir -p "${INSTALLPATH}"
-    # Install built Dash Core to $INSTALLPATH
+    # Install built GoByte Core to $INSTALLPATH
     make install DESTDIR="${INSTALLPATH}" ${V:+V=1}
 
     case "$HOST" in
@@ -391,8 +402,7 @@ mkdir -p "$DISTSRC"
                                 done
                                 exit "$verification_failed"
                             } 2>&1
-                        )
-                        verification_status=$?
+                        ) && verification_status=0 || verification_status=$?
                         if [ "$verification_status" -ne 0 ]; then
                             echo "$verification_output" >&2
                             exit 1
@@ -411,9 +421,9 @@ mkdir -p "$DISTSRC"
                 ;;
         esac
 
-        # copy over the example dash.conf file. if contrib/devtools/gen-dash-conf.sh
+        # copy over the example gobyte.conf file. if contrib/devtools/gen-gobyte-conf.sh
         # has not been run before buildling, this file will be a stub
-        cp "${DISTSRC}/contrib/debian/examples/dash.conf" "${DISTNAME}/"
+        cp "${DISTSRC}/contrib/debian/examples/gobyte.conf" "${DISTNAME}/"
 
         cp -r "${DISTSRC}/share/rpcauth" "${DISTNAME}/share/"
 

@@ -69,8 +69,8 @@ $(BITCOIN_WIN_INSTALLER): all-recursive
 	STRIPPROG="$(STRIP)" $(INSTALL_STRIP_PROGRAM) $(BITCOIND_BIN) $(top_builddir)/release
 	STRIPPROG="$(STRIP)" $(INSTALL_STRIP_PROGRAM) $(BITCOIN_QT_BIN) $(top_builddir)/release
 	STRIPPROG="$(STRIP)" $(INSTALL_STRIP_PROGRAM) $(BITCOIN_CLI_BIN) $(top_builddir)/release
-	@test -f $(MAKENSIS) && $(MAKENSIS) -V2 $(top_builddir)/share/setup.nsi || \
-	  echo error: could not build $@
+	@test -f $(MAKENSIS) && echo 'OutFile "$(abspath $@)"' | cat $(top_builddir)/share/setup.nsi - | $(MAKENSIS) -V2 - || \
+	  { echo error: could not build $@; exit 1; }
 	@echo built $@
 
 $(OSX_APP)/Contents/PkgInfo:

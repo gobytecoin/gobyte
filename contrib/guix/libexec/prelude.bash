@@ -68,9 +68,12 @@ fi
 ################
 # Execute "$@" in a pinned, possibly older version of Guix, for reproducibility
 # across time.
+#
+# GUIX_REPO_URL can name a mirror if Codeberg isn't reachable. This doesn't
+# change the result: Guix checks the commit id and the signatures of the commits.
 time-machine() {
     # shellcheck disable=SC2086
-    guix time-machine --url=https://codeberg.org/guix/guix.git \
+    guix time-machine --url="${GUIX_REPO_URL:-https://codeberg.org/guix/guix.git}" \
                       --commit=5cb84f2013c5b1e48a7d0e617032266f1e6059e2 \
                       --cores="$JOBS" \
                       --keep-failed \
@@ -86,7 +89,7 @@ time-machine() {
 ################
 
 VERSION="${FORCE_VERSION:-$(git_head_version)}"
-DISTNAME="${DISTNAME:-dashcore-${VERSION}}"
+DISTNAME="${DISTNAME:-gobytecore-${VERSION}}"
 
 version_base_prefix="${PWD}/guix-build-"
 VERSION_BASE="${version_base_prefix}${VERSION}"  # TOP

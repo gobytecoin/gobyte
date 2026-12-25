@@ -17,6 +17,7 @@
              (gnu packages mingw)
              (gnu packages moreutils)
              (gnu packages pkg-config)
+             ((gnu packages perl) #:select (perl))
              ((gnu packages python) #:select (python-minimal))
              ((gnu packages python-build) #:select (python-tomli))
              ((gnu packages python-crypto) #:select (python-asn1crypto))
@@ -104,7 +105,7 @@ chain for " target " development."))
                                        (base-libc glibc-2.31)
                                        (base-gcc (gcc-libgcc-patches linux-base-gcc)))
   "Convenience wrapper around MAKE-CROSS-TOOLCHAIN with default values
-desirable for building Dash Core release binaries."
+desirable for building GoByte Core release binaries."
   (make-cross-toolchain target
                         base-gcc-for-libc
                         base-kernel-headers
@@ -524,6 +525,7 @@ inspecting signatures in Mach-O binaries.")
         moreutils
         ;; Compression and archiving
         tar
+        bzip2 ;; some depends sources are .tar.bz2
         gzip
         xz
         ;; Build tools
@@ -535,6 +537,7 @@ inspecting signatures in Mach-O binaries.")
         automake
         pkg-config
         ;; Scripting
+        perl ;; OpenSSL 1.0.1 in depends is configured with perl
         python-minimal ;; (3.10)
         ;; Git
         git-minimal
