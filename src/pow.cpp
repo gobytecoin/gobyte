@@ -105,17 +105,28 @@ unsigned int GetNextWorkRequiredBTC(const CBlockIndex* pindexLast, const CBlockH
 
 unsigned int GetNextWorkRequired(const CBlockIndex* pindexLast, const CBlockHeader *pblock, const Consensus::Params& params)
 {
-    // Special rules for testnet
-    if ((Params().NetworkIDString() == CBaseChainParams::TESTNET) && pindexLast->nHeight >= 2900) {
-        return UintToArith256(params.powLimit).GetCompact();
-    }
-
-    // Most recent algo first
-    if (pindexLast->nHeight + 1 >= params.nPowDGWHeight) {
-        return DarkGravityWave(pindexLast, params);
-    } else {
+    if (pindexLast->nHeight + 1 < params.nPowDGWHeight) {
         return GetNextWorkRequiredBTC(pindexLast, pblock, params);
     }
+
+    // Test networks lower the difficulty when no block was found for a while. These rules are the same as in 0.17.
+    if (params.fPowAllowMinDifficultyBlocks) {
+        const arith_uint256 bnPowLimit = UintToArith256(params.powLimit);
+        // recent block is more than 2 hours old
+        if (pblock->GetBlockTime() > pindexLast->GetBlockTime() + 2 * 60 * 60) {
+            return bnPowLimit.GetCompact();
+        }
+        // recent block is more than 10 minutes old
+        if (pblock->GetBlockTime() > pindexLast->GetBlockTime() + params.nPowTargetSpacing * 4) {
+            arith_uint256 bnNew = arith_uint256().SetCompact(pindexLast->nBits) * 10;
+            if (bnNew > bnPowLimit) {
+                return bnPowLimit.GetCompact();
+            }
+            return bnNew.GetCompact();
+        }
+    }
+
+    return DarkGravityWave(pindexLast, params);
 }
 
 // for DIFF_BTC only!

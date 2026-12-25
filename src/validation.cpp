@@ -1799,6 +1799,15 @@ void ThreadScriptCheck() {
 // Protected by cs_main
 VersionBitsCache versionbitscache;
 
+bool IsDIP0008Active(const CBlockIndex* pindexPrev)
+{
+    const Consensus::Params& params = Params().GetConsensus();
+    if (params.DIP0008Height > 0) {
+        return pindexPrev && pindexPrev->nHeight >= params.DIP0008Height;
+    }
+    return VersionBitsState(pindexPrev, params, Consensus::DEPLOYMENT_DIP0008, versionbitscache) == THRESHOLD_ACTIVE;
+}
+
 int32_t ComputeBlockVersion(const CBlockIndex* pindexPrev, const Consensus::Params& params, bool fCheckMasternodesUpgraded)
 {
     LOCK(cs_main);

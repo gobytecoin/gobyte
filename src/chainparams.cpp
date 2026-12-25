@@ -489,15 +489,15 @@ public:
     {
         strNetworkID = "test";
         consensus.nSubsidyHalvingInterval = 210240;
-        consensus.nMasternodePaymentsStartBlock = 4010; // not true, but it's ok as long as it's less then nMasternodePaymentsIncreaseBlock
-        consensus.nMasternodePaymentsIncreaseBlock = 4030;
+        consensus.nMasternodePaymentsStartBlock = 500;
+        consensus.nMasternodePaymentsIncreaseBlock = 800; // the masternode share goes from 50% to 70% in two steps
         consensus.nMasternodePaymentsIncreasePeriod = 10;
         consensus.nInstantSendConfirmationsRequired = 2;
         consensus.nInstantSendKeepLock = 6;
-        consensus.nBudgetPaymentsStartBlock = 4100;
+        consensus.nBudgetPaymentsStartBlock = 900;
         consensus.nBudgetPaymentsCycleBlocks = 50;
         consensus.nBudgetPaymentsWindowBlocks = 10;
-        consensus.nSuperblockStartBlock = 4200;     // NOTE: Should satisfy nSuperblockStartBlock > nBudgetPeymentsStartBlock
+        consensus.nSuperblockStartBlock = 1000; // NOTE: Should satisfy nSuperblockStartBlock > nBudgetPaymentsStartBlock
         consensus.nSuperblockStartHash = uint256(); // do not check this on testnet
         consensus.nSuperblockCycle = 24;            // Superblocks can be issued hourly on testnet
         consensus.nGovernanceMinQuorum = 1;
@@ -507,13 +507,14 @@ public:
 // PUSHDATA1 is the only minimal encoding for the block height integer,
 // preventing non-minimal coinbase scriptSig encodings from earlier blocks.
         consensus.BIP34Height = 17;
-        consensus.BIP34Hash = uint256(); // FIXME: This will need to be updated after the testnet reset && revert to uint256S("0x...")
-        consensus.BIP65Height = 500;      // FIXME: This will need to be updated after the testnet reset
-        consensus.BIP66Height = 800;      // FIXME: This will need to be updated after the testnet reset
-        consensus.DIP0001Height = 2950;   // FIXME: This will need to be updated after the testnet reset
-        consensus.DIP0003Height = 3000;   // FIXME: This will need to be updated after the testnet reset
-        consensus.DIP0003EnforcementHeight = 3500;
-        consensus.DIP0003EnforcementHash = uint256();                                                     // FIXME: This will need to be updated after the testnet reset && revert to uint256S("0x...")
+        consensus.BIP34Hash = uint256();
+        consensus.BIP65Height = 100;
+        consensus.BIP66Height = 100;
+        consensus.DIP0001Height = 400;
+        consensus.DIP0003Height = 500;
+        consensus.DIP0003EnforcementHeight = 600;
+        consensus.DIP0003EnforcementHash = uint256();
+        consensus.DIP0008Height = 700;
         consensus.powLimit = uint256S("00000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"); // ~uint256(0) >> 20
         consensus.nPowTargetTimespan = 60 * 60;                                                            // GoByte: 1 hour, 24 blocks
         consensus.nPowTargetSpacing = 2.5 * 60;                                                            // GoByte: 150 seconds
@@ -530,6 +531,8 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_CSV].bit = 0;
         consensus.vDeployments[Consensus::DEPLOYMENT_CSV].nStartTime = 1775001600;    // April 1st, 2026
         consensus.vDeployments[Consensus::DEPLOYMENT_CSV].nTimeout = 999999999999ULL; // infinite
+        consensus.vDeployments[Consensus::DEPLOYMENT_CSV].nWindowSize = 100;
+        consensus.vDeployments[Consensus::DEPLOYMENT_CSV].nThresholdStart = 50; // 50% of 100
 
         // Deployment of DIP0001
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0001].bit = 1;
@@ -581,9 +584,9 @@ public:
         nDefaultPort = 13455;
         nPruneAfterHeight = 1000;
 
-        genesis = CreateGenesisBlock(1774483200, 359663, 0x1e0ffff0, 1, 50 * COIN); // last reset: March 26, 2026
+        genesis = CreateGenesisBlock(1798156800, 1087363, 0x1e0ffff0, 1, 50 * COIN); // last reset: December 25, 2026
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256S("0x00000b103faa9ba192192fa8905fc5b8a11bf79026fa089f8c0742cb79559b56"));
+        assert(consensus.hashGenesisBlock == uint256S("0x00000ddd596c404b39e67d2bc047c1b088ffdab5adf8d5c8e77a9f23689c900b"));
         assert(genesis.hashMerkleRoot == uint256S("0xdc9a719dc1bcda39107ea55424f00cab512170a1cb69efa08531f483f2399f21"));
 
         vFixedSeeds.clear();
@@ -607,12 +610,14 @@ public:
         // Testnet GoByte BIP44 coin type is '1' (All coin's testnet default)
         nExtCoinType = 1;
 
-        // long living quorum params
+        // long living quorum params. LLMQ_50_60 needs 40 masternodes, so ChainLocks and InstantSend use the quorums
+        // with 10 members, which work with 7 masternodes.
+        consensus.llmqs[Consensus::LLMQ_DEVNET] = llmq_devnet;
         consensus.llmqs[Consensus::LLMQ_50_60] = llmq50_60;
         consensus.llmqs[Consensus::LLMQ_400_60] = llmq400_60;
         consensus.llmqs[Consensus::LLMQ_400_85] = llmq400_85;
-        consensus.llmqTypeChainLocks = Consensus::LLMQ_50_60;
-        consensus.llmqTypeInstantSend = Consensus::LLMQ_50_60;
+        consensus.llmqTypeChainLocks = Consensus::LLMQ_DEVNET;
+        consensus.llmqTypeInstantSend = Consensus::LLMQ_DEVNET;
 
         fDefaultConsistencyChecks = false;
         fRequireStandard = false;
@@ -634,12 +639,12 @@ public:
 
         checkpointData = {
             {
-                {0, uint256S("0x00000b103faa9ba192192fa8905fc5b8a11bf79026fa089f8c0742cb79559b56")},
+                {0, uint256S("0x00000ddd596c404b39e67d2bc047c1b088ffdab5adf8d5c8e77a9f23689c900b")},
                 // Add more checkpoints as blocks are mined
             }};
 
         chainTxData = ChainTxData{
-            1774483200, // * UNIX timestamp of genesis block (March 26, 2026)
+            1798156800, // * UNIX timestamp of genesis block (December 25, 2026)
             1,          // * total number of transactions (genesis only)
                         //   (the tx=... number in the SetBestChain debug.log lines)
             0       // * estimated number of transactions per second after that timestamp
