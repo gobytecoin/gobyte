@@ -34,7 +34,7 @@ class TxViewDelegate : public QAbstractItemDelegate
     Q_OBJECT
 public:
     explicit TxViewDelegate(QObject* parent = nullptr) :
-        QAbstractItemDelegate(), unit(BitcoinUnits::GBX)
+        QAbstractItemDelegate(parent), unit(BitcoinUnits::GBX)
     {
     }
 
