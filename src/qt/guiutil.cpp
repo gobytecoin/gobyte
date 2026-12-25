@@ -432,7 +432,7 @@ bool parseBitcoinURI(QString uri, SendCoinsRecipient *out)
     //    which will lower-case it (and thus invalidate the address).
     if(uri.startsWith("gobyte://", Qt::CaseInsensitive))
     {
-        uri.replace(0, 7, "gobyte:");
+        uri.replace(0, 9, "gobyte:");
     }
     QUrl uriInstance(uri);
     return parseBitcoinURI(uriInstance, out);
