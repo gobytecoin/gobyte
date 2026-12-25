@@ -20,11 +20,6 @@ Base build dependencies
 brew install automake libtool pkg-config
 ```
 
-If you want to build the disk image with `make deploy` (.dmg / optional), you need RSVG
-```bash
-brew install librsvg
-```
-
 Building
 --------
 
