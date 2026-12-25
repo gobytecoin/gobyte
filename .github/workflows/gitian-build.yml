@@ -1,0 +1,69 @@
+name: Gitian Build
+
+# Builds the 0.16 release files with contrib/gitian-build.py. The files are
+# not signed; check them against a local Gitian build before a release.
+on:
+  push:
+    tags:
+      - 'v0.16.*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: l }
+          - { name: win, os: w }
+          - { name: osx, os: m }
+    name: ${{ matrix.name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: gobyte
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Gitian
+        run: |
+          sudo apt-get update -qq
+          ./gobyte/contrib/gitian-build.py --setup
+
+      - name: Build
+        env:
+          CI: true
+          TARGET_OS: ${{ matrix.os }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          args=(--build --os "$TARGET_OS" --jobs "$(nproc)" --memory 8000 --url "$REPO_URL" --detach-sign --no-commit)
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            ./gobyte/contrib/gitian-build.py "${args[@]}" gobyte-ci "${GITHUB_REF_NAME#v}"
+          else
+            ./gobyte/contrib/gitian-build.py "${args[@]}" --commit gobyte-ci "$GITHUB_SHA"
+          fi
+
+      - name: Show the logs of a failed build
+        if: failure()
+        run: tail -n 100 gitian-builder/var/install.log gitian-builder/var/build.log || true
+
+      - name: Show the hashes
+        run: |
+          cd gobytecore-binaries/*/
+          sha256sum -- *
+
+      - name: Upload release files
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: gitian-${{ matrix.name }}
+          path: |
+            gobytecore-binaries/*/*
+            gitian-builder/inputs/gobytecore-*-unsigned.tar.gz
+            gitian-builder/result/*.yml
+          if-no-files-found: error
+          compression-level: 0
