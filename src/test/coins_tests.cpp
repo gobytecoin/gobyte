@@ -734,10 +734,10 @@ void CheckAddCoinBase(CAmount base_value, CAmount cache_value, CAmount modify_va
 // while still verifying that the CoinsViewCache::AddCoin implementation
 // ignores base values.
 template <typename... Args>
-void CheckAddCoin(Args&&... args)
+void CheckAddCoin(const Args&... args)
 {
     for (CAmount base_value : {ABSENT, PRUNED, VALUE1})
-        CheckAddCoinBase(base_value, std::forward<Args>(args)...);
+        CheckAddCoinBase(base_value, args...);
 }
 
 BOOST_AUTO_TEST_CASE(ccoins_add)

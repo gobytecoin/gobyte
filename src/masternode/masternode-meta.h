@@ -151,7 +151,7 @@ public:
             READWRITE(tmpMetaInfo);
             metaInfos.clear();
             for (auto& mm : tmpMetaInfo) {
-                metaInfos.emplace(mm.GetProTxHash(), std::make_shared<CMasternodeMetaInfo>(std::move(mm)));
+                metaInfos.emplace(mm.GetProTxHash(), std::make_shared<CMasternodeMetaInfo>(mm));
             }
         } else {
             for (auto& p : metaInfos) {

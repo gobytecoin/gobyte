@@ -1091,7 +1091,7 @@ UniValue sendrawtransaction(const JSONRPCRequest& request)
             // push to local node and sync with wallets
             CValidationState state;
             bool fMissingInputs;
-            if (!AcceptToMemoryPool(mempool, state, std::move(tx), &fMissingInputs,
+            if (!AcceptToMemoryPool(mempool, state, tx, &fMissingInputs,
                     fBypassLimits /* bypass_limits */, nMaxRawTxFee)) {
                 if (state.IsInvalid()) {
                     throw JSONRPCError(RPC_TRANSACTION_REJECTED, FormatStateMessage(state));
