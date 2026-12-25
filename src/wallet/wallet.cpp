@@ -60,8 +60,10 @@ bool AddWallet(const std::shared_ptr<CWallet>& wallet)
 
 bool RemoveWallet(const std::shared_ptr<CWallet>& wallet)
 {
-    LOCK(cs_wallets);
     assert(wallet);
+    // No new notifications. One that is being processed keeps the wallet alive until it is done.
+    UnregisterSharedValidationInterface(wallet);
+    LOCK(cs_wallets);
     std::vector<std::shared_ptr<CWallet>>::iterator i = std::find(vpwallets.begin(), vpwallets.end(), wallet);
     if (i == vpwallets.end()) return false;
     vpwallets.erase(i);
@@ -114,7 +116,7 @@ CFeeRate CWallet::m_discard_rate = CFeeRate(DEFAULT_DISCARD_FEE);
 static void ReleaseWallet(CWallet* wallet)
 {
     LogPrintf("Releasing wallet %s\n", wallet->GetName());
-    wallet->BlockUntilSyncedToCurrentChain();
+    // Don't wait for the notification queue here: the last reference can be released by the thread that processes it
     wallet->Flush();
     delete wallet;
 }
@@ -5079,7 +5081,7 @@ std::shared_ptr<CWallet> CWallet::CreateWalletFromFile(const WalletLocation& loc
     uiInterface.LoadWallet(walletInstance);
 
     // Register with the validation interface. It's ok to do this after rescan since we're still holding cs_main.
-    RegisterValidationInterface(walletInstance.get());
+    RegisterSharedValidationInterface(walletInstance);
 
     walletInstance->SetBroadcastTransactions(gArgs.GetBoolArg("-walletbroadcast", DEFAULT_WALLETBROADCAST));
 

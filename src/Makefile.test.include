@@ -113,6 +113,7 @@ BITCOIN_TESTS =\
   test/transaction_tests.cpp \
   test/txvalidation_tests.cpp \
   test/txvalidationcache_tests.cpp \
+  test/validationinterface_tests.cpp \
   test/versionbits_tests.cpp \
   test/uint256_tests.cpp \
   test/unordered_lru_cache_tests.cpp \
