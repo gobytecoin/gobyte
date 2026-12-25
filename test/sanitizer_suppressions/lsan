@@ -7,9 +7,10 @@ leak:libqminimal
 leak:libQt5Core
 leak:libQt5Gui
 leak:libQt5Widgets
-# Qt and OpenSSL from depends are linked statically, so their leaks can't be told from those of the GUI
-leak:test_gobyte-qt
-leak:gobyte-qt
+# Leaks in the GUI tests. Qt and OpenSSL from depends have no frame pointers, so the stacks end in these
+# functions. Name each function here instead of ignoring the whole program.
+leak:CRYPTO_malloc
+leak:QLayoutPrivate::createWidgetItem
 
 # false-positive due to use of secure_allocator<>
 leak:GetRNGState
