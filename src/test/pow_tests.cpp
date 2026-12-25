@@ -125,19 +125,19 @@ BOOST_AUTO_TEST_CASE(get_next_work)
     const auto chainParamsDev = CreateChainParams(CBaseChainParams::DEVNET);
 
     // make sure normal rules apply
-    blockHeader.nTime = 1564741609; // Block #123457
-    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blockIndexLast, &blockHeader, chainParamsDev->GetConsensus()), 0x1c00a362); // Block #123457 has 0x1b1441de
+    blockHeader.nTime = 1530377830; // Block #123457
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blockIndexLast, &blockHeader, chainParamsDev->GetConsensus()), 0x1c00a362);
 
     // 10x higher target
-    blockHeader.nTime = 1564742210; // Block #123457 (10m+1sec)
-    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blockIndexLast, &blockHeader, chainParamsDev->GetConsensus()), 0x1c00a362); // Block #123457 has 0x1c00c8f8
-    blockHeader.nTime = 1564742809; // Block #123457 (20m)
-    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blockIndexLast, &blockHeader, chainParamsDev->GetConsensus()), 0x1c00a362); // Block #123457 has 0x1c00c8f8
+    blockHeader.nTime = 1530378294; // Block #123457 (10m+1sec)
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blockIndexLast, &blockHeader, chainParamsDev->GetConsensus()), 0x1c062840);
+    blockHeader.nTime = 1530378893; // Block #123457 (20m)
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blockIndexLast, &blockHeader, chainParamsDev->GetConsensus()), 0x1c062840);
     // lowest diff possible
-    blockHeader.nTime = 1564748810; // Block #123457 (2h+1sec)
-    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blockIndexLast, &blockHeader, chainParamsDev->GetConsensus()), 0x1c00a362); // Block #123457 has 0x207fffff
-    blockHeader.nTime = 1564752409; // Block #123457 (3h)
-    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blockIndexLast, &blockHeader, chainParamsDev->GetConsensus()), 0x1c00a362); // Block #123457 has 0x207fffff
+    blockHeader.nTime = 1530384894; // Block #123457 (2h+1sec)
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blockIndexLast, &blockHeader, chainParamsDev->GetConsensus()), 0x207fffff);
+    blockHeader.nTime = 1530388493; // Block #123457 (3h)
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blockIndexLast, &blockHeader, chainParamsDev->GetConsensus()), 0x207fffff);
 }
 
 /* Test the constraint on the upper bound for next work */
