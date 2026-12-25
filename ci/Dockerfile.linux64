@@ -1,0 +1,9 @@
+# Image for the linux64 CI job. It has GCC 7, because newer compilers can calculate wrong NeoScrypt hashes with
+# this branch. Dockerfile.builder has the tools for all other targets too, which take much longer to install.
+FROM ubuntu:bionic
+
+ENV DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      autoconf automake autotools-dev bsdmainutils bzip2 ca-certificates ccache cmake curl g++ git \
+      libssl1.0-dev libtool m4 make patch pkg-config python3 python3-zmq unzip xz-utils zlib1g-dev && \
+    rm -rf /var/lib/apt/lists/*
