@@ -251,8 +251,9 @@ def wait_until(predicate, *, attempts=float('inf'), timeout=float('inf'), sleep=
 
 # The maximum number of nodes a single test can spawn
 MAX_NODES = 15
-# Don't assign rpc or p2p ports lower than this
-PORT_MIN = 11000
+# Don't assign rpc or p2p ports lower than this. The range must not include 12455,
+# the mainnet port: masternodes on other networks are not allowed to use it.
+PORT_MIN = 14000
 # The number of ports to "reserve" for p2p and rpc, each
 PORT_RANGE = 5000
 
