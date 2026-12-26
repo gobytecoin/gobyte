@@ -18,7 +18,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/libexec/prelude.bash"
 # Required non-builtin commands should be invokable
 ################
 
-check_tools cat mkdir make git guix
+check_tools cat mkdir make git guix sed
 
 
 #############
@@ -46,17 +46,32 @@ under_dir() {
 #
 # If MAYBE_CHILD is under the current git repository and exists, print the
 # relative path from the git repository's top-level directory to MAYBE_CHILD,
-# otherwise, exit with an error code.
+# otherwise, exit with an error code. Symlinks are resolved in both paths, as
+# the repository or MAYBE_CHILD may have been reached through one.
 #
 dir_under_git_root() {
-    local rv
-    rv="$(under_dir "$(git_root)" "$1")"
+    local rv root child
+    root="$(cd "$(git_root)" && pwd -P)" || return 1
+    child="$(cd "$1" 2> /dev/null && pwd -P)" || return 1
+    rv="$(under_dir "$root" "$child")"
     [ -n "$rv" ] && echo "$rv"
+}
+
+# Usage: escape_git_pattern PATH
+#
+# Escape the characters that have a special meaning in the patterns of git.
+#
+escape_git_pattern() {
+    printf '%s\n' "$1" | sed 's/[][*?\\]/\\&/g'
 }
 
 shopt -s nullglob
 found_precious_dirs_files=( "${version_base_prefix}"*/"${var_base_basename}/precious_dirs" ) # This expands to an array of directories...
 shopt -u nullglob
+# VAR_BASE can be outside of the default location
+if [ -f "${VAR_BASE}/precious_dirs" ]; then
+    found_precious_dirs_files+=( "${VAR_BASE}/precious_dirs" )
+fi
 
 exclude_flags=()
 
@@ -67,7 +82,7 @@ for precious_dirs_file in "${found_precious_dirs_files[@]}"; do
 
     # Exclude the precious_dirs file itself
     if dirs_file_exclude_fragment=$(dir_under_git_root "$(dirname "$precious_dirs_file")"); then
-        exclude_flags+=( --exclude="${dirs_file_exclude_fragment}/precious_dirs" )
+        exclude_flags+=( --exclude="$(escape_git_pattern "$dirs_file_exclude_fragment")/precious_dirs" )
     fi
 
     # Read each 'name=dir' pair from the precious_dirs file
@@ -75,7 +90,7 @@ for precious_dirs_file in "${found_precious_dirs_files[@]}"; do
         # Add an exclusion flag if the precious directory is under the git root.
         if under=$(dir_under_git_root "$dir"); then
             echo "Avoiding ${name}: ${under}"
-            exclude_flags+=( --exclude="$under" )
+            exclude_flags+=( --exclude="$(escape_git_pattern "$under")" )
         fi
     done < "$precious_dirs_file"
 done
