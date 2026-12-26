@@ -105,7 +105,7 @@ if BUILD_DARWIN
 $(OSX_ZIP): $(OSX_APP_BUILT) $(OSX_PACKAGING)
 	$(PYTHON) $(OSX_DEPLOY_SCRIPT) $(OSX_APP) -translations-dir=$(QT_TRANSLATION_DIR) -add-qt-tr $(OSX_QT_TRANSLATIONS) -verbose 2
 	rm -f $@
-	cd dist && find . | sort | $(ZIP) -X@ $(abspath $@)
+	cd dist && find . | sort | $(ZIP) -y -X@ $(abspath $@)
 
 deploydir: $(OSX_ZIP)
 else !BUILD_DARWIN
@@ -114,7 +114,7 @@ APP_DIST_DIR=$(top_builddir)/dist
 $(OSX_ZIP): deploydir
 	rm -f $@
 	if [ -n "$(SOURCE_DATE_EPOCH)" ]; then find $(APP_DIST_DIR) -exec touch -h -d @$(SOURCE_DATE_EPOCH) {} +; fi
-	cd $(APP_DIST_DIR) && find . | sort | $(ZIP) -X@ $(abspath $@)
+	cd $(APP_DIST_DIR) && find . | sort | $(ZIP) -y -X@ $(abspath $@)
 
 $(APP_DIST_DIR)/$(OSX_APP)/Contents/MacOS/GoByte-Qt: $(OSX_APP_BUILT) $(OSX_PACKAGING)
 	INSTALLNAMETOOL=$(INSTALLNAMETOOL)  OBJDUMP=$(OBJDUMP) STRIP=$(STRIP) $(PYTHON) $(OSX_DEPLOY_SCRIPT) $(OSX_APP) -translations-dir=$(QT_TRANSLATION_DIR) -add-qt-tr $(OSX_QT_TRANSLATIONS) -verbose 2

@@ -361,14 +361,19 @@ mkdir -p "$DISTSRC"
                         # Compress DWARF sections in debug files and set proper permissions
                         find "${DISTNAME}" -name "*.dbg" -type f -print0 | xargs -0 -P"$JOBS" -I{} sh -c "${HOST}-objcopy --compress-debug-sections=zlib \"\$1\" \"\$1.tmp\" && mv \"\$1.tmp\" \"\$1\" && chmod 644 \"\$1\"" _ {}
 
+                        # The debug link contains the checksum of the debug file, which has just changed
+                        find "${DISTNAME}" -name "*.dbg" -type f -print0 | xargs -0 -P"$JOBS" -I{} sh -c "${HOST}-objcopy -p --remove-section=.gnu_debuglink \"\${1%.dbg}\" && ${HOST}-objcopy -p --add-gnu-debuglink=\"\$1\" \"\${1%.dbg}\"" _ {}
+
                         # Create .build-id tree for perf auto-discovery
                         mkdir -p "${DISTNAME}/usr/lib/debug/.build-id"
                         {
                             find "${DISTNAME}/bin" -type f -executable -print0
-                            find "${DISTNAME}/lib" -type f -print0
+                            find "${DISTNAME}/lib" -type f ! -name '*.dbg' -print0
                         } | while IFS= read -r -d '' elf; do
                             if file "$elf" | grep -q "ELF.*executable\|ELF.*shared object"; then
-                                build_id=$("${HOST}"-readelf -n "$elf" 2>/dev/null | awk '/Build ID/ {print $3; exit}')
+                                # Read all of the output. A reader that exits early kills readelf with
+                                # SIGPIPE, which pipefail turns into an error.
+                                build_id=$("${HOST}"-readelf -n "$elf" 2>/dev/null | awk '/Build ID/ && !id {id = $3} END {print id}')
                                 if [ -n "$build_id" ] && [ -f "${elf}.dbg" ]; then
                                     dir="${DISTNAME}/usr/lib/debug/.build-id/${build_id:0:2}"
                                     mkdir -p "$dir"
@@ -382,19 +387,19 @@ mkdir -p "$DISTSRC"
                         verification_output=$(
                             {
                                 find "${DISTNAME}/bin" -type f -executable -print0
-                                find "${DISTNAME}/lib" -type f -print0
+                                find "${DISTNAME}/lib" -type f ! -name '*.dbg' -print0
                             } | {
                                 verification_failed=0
                                 while IFS= read -r -d '' elf; do
                                     if file "$elf" | grep -q "ELF.*executable\|ELF.*shared object"; then
                                         # Check for build-id
-                                        if ! "${HOST}"-readelf -n "$elf" 2>/dev/null | grep -q "Build ID"; then
+                                        if ! "${HOST}"-readelf -n "$elf" 2>/dev/null | grep "Build ID" >/dev/null; then
                                             echo "ERROR: No build-id found in $elf" >&2
                                             verification_failed=1
                                         fi
 
                                         # Check for .gnu_debuglink
-                                        if ! "${HOST}"-readelf --string-dump=.gnu_debuglink "$elf" >/dev/null 2>&1; then
+                                        if ! "${HOST}"-readelf --wide --section-headers "$elf" 2>/dev/null | grep -F .gnu_debuglink >/dev/null; then
                                             echo "ERROR: No .gnu_debuglink found in $elf" >&2
                                             verification_failed=1
                                         fi

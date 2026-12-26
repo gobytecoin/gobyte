@@ -155,10 +155,12 @@ def check_PE_CONTROL_FLOW(binary) -> bool:
     '''
     Check for control flow instrumentation
     '''
-    main = binary.get_symbol('main').value
+    main = binary.get_symbol('main')
 
-    section_addr = binary.section_from_rva(main).virtual_address
-    virtual_address = binary.optional_header.imagebase + section_addr + main
+    # The value of the symbol is an offset in its section. Section numbers start
+    # at 1, which main.section of LIEF 0.13.2 doesn't take into account.
+    section = binary.sections[main.section_number - 1]
+    virtual_address = binary.optional_header.imagebase + section.virtual_address + main.value
 
     content = binary.get_content_from_virtual_address(virtual_address, 4, lief.Binary.VA_TYPES.VA)
 
