@@ -17,6 +17,7 @@
 #include <univalue.h>
 #include <validation.h>
 
+#include <algorithm>
 #include <cxxtimer.hpp>
 #include <memory>
 
@@ -496,10 +497,9 @@ void CDKGSession::VerifyConnectionAndMinProtoVersions()
             logger.Batch("%s does not have min proto version %d (has %d)", m->dmn->proTxHash.ToString(), MIN_MASTERNODE_PROTO_VERSION, it->second);
         }
 
-        auto lastOutbound = mmetaman.GetMetaInfo(m->dmn->proTxHash)->GetLastOutboundSuccess();
-        if (GetAdjustedTime() - lastOutbound > 60 * 60) {
+        if (mmetaman.GetMetaInfo(m->dmn->proTxHash)->OutboundFailedTooManyTimes()) {
             m->badConnection = true;
-            logger.Batch("%s no outbound connection since %d seconds", m->dmn->proTxHash.ToString(), GetAdjustedTime() - lastOutbound);
+            logger.Batch("%s failed to connect to it too many times", m->dmn->proTxHash.ToString());
         }
     }
 }
@@ -939,10 +939,17 @@ void CDKGSession::VerifyAndCommit(CDKGPendingMessages& pendingMessages)
             badMembers.emplace_back(m->idx);
             continue;
         }
-        if (!m->complaintsFromOthers.empty()) {
-            MarkBadMember(m->idx);
+        const bool has_valid_open_complaint = std::any_of(m->complaintsFromOthers.begin(), m->complaintsFromOthers.end(),
+            [this](const uint256& complainer) {
+                const auto* cm = GetMember(complainer);
+                return cm != nullptr && !cm->bad;
+            });
+        if (has_valid_open_complaint) {
             openComplaintMembers.emplace_back(m->idx);
         }
+    }
+    for (const auto idx : openComplaintMembers) {
+        MarkBadMember(idx);
     }
 
     // A member can copy another member's whole contribution. All of its shares verify, but the quorum verification

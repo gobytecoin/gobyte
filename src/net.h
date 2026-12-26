@@ -52,6 +52,8 @@ class CNode;
 static const int PING_INTERVAL = 2 * 60;
 /** Time after which to disconnect, after waiting for a ping response (or inactivity). */
 static const int TIMEOUT_INTERVAL = 20 * 60;
+/** Time to wait since nTimeConnected before disconnecting a probe node. **/
+static const int PROBE_WAIT_INTERVAL = 5;
 /** Minimum time between warnings printed to log. */
 static const int WARNING_INTERVAL = 10 * 60;
 /** Run the feeler connection loop once every 2 minutes or 120 seconds. **/
@@ -898,8 +900,14 @@ public:
     bool fSentAddr;
     // If 'true' this node will be disconnected on CMasternodeMan::ProcessMasternodeConnections()
     std::atomic<bool> m_masternode_connection;
-    // If 'true' this node will be disconnected after MNAUTH
+    /**
+     * Outbound only: a reachability probe. We send no MNAUTH on it and disconnect it once the peer's MNAUTH arrives.
+     * CMasternodeUtils::ProcessMasternodeConnections may drop it after PROBE_WAIT_INTERVAL seconds since nTimeConnected
+     */
     std::atomic<bool> m_masternode_probe_connection;
+    // Inbound only: CMNAuth kept another verified connection to the same masternode instead of this one,
+    // so CMasternodeUtils::ProcessMasternodeConnections may drop it
+    std::atomic<bool> m_masternode_duplicate_inbound{false};
     // If 'true', we identified it as an intra-quorum relay connection
     std::atomic<bool> m_masternode_iqr_connection{false};
     CSemaphoreGrant grantOutbound;

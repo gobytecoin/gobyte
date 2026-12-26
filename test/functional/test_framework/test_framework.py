@@ -1012,8 +1012,9 @@ class GoByteTestFramework(BitcoinTestFramework):
         if mninfos_valid is None:
             mninfos_valid = self.mninfo.copy()
 
-        self.log.info("Mining quorum: expected_members=%d, expected_connections=%d, expected_contributions=%d, expected_complaints=%d, expected_justifications=%d, "
-                      "expected_commitments=%d" % (expected_members, expected_connections, expected_contributions, expected_complaints,
+        # expected_complaints can be a function if the number is only known after the masternodes were probed
+        self.log.info("Mining quorum: expected_members=%d, expected_connections=%d, expected_contributions=%d, expected_complaints=%s, expected_justifications=%d, "
+                      "expected_commitments=%d" % (expected_members, expected_connections, expected_contributions, "unknown" if callable(expected_complaints) else expected_complaints,
                                                    expected_justifications, expected_commitments))
 
         nodes = [self.nodes[0]] + [mn.node for mn in mninfos_online]
@@ -1032,6 +1033,8 @@ class GoByteTestFramework(BitcoinTestFramework):
         self.wait_for_quorum_connections(expected_connections, nodes, [mn for mn in mninfos_valid if mn in mninfos_online], wait_proc=lambda: self.bump_mocktime(1, nodes=nodes))
         if spork23_active:
             self.wait_for_masternode_probes(mninfos_valid, wait_proc=lambda: self.bump_mocktime(1, nodes=nodes))
+        if callable(expected_complaints):
+            expected_complaints = expected_complaints()
         self.bump_mocktime(1, nodes=nodes)
         self.nodes[0].generate(2)
         sync_blocks(nodes)

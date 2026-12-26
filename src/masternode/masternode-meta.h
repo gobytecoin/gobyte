@@ -16,6 +16,7 @@
 class CConnman;
 
 static const int MASTERNODE_MAX_MIXING_TXES = 5;
+static const int MASTERNODE_MAX_FAILED_OUTBOUND_ATTEMPTS = 5;
 
 // Holds extra (non-deterministic) information about masternodes
 // This is mostly local information, e.g. about mixing and governance
@@ -35,6 +36,7 @@ private:
     // KEEP TRACK OF GOVERNANCE ITEMS EACH MASTERNODE HAS VOTE UPON FOR RECALCULATION
     std::map<uint256, int> mapGovernanceObjectsVotedOn;
 
+    int outboundAttemptCount = 0;
     int64_t lastOutboundAttempt = 0;
     int64_t lastOutboundSuccess = 0;
 
@@ -46,6 +48,7 @@ public:
         nLastDsq(ref.nLastDsq),
         nMixingTxCount(ref.nMixingTxCount),
         mapGovernanceObjectsVotedOn(ref.mapGovernanceObjectsVotedOn),
+        outboundAttemptCount(ref.outboundAttemptCount),
         lastOutboundAttempt(ref.lastOutboundAttempt),
         lastOutboundSuccess(ref.lastOutboundSuccess)
     {
@@ -60,6 +63,7 @@ public:
         READWRITE(nLastDsq);
         READWRITE(nMixingTxCount);
         READWRITE(mapGovernanceObjectsVotedOn);
+        READWRITE(outboundAttemptCount);
         READWRITE(lastOutboundAttempt);
         READWRITE(lastOutboundSuccess);
     }
@@ -90,10 +94,16 @@ public:
 
     void RemoveGovernanceObject(const uint256& nGovernanceObjectHash);
 
+    bool OutboundFailedTooManyTimes() const
+    {
+        LOCK(cs);
+        return outboundAttemptCount > MASTERNODE_MAX_FAILED_OUTBOUND_ATTEMPTS;
+    }
     void SetLastOutboundAttempt(int64_t t)
     {
         LOCK(cs);
         lastOutboundAttempt = t;
+        ++outboundAttemptCount;
     }
     int64_t GetLastOutboundAttempt() const
     {
@@ -104,6 +114,7 @@ public:
     {
         LOCK(cs);
         lastOutboundSuccess = t;
+        outboundAttemptCount = 0;
     }
     int64_t GetLastOutboundSuccess() const
     {

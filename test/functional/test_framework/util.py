@@ -488,7 +488,7 @@ def sync_mempools(rpc_connections, *, wait=1, timeout=60, flush_scheduler=True, 
 
 def force_finish_mnsync(node):
     """
-    Masternodes won't accept incoming connections while IsSynced is false.
+    Masternodes won't accept incoming connections while IsBlockchainSynced is false.
     Force them to switch to this state to speed things up.
 
     RPC is available while the import thread still connects blocks (-reindex), initializes

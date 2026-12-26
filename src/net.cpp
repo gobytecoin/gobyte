@@ -1247,9 +1247,9 @@ void CConnman::AcceptConnection(const ListenSocket& hListenSocket)
         nInbound--;
     }
 
-    // don't accept incoming connections until fully synced
-    if (fMasternodeMode && !masternodeSync.IsSynced()) {
-        LogPrint(BCLog::NET, "AcceptConnection -- masternode is not synced yet, skipping inbound connection attempt\n");
+    // don't accept incoming connections until blockchain is synced
+    if (fMasternodeMode && !masternodeSync.IsBlockchainSynced()) {
+        LogPrint(BCLog::NET, "AcceptConnection -- blockchain is not synced yet, skipping inbound connection attempt\n");
         CloseSocket(hSocket);
         return;
     }
@@ -2611,6 +2611,22 @@ void CConnman::ThreadOpenMasternodeConnections()
                             continue;
                         }
                         const auto& addr2 = dmn->pdmnState->addr;
+                        if (connectedNodes.count(addr2) && !connectedProRegTxHashes.count(proRegTxHash)) {
+                            // we probably connected to it before it became a masternode
+                            // or maybe we are still waiting for mnauth
+                            (void)ForNode(addr2, [&](CNode* pnode) {
+                                if (pnode->nTimeFirstMessageReceived != 0 && GetSystemTimeInSeconds() - pnode->nTimeFirstMessageReceived > 5) {
+                                    // clearly not expecting mnauth to take that long even if it wasn't the first message
+                                    // we received (as it should normally), disconnect
+                                    LogPrint(BCLog::NET_NETCONN, "CConnman::ThreadOpenMasternodeConnections -- dropping non-mnauth connection to %s, service=%s\n", proRegTxHash.ToString(), addr2.ToString(false));
+                                    pnode->fDisconnect = true;
+                                    return true;
+                                }
+                                return false;
+                            });
+                            // either way - it's not ready, skip it for now
+                            continue;
+                        }
                         if (!connectedNodes.count(addr2) && !IsMasternodeOrDisconnectRequested(addr2) && !connectedProRegTxHashes.count(proRegTxHash)) {
                             int64_t lastAttempt = mmetaman.GetMetaInfo(dmn->proTxHash)->GetLastOutboundAttempt();
                             // back off trying connecting to an address if we already tried recently
@@ -2682,8 +2698,10 @@ void CConnman::ThreadOpenMasternodeConnections()
         });
         if (!connected) {
             LogPrint(BCLog::NET_NETCONN, "CConnman::%s -- connection failed for masternode  %s, service=%s\n", __func__, connectToDmn->proTxHash.ToString(), connectToDmn->pdmnState->addr.ToString(false));
-            // reset last outbound success
-            mmetaman.GetMetaInfo(connectToDmn->proTxHash)->SetLastOutboundSuccess(0);
+            // Will take a few consequent failed attempts to PoSe-punish a MN.
+            if (mmetaman.GetMetaInfo(connectToDmn->proTxHash)->OutboundFailedTooManyTimes()) {
+                LogPrint(BCLog::NET_NETCONN, "CConnman::%s -- failed to connect to masternode %s too many times\n", __func__, connectToDmn->proTxHash.ToString());
+            }
         }
     }
 }
@@ -2700,20 +2718,6 @@ void CConnman::OpenNetworkConnection(const CAddress& addrConnect, bool fCountFai
     if (!fNetworkActive) {
         return;
     }
-    if (!pszDest) {
-        // banned or exact match?
-        if (IsBanned(addrConnect) || FindNode(addrConnect.ToStringIPPort()))
-            return;
-        // local and not a connection to itself?
-        bool fAllowLocal = Params().AllowMultiplePorts() && addrConnect.GetPort() != GetListenPort();
-        if (!fAllowLocal && IsLocal(addrConnect))
-            return;
-        // if multiple ports for same IP are allowed, search for IP:PORT match, otherwise search for IP-only match
-        if ((!Params().AllowMultiplePorts() && FindNode(static_cast<CNetAddr>(addrConnect))) ||
-            (Params().AllowMultiplePorts() && FindNode(static_cast<CService>(addrConnect))))
-            return;
-    } else if (FindNode(std::string(pszDest)))
-        return;
 
     auto getIpStr = [&]() {
         if (fLogIPs) {
@@ -2722,6 +2726,29 @@ void CConnman::OpenNetworkConnection(const CAddress& addrConnect, bool fCountFai
             return std::string("new peer");
         }
     };
+
+    if (!pszDest) {
+        // banned or exact match?
+        if (IsBanned(addrConnect) || FindNode(addrConnect.ToStringIPPort()))
+            return;
+        // local and not a connection to itself?
+        bool fAllowLocal = Params().AllowMultiplePorts() && addrConnect.GetPort() != GetListenPort();
+        if (!fAllowLocal && IsLocal(addrConnect))
+            return;
+        // Search for IP:PORT match:
+        //  - if multiple ports for the same IP are allowed,
+        //  - for probe connections
+        // Search for IP-only match otherwise
+        bool searchIPPort = Params().AllowMultiplePorts() || masternode_probe_connection;
+        bool skip = searchIPPort ?
+                        FindNode(static_cast<CService>(addrConnect)) != nullptr :
+                        FindNode(static_cast<CNetAddr>(addrConnect)) != nullptr;
+        if (skip) {
+            LogPrintf("CConnman::%s -- Failed to open new connection to %s, already connected\n", __func__, getIpStr());
+            return;
+        }
+    } else if (FindNode(std::string(pszDest)))
+        return;
 
     LogPrint(BCLog::NET_NETCONN, "CConnman::%s -- connecting to %s\n", __func__, getIpStr());
     CNode* pnode = ConnectNode(addrConnect, pszDest, fCountFailure, manual_connection);
