@@ -87,7 +87,8 @@ a small message to a masternode that made it reserve gigabytes. These problems a
   reserved. (Dash Core #7418, #7532, #7444, #7419)
 - The queues for recovered signatures and signature shares and the list of seen ChainLocks are limited.
   (Dash Core #7402, #7415, #7424)
-- Messages for the creation of quorums are only taken from masternodes. (Dash Core #7583)
+- The messages for the creation of quorums have a maximum size, and a limit for every masternode. All other
+  peers share one limit. (Dash Core #7583)
 - One `govsync` message could keep a node busy for a long time.
 - A copy of a governance vote with a wrong signature could suppress the real vote. (Dash Core #7569)
 - A masternode can have at most three inbound connections to a node. (Dash Core #7522)

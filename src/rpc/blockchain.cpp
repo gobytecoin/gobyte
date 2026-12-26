@@ -928,7 +928,17 @@ UniValue getmerkleblocks(const JSONRPCRequest& request)
     try {
         ssBloomFilter >> filter;
     } catch (const std::ios_base::failure& e) {
-        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Filter is not within size constraints or malformed: %s", e.what()));
+        if (!strstr(e.what(), "Byte vector size too large")) {
+            throw;
+        }
+        // The size is refused before the data is read. Give the same errors as if all of it was read first.
+        CDataStream ssCopy(ParseHex(strFilter), SER_NETWORK, PROTOCOL_VERSION);
+        const uint64_t nDataSize = ReadCompactSize(ssCopy);
+        const size_t nTrailerSize = 2 * sizeof(uint32_t) + sizeof(uint8_t); // nHashFuncs, nTweak and nFlags
+        if (ssCopy.size() < nDataSize + nTrailerSize) {
+            throw std::ios_base::failure("CDataStream::read(): end of data");
+        }
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "Filter is not within size constraints");
     }
     if (!filter.IsWithinSizeConstraints()) {
         throw JSONRPCError(RPC_INVALID_PARAMETER, "Filter is not within size constraints");
