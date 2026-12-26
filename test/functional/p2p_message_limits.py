@@ -7,6 +7,7 @@
 - A spork or governance vote with an oversized signature disconnects the peer.
 - The same for an oversized bloom filter, or one with too many hash functions.
 - Addresses are processed at a limited rate (bitcoin#22387).
+- A negative time in a version message doesn't overflow (CVE-2024-52912).
 """
 
 import random
@@ -28,6 +29,16 @@ class msg_raw():
 
     def serialize(self):
         return self.payload
+
+
+class P2PNegativeTime(P2PInterface):
+    def _log_message(self, direction, msg):
+        pass  # Python can't print this time
+
+    def send_message(self, message, pushbuf=False):
+        if message.command == b"version":
+            message.nTime = -2**63 + int(time.time())
+        super().send_message(message, pushbuf)
 
 
 class MessageLimitsTest(BitcoinTestFramework):
@@ -106,10 +117,22 @@ class MessageLimitsTest(BitcoinTestFramework):
         peer = self.connect_peer()
         self.send_addrs(peer, 600, 600, 0)
 
+    def test_negative_time(self):
+        self.log.info("Negative time in version")
+        self.nodes[0].setmocktime(self.now)
+        self.nodes[0].disconnect_p2ps()
+        network_thread_join()
+        peer = self.nodes[0].add_p2p_connection(P2PNegativeTime())
+        network_thread_start()
+        peer.wait_for_verack()
+        # The time counts as 0, so the offset is only as large as the time itself
+        assert_equal(self.nodes[0].getpeerinfo()[0]['timeoffset'], -self.now)
+
     def run_test(self):
         self.test_oversized_signatures()
         self.test_bloom_filters()
         self.test_addr_rate_limit()
+        self.test_negative_time()
 
 
 if __name__ == '__main__':
