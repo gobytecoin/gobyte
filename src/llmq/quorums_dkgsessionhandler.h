@@ -148,6 +148,10 @@ private:
     void PhaseHandlerThread();
 };
 
+/** Verify the signatures of all messages at once. Returns the nodes that sent invalid ones. */
+template<typename Message>
+std::set<NodeId> BatchVerifyMessageSigs(CDKGSession& session, const std::vector<std::pair<NodeId, std::shared_ptr<Message>>>& messages);
+
 } // namespace llmq
 
 #endif //GOBYTE_QUORUMS_DKGSESSIONHANDLER_H

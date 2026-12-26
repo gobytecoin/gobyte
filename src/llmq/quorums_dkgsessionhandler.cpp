@@ -16,6 +16,8 @@
 #include <spork.h>
 #include <validation.h>
 
+#include <algorithm>
+
 namespace llmq
 {
 
@@ -418,23 +420,13 @@ std::set<NodeId> BatchVerifyMessageSigs(CDKGSession& session, const std::vector<
         }
 
         // are all messages from the same node?
-        NodeId firstNodeId;
-        first = true;
-        bool nodeIdsAllSame = true;
-        for (auto it = messages.begin(); it != messages.end(); ++it) {
-            if (first) {
-                firstNodeId = it->first;
-            } else {
-                first = false;
-                if (it->first != firstNodeId) {
-                    nodeIdsAllSame = false;
-                    break;
-                }
-            }
-        }
+        bool nodeIdsAllSame = std::adjacent_find(messages.begin(), messages.end(), [](const std::pair<NodeId, std::shared_ptr<Message>>& first, const std::pair<NodeId, std::shared_ptr<Message>>& second) {
+            return first.first != second.first;
+        }) == messages.end();
+
         // if yes, take a short path and return a set with only him
         if (nodeIdsAllSame) {
-            ret.emplace(firstNodeId);
+            ret.emplace(messages[0].first);
             return ret;
         }
         // different nodes, let's figure out who are the bad ones
@@ -454,6 +446,9 @@ std::set<NodeId> BatchVerifyMessageSigs(CDKGSession& session, const std::vector<
     }
     return ret;
 }
+
+// For the unit tests
+template std::set<NodeId> BatchVerifyMessageSigs(CDKGSession&, const std::vector<std::pair<NodeId, std::shared_ptr<CDKGComplaint>>>&);
 
 template<typename Message, int MessageType>
 bool ProcessPendingMessageBatch(CDKGSession& session, CDKGPendingMessages& pendingMessages, size_t maxCount)
