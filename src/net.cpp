@@ -815,6 +815,8 @@ void CNode::copyStats(CNodeStats &stats)
         X(verifiedProRegTxHash);
     }
     X(fMasternode);
+    X(m_addr_processed);
+    X(m_addr_rate_limited);
 }
 #undef X
 
