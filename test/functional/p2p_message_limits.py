@@ -32,6 +32,9 @@ class msg_raw():
 
 
 class P2PNegativeTime(P2PInterface):
+    def _log_message(self, direction, msg):
+        pass  # Python can't print this time
+
     def send_message(self, message, pushbuf=False):
         if message.command == b"version":
             message.nTime = -2**63 + int(time.time())
