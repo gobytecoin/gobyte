@@ -200,7 +200,15 @@ void CGovernanceManager::ProcessMessage(CNode* pfrom, const std::string& strComm
     // A NEW GOVERNANCE OBJECT VOTE HAS ARRIVED
     else if (strCommand == NetMsgType::MNGOVERNANCEOBJECTVOTE) {
         CGovernanceVote vote;
-        vRecv >> vote;
+        try {
+            vRecv >> vote;
+        } catch (const std::ios_base::failure& e) {
+            // The general handler for these errors doesn't punish the peer
+            LogPrint(BCLog::GOBJECT, "MNGOVERNANCEOBJECTVOTE -- malformed vote: %s, peer=%d\n", e.what(), pfrom->GetId());
+            LOCK(cs_main);
+            Misbehaving(pfrom->GetId(), 100);
+            return;
+        }
 
         uint256 nHash = vote.GetHash();
 
