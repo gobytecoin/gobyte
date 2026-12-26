@@ -119,6 +119,8 @@ private:
 
     void SetNull();
 
+    friend struct CCoinJoinClientSessionTest;
+
 public:
     CCoinJoinClientSession(CWallet& pwallet) :
         vecOutPointLocked(),
