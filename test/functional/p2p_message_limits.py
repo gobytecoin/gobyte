@@ -32,10 +32,10 @@ class msg_raw():
 
 
 class P2PNegativeTime(P2PInterface):
-    def build_message(self, message):
+    def send_message(self, message, pushbuf=False):
         if message.command == b"version":
             message.nTime = -2**63 + int(time.time())
-        return super().build_message(message)
+        super().send_message(message, pushbuf)
 
 
 class MessageLimitsTest(BitcoinTestFramework):
@@ -116,6 +116,7 @@ class MessageLimitsTest(BitcoinTestFramework):
 
     def test_negative_time(self):
         self.log.info("Negative time in version")
+        self.nodes[0].setmocktime(self.now)
         self.nodes[0].disconnect_p2ps()
         network_thread_join()
         peer = self.nodes[0].add_p2p_connection(P2PNegativeTime())
