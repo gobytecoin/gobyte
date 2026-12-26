@@ -388,7 +388,7 @@ void PaymentServer::showUnsupportedPaymentRequest()
     // BIP70 payment requests are read with OpenSSL and come from other people. Bitcoin removed them, too.
     Q_EMIT message(tr("Payment request"),
         tr("Payment requests (BIP70) are not supported anymore, for security reasons. Ask the recipient for a GoByte address or a link that contains one."),
-        CClientUIInterface::ICON_WARNING);
+        CClientUIInterface::MSG_WARNING);
 }
 
 void PaymentServer::handleURIOrFile(const QString& s)
