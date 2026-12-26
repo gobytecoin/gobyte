@@ -65,6 +65,14 @@ Run all possible tests with
 test/functional/test_runner.py --extended
 ```
 
+In order to run the tests against previous releases, first run:
+
+```
+test/get_previous_releases.py -b
+```
+
+to download the necessary previous release binaries. Without them these tests are skipped.
+
 By default, up to 4 tests will be run in parallel by test_runner. To specify
 how many jobs to run, append `--jobs=n`
 
