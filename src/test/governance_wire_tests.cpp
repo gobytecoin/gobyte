@@ -3,12 +3,14 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
+#include <governance/governance.h>
 #include <governance/governance-object.h>
 #include <governance/governance-vote.h>
 #include <serialize.h>
 #include <spork.h>
 #include <streams.h>
 #include <uint256.h>
+#include <validation.h>
 #include <version.h>
 
 #include <test/test_gobyte.h>
@@ -104,6 +106,20 @@ BOOST_AUTO_TEST_CASE(spork_signature_size)
             BOOST_CHECK_EXCEPTION(bad >> spork, std::ios_base::failure, IsTooLarge);
         }
     }
+}
+
+// A vote for an unknown object is only kept if a masternode has signed it
+BOOST_FIXTURE_TEST_CASE(unknown_parent_needs_masternode_vote, TestingSetup)
+{
+    CGovernanceVote vote(COutPoint(uint256S("1"), 0), uint256S("2"), VOTE_SIGNAL_FUNDING, VOTE_OUTCOME_YES);
+    vote.SetSignature(std::vector<unsigned char>(CGovernanceVote::COMPACT_SIG_SIZE, 0xaa));
+    BOOST_CHECK(!vote.IsValidForUnknownParent());
+
+    CGovernanceManager manager;
+    CGovernanceException exception;
+    BOOST_CHECK(!manager.ProcessVoteAndRelay(vote, exception, *connman));
+    BOOST_CHECK_EQUAL(exception.GetType(), GOVERNANCE_EXCEPTION_PERMANENT_ERROR);
+    BOOST_CHECK_EQUAL(exception.GetNodePenalty(), 20);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

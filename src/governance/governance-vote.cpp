@@ -280,6 +280,14 @@ bool CGovernanceVote::IsValid(bool useVotingKey) const
     }
 }
 
+bool CGovernanceVote::IsValidForUnknownParent() const
+{
+    if (nVoteSignal == VOTE_SIGNAL_FUNDING && IsValid(/* useVotingKey = */ true)) {
+        return true;
+    }
+    return IsValid(/* useVotingKey = */ false);
+}
+
 bool operator==(const CGovernanceVote& vote1, const CGovernanceVote& vote2)
 {
     bool fResult = ((vote1.masternodeOutpoint == vote2.masternodeOutpoint) &&
