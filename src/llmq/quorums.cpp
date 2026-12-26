@@ -275,6 +275,13 @@ void CQuorumManager::UpdatedBlockTip(const CBlockIndex* pindexNew, bool fInitial
     TriggerQuorumDataRecoveryThreads(pindexNew);
 }
 
+void CQuorumManager::InitializeQuorumConnections(const CBlockIndex* pindexTip) const
+{
+    for (const auto& p : Params().GetConsensus().llmqs) {
+        EnsureQuorumConnections(p.first, pindexTip);
+    }
+}
+
 void CQuorumManager::EnsureQuorumConnections(Consensus::LLMQType llmqType, const CBlockIndex* pindexNew) const
 {
     const auto& params = Params().GetConsensus().llmqs.at(llmqType);

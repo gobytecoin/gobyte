@@ -63,6 +63,7 @@
 
 #include <evo/deterministicmns.h>
 #include <llmq/quorums_blockprocessor.h>
+#include <llmq/quorums.h>
 #include <llmq/quorums_init.h>
 #include <llmq/quorums_signing.h>
 #include <llmq/quorums_utils.h>
@@ -858,15 +859,14 @@ void ThreadImport(std::vector<fs::path> vImportFiles)
         LogPrintf("Filling coin cache with masternode UTXOs: done in %dms\n", GetTimeMillis() - nStart);
     }
 
+    const CBlockIndex* pindexTip = WITH_LOCK(cs_main, return chainActive.Tip());
     if (fMasternodeMode) {
         assert(activeMasternodeManager);
-        const CBlockIndex* pindexTip;
-        {
-            LOCK(cs_main);
-            pindexTip = chainActive.Tip();
-        }
         activeMasternodeManager->Init(pindexTip);
     }
+    // InitializeCurrentBlockTip can't set up the quorum connections, because mnsync isn't finished at that point and a
+    // masternode doesn't know its proTxHash before Init. Without this they would have to wait for the next block.
+    llmq::quorumManager->InitializeQuorumConnections(pindexTip);
 
     g_wallet_init_interface.AutoLockMasternodeCollaterals();
 
