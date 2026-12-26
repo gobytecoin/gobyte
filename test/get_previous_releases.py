@@ -13,24 +13,24 @@ import contextlib
 from fnmatch import fnmatch
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
 import hashlib
 
+# The checksums come from the signed SHA256SUMS.asc of each release
 SHA256_SUMS = {
-    "ef75bce767dd585303874f8c53c95731f40378326c82a420c7895cb43f3ffdc0": {"tag": "v0.16.2.2", "tarball": "gobyte-0.16.2.2-arm64-linux-gnu.tar.xz"},
-    "7e035f39e3a52ce02efa72638ebb154a296021621fccc6e47ee0ef164bedbe98": {"tag": "v0.16.2.2", "tarball": "GoByte-Core.dmg"},
-    "2375d00eb6cb422ca7fbff3fa833150df55457d45913a1f225f57087fd85933c": {"tag": "v0.16.2.2", "tarball": "gobyte-0.16.2.2-win64.zip"},
-    "519b271482f2526172ac3d3249fbc7c0ae311ec478e918a35e2bb6ea4cf67e5b": {"tag": "v0.16.2.2", "tarball": "gobyte-0.16.2.2-x86_64-linux-gnu.tar.xz"},
+    "d2963616826601140be76fe20c739baac5520a32ad9aeaed966ef6ee584340d5": {"tag": "v0.16.2.3-rc2", "tarball": "gobytecore-0.16.2.3-rc2-aarch64-linux-gnu.tar.gz"},
+    "d0321d8b38d7a400c57f3e8f49c6dc6a5a2c582cbc089192cd21c2997e151021": {"tag": "v0.16.2.3-rc2", "tarball": "gobytecore-0.16.2.3-rc2-osx64.tar.gz"},
+    "b33614eae872e98bb731c73b0fff6d1ccf24872992c1fec98b76089c171ddd8d": {"tag": "v0.16.2.3-rc2", "tarball": "gobytecore-0.16.2.3-rc2-x86_64-linux-gnu.tar.gz"},
     #
-    "4735be7e362058a2ef2a80e7cc3511766b8f40133a6af6f185974ddee6e5e66b": {"tag": "v0.16.2.1", "tarball": "gobytecore-0.16.2.1-aarch64-linux-gnu.tar.gz"},
-    "d5decf9539f31a2c3af8c3d20a832858981d0be3a66648c2ece0c4ff6d27a139": {"tag": "v0.16.2.1", "tarball": "gobytecore-0.16.2.1-arm-linux-gnueabihf.tar.gz"},
-    "dd907af326b0cfe604adae1ee82274a03b528f81a7e507da7a71c407ea44ca3b": {"tag": "v0.16.2.1", "tarball": "gobytecore-0.16.2.1-osx-unsigned.dmg"},
-    "78ab9e3eccdd732d01f1455481338928068511af9d9e8ffa13fd93338fe6d19b": {"tag": "v0.16.2.1", "tarball": "gobytecore-0.16.2.1-osx64.tar.gz"},
-    "3d957ba9db141e0274b2889d4094014ebdf237a4776a56b1b9ac707e4a46a76a": {"tag": "v0.16.2.1", "tarball": "gobytecore-0.16.2.1-win64.zip"},
-    "acb1cf006a5a575598a6ee64c7a50ef342bb1c8d9f92c76cc6387eb6e0cc0f1a": {"tag": "v0.16.2.1", "tarball": "gobytecore-0.16.2.1-x86_64-linux-gnu.tar.gz"},
+    "317f3945e1cef977c6f9b1bb474a10e7b9825a003c39f5b1ec6b119ca2947506": {"tag": "v0.16.2.2", "tarball": "gobytecore-0.16.2-aarch64-linux-gnu.tar.gz"},
+    "3a0efac3aa2df2940937bf3a05445904280b8ced3fde64922e362ad82893a6cd": {"tag": "v0.16.2.2", "tarball": "gobytecore-0.16.2-osx64.tar.gz"},
+    "4666d0906a57cef8830a2d25a3f19c6f8b5bbea0b037a45cc1254d353df33bd7": {"tag": "v0.16.2.2", "tarball": "gobytecore-0.16.2-x86_64-linux-gnu.tar.gz"},
+    #
+    "4735be7e362058a2ef2a80e7cc3511766b8f40133a6af6f185974ddee6e5e66b": {"tag": "v0.16.2.1", "tarball": "gobytecore-0.16.2-aarch64-linux-gnu.tar.gz"},
+    "78ab9e3eccdd732d01f1455481338928068511af9d9e8ffa13fd93338fe6d19b": {"tag": "v0.16.2.1", "tarball": "gobytecore-0.16.2-osx64.tar.gz"},
+    "acb1cf006a5a575598a6ee64c7a50ef342bb1c8d9f92c76cc6387eb6e0cc0f1a": {"tag": "v0.16.2.1", "tarball": "gobytecore-0.16.2-x86_64-linux-gnu.tar.gz"},
 }
 
 
@@ -44,18 +44,21 @@ def pushd(new_dir) -> None:
         os.chdir(previous_dir)
 
 
+def release_name(tag) -> str:
+    """Return the version as it is written in the file names of a release"""
+    # These two releases have the same file names
+    if tag in ["v0.16.2.1", "v0.16.2.2"]:
+        return "0.16.2"
+    return tag[1:]
+
+
 def download_binary(tag, args) -> int:
     if Path(tag).is_dir():
         if not args.remove_dir:
             print('Using cached {}'.format(tag))
             return 0
         shutil.rmtree(tag)
-    Path(tag).mkdir()
-    bin_path = 'releases/download/v{}'.format(tag[1:])
-    match = re.compile('v(.*)(rc[0-9]+)$').search(tag)
-    if match:
-        bin_path = 'releases/download/test.{}'.format(
-            match.group(1), match.group(2))
+    bin_path = 'releases/download/{}'.format(tag)
     platform = args.platform
     if platform in ["x86_64-w64-mingw32"]:
         platform = "win64"
@@ -67,37 +70,27 @@ def download_binary(tag, args) -> int:
             return 1
         elif platform in ["x86_64-linux-gnu"]:
             platform = "linux64"
-    elif tag < "v20" and platform in ["x86_64-apple-darwin", "arm64-apple-darwin"]:
+    elif tag < "v17" and platform in ["x86_64-apple-darwin", "arm64-apple-darwin"]:
         platform = "osx64"
-    tarball = 'gobytecore-{tag}-{platform}.tar.gz'.format(
-        tag=tag[1:], platform=platform)
+    tarball = 'gobytecore-{name}-{platform}.tar.gz'.format(
+        name=release_name(tag), platform=platform)
     tarballUrl = 'https://github.com/gobytecoin/gobyte/{bin_path}/{tarball}'.format(
         bin_path=bin_path, tarball=tarball)
 
     print('Fetching: {tarballUrl}'.format(tarballUrl=tarballUrl))
 
-    header, status = subprocess.Popen(
-        ['curl', '--head', tarballUrl], stdout=subprocess.PIPE).communicate()
-    if re.search("404 Not Found", header.decode("utf-8")):
-        print("Binary tag was not found")
-        return 1
-
-    curlCmds = [
-        ['curl', '-L', '--remote-name', tarballUrl]
-    ]
-
-    for cmd in curlCmds:
-        ret = subprocess.run(cmd).returncode
-        if ret:
-            return ret
+    ret = subprocess.run(['curl', '--fail', '-L', '--remote-name', tarballUrl]).returncode
+    if ret:
+        return ret
 
     hasher = hashlib.sha256()
     with open(tarball, "rb") as afile:
         hasher.update(afile.read())
     tarballHash = hasher.hexdigest()
 
-    if tarballHash not in SHA256_SUMS or SHA256_SUMS[tarballHash]['tarball'] != tarball:
-        if tarball in [v['tarball'] for v in SHA256_SUMS.values()]:
+    release = {'tag': tag, 'tarball': tarball}
+    if SHA256_SUMS.get(tarballHash) != release:
+        if release in SHA256_SUMS.values():
             print("Checksum did not match")
             return 1
 
@@ -106,11 +99,11 @@ def download_binary(tag, args) -> int:
     print("Checksum matched")
 
     # Extract tarball
-    # special case for v17 and earlier: other name of version
-    filename = tag[1:-2] if tag[1:3] == "0." else tag[1:]
+    # Create the directory only now: if it exists, the release counts as downloaded
+    Path(tag).mkdir()
     ret = subprocess.run(['tar', '-zxf', tarball, '-C', tag,
                           '--strip-components=1',
-                          'gobytecore-{tag}'.format(tag=filename, platform=args.platform)]).returncode
+                          'gobytecore-{}'.format(release_name(tag))]).returncode
     if ret != 0:
         print(f"Failed to extract the {tag} tarball")
         return ret
