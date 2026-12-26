@@ -98,6 +98,7 @@ BASE_SCRIPTS= [
     'feature_csv_activation.py',
     'rpc_rawtransaction.py',
     'feature_reindex.py',
+    'feature_previous_release_blocks.py', # NOTE: needs a previous release, see test/README.md
     'feature_init.py',
     # vv Tests less than 30s vv
     'wallet_keypool_topup.py',
