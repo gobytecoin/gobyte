@@ -40,15 +40,19 @@ public:
 private:
     mutable CCriticalSection cs;
     int invType;
-    size_t maxMessagesPerNode;
+    size_t maxMessagesPerProTx;
+    size_t maxMessageSize;
     std::list<BinaryMessage> pendingMessages;
-    std::map<NodeId, size_t> messagesPerNode;
+    // The key is the masternode and not the connection, so that reconnecting doesn't allow more messages. All peers that are
+    // not verified as a masternode share the null key.
+    std::map<uint256, size_t> messagesPerProTx;
     std::set<uint256> seenMessages;
 
 public:
-    explicit CDKGPendingMessages(size_t _maxMessagesPerNode, int _invType);
+    explicit CDKGPendingMessages(size_t _maxMessagesPerProTx, int _invType, size_t _maxMessageSize = 100000);
 
-    void PushPendingMessage(NodeId from, CDataStream& vRecv);
+    /** senderProTxHash is the verified masternode of the peer, or null. There is no limit for our own messages (from == -1). */
+    void PushPendingMessage(NodeId from, const uint256& senderProTxHash, CDataStream& vRecv);
     std::list<BinaryMessage> PopPendingMessages(size_t maxCount);
     bool HasSeen(const uint256& hash) const;
     void Clear();
@@ -58,7 +62,7 @@ public:
     {
         CDataStream ds(SER_NETWORK, PROTOCOL_VERSION);
         ds << msg;
-        PushPendingMessage(from, ds);
+        PushPendingMessage(from, uint256(), ds);
     }
 
     // Might return nullptr messages, which indicates that deserialization failed for some reason

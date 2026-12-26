@@ -3453,7 +3453,15 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
 
     if (strCommand == NetMsgType::FILTERLOAD) {
         CBloomFilter filter;
-        vRecv >> filter;
+        try {
+            vRecv >> filter;
+        } catch (const std::ios_base::failure& e) {
+            // The general handler for these errors doesn't punish the peer
+            LogPrint(BCLog::NET, "malformed %s message: %s, peer=%d\n", strCommand, e.what(), pfrom->GetId());
+            LOCK(cs_main);
+            Misbehaving(pfrom->GetId(), 100);
+            return true;
+        }
 
         if (!filter.IsWithinSizeConstraints()) {
             // There is no excuse for sending a too-large filter
@@ -3470,7 +3478,15 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
 
     if (strCommand == NetMsgType::FILTERADD) {
         std::vector<unsigned char> vData;
-        vRecv >> vData;
+        try {
+            vRecv >> LIMITED_BYTES(vData, MAX_SCRIPT_ELEMENT_SIZE);
+        } catch (const std::ios_base::failure& e) {
+            // The general handler for these errors doesn't punish the peer
+            LogPrint(BCLog::NET, "malformed %s message: %s, peer=%d\n", strCommand, e.what(), pfrom->GetId());
+            LOCK(cs_main);
+            Misbehaving(pfrom->GetId(), 100);
+            return true;
+        }
 
         // Nodes must NEVER send a data item > 520 bytes (the max size for a script data object,
         // and thus, the maximum size any matched object can have) in a filteradd message

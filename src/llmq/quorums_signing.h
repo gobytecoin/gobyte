@@ -111,6 +111,10 @@ public:
     virtual void HandleNewRecoveredSig(const CRecoveredSig& recoveredSig) = 0;
 };
 
+// Limits for the recovered signatures from other nodes that are waiting to be verified
+static constexpr size_t MAX_PENDING_RECSIGS_PER_NODE = 1000;
+static constexpr size_t MAX_PENDING_RECSIGS_TOTAL = 10000;
+
 class CSigningManager
 {
     friend class CSigSharesManager;

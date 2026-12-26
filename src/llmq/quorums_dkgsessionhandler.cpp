@@ -15,41 +15,59 @@
 
 namespace llmq {
 
-CDKGPendingMessages::CDKGPendingMessages(size_t _maxMessagesPerNode, int _invType) :
-    maxMessagesPerNode(_maxMessagesPerNode),
-    invType(_invType)
+/** The size of the largest valid message. This is a contribution, with a 48 byte public key for every signature that is needed
+ *  and an encrypted secret key share of at most 49 bytes for every member. */
+static size_t GetMaxMessageSize(const Consensus::LLMQParams& params)
+{
+    return 1000 + (size_t)params.size * 112;
+}
+
+CDKGPendingMessages::CDKGPendingMessages(size_t _maxMessagesPerProTx, int _invType, size_t _maxMessageSize) :
+    invType(_invType),
+    maxMessagesPerProTx(_maxMessagesPerProTx),
+    maxMessageSize(_maxMessageSize)
 {
 }
 
-void CDKGPendingMessages::PushPendingMessage(NodeId from, CDataStream& vRecv)
+void CDKGPendingMessages::PushPendingMessage(NodeId from, const uint256& senderProTxHash, CDataStream& vRecv)
 {
     // this will also consume the data, even if we bail out early
     auto pm = std::make_shared<CDataStream>(std::move(vRecv));
+
+    if (from != -1 && pm->size() > maxMessageSize) {
+        LogPrint(BCLog::LLMQ_DKG, "CDKGPendingMessages::%s -- message too large, size=%d, peer=%d\n", __func__, pm->size(), from);
+        return;
+    }
 
     CHashWriter hw(SER_GETHASH, 0);
     hw.write(pm->data(), pm->size());
     uint256 hash = hw.GetHash();
 
+    {
+        LOCK(cs);
+
+        if (seenMessages.count(hash) != 0) {
+            LogPrint(BCLog::LLMQ_DKG, "CDKGPendingMessages::%s -- already seen %s, peer=%d\n", __func__, hash.ToString(), from);
+        } else {
+            if (from != -1) {
+                size_t& count = messagesPerProTx[senderProTxHash];
+                if (count >= maxMessagesPerProTx) {
+                    // TODO ban?
+                    // The request isn't erased, so that we can still get this message from another peer
+                    LogPrint(BCLog::LLMQ_DKG, "CDKGPendingMessages::%s -- too many messages, proTxHash=%s, peer=%d\n", __func__, senderProTxHash.ToString(), from);
+                    return;
+                }
+                count++;
+            }
+            seenMessages.emplace(hash);
+            pendingMessages.emplace_back(std::make_pair(from, std::move(pm)));
+        }
+    }
+
     if (from != -1) {
         LOCK(cs_main);
         EraseObjectRequest(from, CInv(invType, hash));
     }
-
-    LOCK(cs);
-
-    if (messagesPerNode[from] >= maxMessagesPerNode) {
-        // TODO ban?
-        LogPrint(BCLog::LLMQ_DKG, "CDKGPendingMessages::%s -- too many messages, peer=%d\n", __func__, from);
-        return;
-    }
-    messagesPerNode[from]++;
-
-    if (!seenMessages.emplace(hash).second) {
-        LogPrint(BCLog::LLMQ_DKG, "CDKGPendingMessages::%s -- already seen %s, peer=%d\n", __func__, hash.ToString(), from);
-        return;
-    }
-
-    pendingMessages.emplace_back(std::make_pair(from, std::move(pm)));
 }
 
 std::list<CDKGPendingMessages::BinaryMessage> CDKGPendingMessages::PopPendingMessages(size_t maxCount)
@@ -75,7 +93,7 @@ void CDKGPendingMessages::Clear()
 {
     LOCK(cs);
     pendingMessages.clear();
-    messagesPerNode.clear();
+    messagesPerProTx.clear();
     seenMessages.clear();
 }
 
@@ -86,10 +104,10 @@ CDKGSessionHandler::CDKGSessionHandler(const Consensus::LLMQParams& _params, CBL
     blsWorker(_blsWorker),
     dkgManager(_dkgManager),
     curSession(std::make_shared<CDKGSession>(_params, _blsWorker, _dkgManager)),
-    pendingContributions((size_t)_params.size * 2, MSG_QUORUM_CONTRIB), // we allow size*2 messages as we need to make sure we see bad behavior (double messages)
-    pendingComplaints((size_t)_params.size * 2, MSG_QUORUM_COMPLAINT),
-    pendingJustifications((size_t)_params.size * 2, MSG_QUORUM_JUSTIFICATION),
-    pendingPrematureCommitments((size_t)_params.size * 2, MSG_QUORUM_PREMATURE_COMMITMENT)
+    pendingContributions((size_t)_params.size * 2, MSG_QUORUM_CONTRIB, GetMaxMessageSize(_params)), // we allow size*2 messages as we need to make sure we see bad behavior (double messages)
+    pendingComplaints((size_t)_params.size * 2, MSG_QUORUM_COMPLAINT, GetMaxMessageSize(_params)),
+    pendingJustifications((size_t)_params.size * 2, MSG_QUORUM_JUSTIFICATION, GetMaxMessageSize(_params)),
+    pendingPrematureCommitments((size_t)_params.size * 2, MSG_QUORUM_PREMATURE_COMMITMENT, GetMaxMessageSize(_params))
 {
     if (params.type == Consensus::LLMQ_NONE) {
         throw std::runtime_error("Can't initialize CDKGSessionHandler with LLMQ_NONE type.");
@@ -122,15 +140,19 @@ void CDKGSessionHandler::UpdatedBlockTip(const CBlockIndex* pindexNew)
 
 void CDKGSessionHandler::ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStream& vRecv)
 {
+    const uint256 senderProTxHash = pfrom->GetVerifiedProRegTxHash();
+    // An honest masternode can be unverified, because we ignore the MNAUTH of our peers until we are synced, and we don't connect
+    // to it again after that. So messages from unverified peers are accepted too, but all these peers share one limit.
+
     // We don't handle messages in the calling thread as deserialization/processing of these would block everything
     if (strCommand == NetMsgType::QCONTRIB) {
-        pendingContributions.PushPendingMessage(pfrom->GetId(), vRecv);
+        pendingContributions.PushPendingMessage(pfrom->GetId(), senderProTxHash, vRecv);
     } else if (strCommand == NetMsgType::QCOMPLAINT) {
-        pendingComplaints.PushPendingMessage(pfrom->GetId(), vRecv);
+        pendingComplaints.PushPendingMessage(pfrom->GetId(), senderProTxHash, vRecv);
     } else if (strCommand == NetMsgType::QJUSTIFICATION) {
-        pendingJustifications.PushPendingMessage(pfrom->GetId(), vRecv);
+        pendingJustifications.PushPendingMessage(pfrom->GetId(), senderProTxHash, vRecv);
     } else if (strCommand == NetMsgType::QPCOMMITMENT) {
-        pendingPrematureCommitments.PushPendingMessage(pfrom->GetId(), vRecv);
+        pendingPrematureCommitments.PushPendingMessage(pfrom->GetId(), senderProTxHash, vRecv);
     }
 }
 
