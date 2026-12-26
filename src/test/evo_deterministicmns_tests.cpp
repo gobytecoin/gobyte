@@ -662,7 +662,7 @@ BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_replaced_masternode, TestChainDIP3Setu
     for (const auto& tx_update : updates) {
         // This is why they are a conflict
         {
-            LOCK(cs_main);
+            LOCK2(cs_main, deterministicMNManager->cs);
             CBlock block;
             block.vtx.emplace_back(MakeTransactionRef(CMutableTransaction()));
             block.vtx.emplace_back(MakeTransactionRef(tx_replace));
