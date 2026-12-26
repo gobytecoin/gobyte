@@ -214,6 +214,8 @@ public:
     void TriggerQuorumDataRecoveryThreads(const CBlockIndex* pIndex) const;
 
     void UpdatedBlockTip(const CBlockIndex* pindexNew, bool fInitialDownload) const;
+    //! Set up the quorum connections at startup, without waiting for mnsync and the next block
+    void InitializeQuorumConnections(const CBlockIndex* pindexTip) const;
 
     void ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStream& vRecv);
 
