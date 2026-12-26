@@ -107,6 +107,7 @@ BASE_SCRIPTS= [
     'wallet_coinbase_category.py',
     'wallet_reorgsrestore.py',
     'p2p_filter.py',
+    'p2p_invalid_islock.py',
     'p2p_invalid_locator.py',
     'p2p_invalid_messages.py',
     'p2p_nobloomfilter_messages.py',
