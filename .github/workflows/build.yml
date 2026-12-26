@@ -10,12 +10,16 @@ permissions:
   actions: read
   contents: read
   packages: read
+  pull-requests: read
 
+# Each push to develop gets a group of its own, so a newer push doesn't cancel
+# the run before it: every commit gets a result and saves its caches.
 concurrency:
   group: |
     ${{ github.workflow }}-${{
       (vars.ALLOW_CONCURRENCY != '' && github.sha) ||
       (github.event_name == 'pull_request' && github.event.pull_request.number) ||
+      (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && github.run_id) ||
       (github.event_name == 'push' && github.ref)
     }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}
@@ -26,6 +30,7 @@ jobs:
     runs-on: ${{ vars.RUNNER_AMD64 || 'ubuntu-24.04' }}
     outputs:
       skip: ${{ steps.skip-check.outputs.skip }}
+      run-build-tests: ${{ steps.classify-changes.outputs.run-build-tests }}
       runner-amd64: ${{ steps.select-runner.outputs.runner_amd64 }}
       runner-arm64: ${{ steps.select-runner.outputs.runner_arm64 }}
       use-blacksmith: ${{ steps.select-runner.outputs.use_blacksmith }}
@@ -45,6 +50,30 @@ jobs:
             echo "skip=false" >> $GITHUB_OUTPUT
           fi
 
+      - name: Classify changed paths
+        id: classify-changes
+        if: ${{ steps.skip-check.outputs.skip == 'false' }}
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          # Pull requests that only touch Markdown outside src/ skip the full
+          # build and test matrix. Any API failure, or a PR too large for the
+          # files endpoint (3000-file cap), leaves the full matrix on.
+          RUN=true
+          if [[ "$EVENT_NAME" == "pull_request" && "${CHANGED_FILES:-3000}" -lt 3000 ]]; then
+            FILES="$(gh api --paginate "repos/$REPOSITORY/pulls/$PR_NUMBER/files" \
+              --jq '.[] | .filename, (.previous_filename // empty)')" || FILES=""
+            if [[ -n "$FILES" ]] && ! grep -qvE '\.md$' <<< "$FILES" && ! grep -qE '^src/' <<< "$FILES"; then
+              RUN=false
+            fi
+          fi
+          echo "Full build and test matrix: $RUN"
+          echo "run-build-tests=$RUN" >> "$GITHUB_OUTPUT"
+
       - name: Checkout code
         if: ${{ steps.skip-check.outputs.skip == 'false' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,7 +92,9 @@ jobs:
   cache-sources:
     name: Cache depends sources
     needs: [check-skip]
-    if: ${{ needs.check-skip.outputs.skip == 'false' }}
+    if: |
+      needs.check-skip.outputs.skip == 'false' &&
+      needs.check-skip.outputs.run-build-tests == 'true'
     uses: ./.github/workflows/cache-depends-sources.yml
     with:
       runs-on: ${{ needs.check-skip.outputs['runner-arm64'] }}
@@ -74,7 +105,9 @@ jobs:
     permissions:
       contents: read
       packages: write
-    if: ${{ needs.check-skip.outputs.skip == 'false' }}
+    if: |
+      needs.check-skip.outputs.skip == 'false' &&
+      needs.check-skip.outputs.run-build-tests == 'true'
     uses: ./.github/workflows/build-container.yml
     with:
       context: ./contrib/containers/ci
@@ -313,3 +346,33 @@ jobs:
       build-target: linux64_ubsan
       container-path: ${{ needs.container-slim.outputs.path }}
       runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
+
+  prune-ccache:
+    name: Prune old ccache generations
+    # Each develop push saves a new ccache entry per target. Keep only the
+    # newest, so that the 10 GB repository cache stops evicting fresh ones.
+    needs: [src-aarch64-linux, src-linux64, src-linux64_asan, src-linux64_nowallet, src-linux64_tsan, src-linux64_ubsan, src-mac, src-win64]
+    if: |
+      !cancelled() &&
+      github.event_name == 'push' &&
+      github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Delete all but the newest entry per target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+        run: |
+          gh cache list --ref "${REF}" --key "ccache-" --sort created_at --order desc \
+            --limit 1000 --json id,key \
+            | jq -r '
+                map(.target = (.key | capture("^ccache-[0-9a-f]{64}-(?<t>.+)-[0-9a-f]{40}$").t))
+                | group_by(.target)[][1:][] | "\(.id) \(.key)"' \
+            | while read -r id key; do
+                echo "Deleting ${key}"
+                # A concurrent prune may have deleted it already.
+                gh cache delete "${id}" || true
+              done
