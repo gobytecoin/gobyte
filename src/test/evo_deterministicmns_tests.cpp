@@ -539,6 +539,61 @@ BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_reorg, TestChainDIP3Setup)
     BOOST_CHECK_EQUAL(testPool.size(), 0U);
 }
 
+// After a reorganization, a registration and the transaction with its collateral can both be in the mempool. A conflict of the
+// registration is not a conflict of the collateral.
+BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_reorg_collateral, TestChainDIP3Setup)
+{
+    auto utxos = BuildSimpleUtxoMap(coinbaseTxns);
+    const CScript script = GenerateRandomAddress();
+
+    CMutableTransaction tx_collateral;
+    FundTransaction(tx_collateral, utxos, script, 1000 * COIN, coinbaseKey);
+    tx_collateral.vout.emplace_back(1 * COIN, script);
+
+    // The registration also spends the change of the collateral transaction
+    CMutableTransaction tx_reg;
+    tx_reg.nVersion = 3;
+    tx_reg.nType = TRANSACTION_PROVIDER_REGISTER;
+    FundTransaction(tx_reg, utxos, script, 1 * COIN, coinbaseKey);
+    tx_reg.vin.emplace_back(COutPoint(tx_collateral.GetHash(), tx_collateral.vout.size() - 1));
+
+    CKey ownerKey;
+    CBLSSecretKey operatorKey;
+    ownerKey.MakeNewKey(true);
+    operatorKey.MakeNewKey();
+    CProRegTx payload;
+    payload.addr = LookupNumeric("1.1.1.1", 1);
+    payload.keyIDOwner = ownerKey.GetPubKey().GetID();
+    payload.pubKeyOperator = operatorKey.GetPublicKey();
+    payload.keyIDVoting = ownerKey.GetPubKey().GetID();
+    payload.scriptPayout = script;
+    payload.collateralOutpoint = COutPoint(tx_collateral.GetHash(), 0);
+    payload.inputsHash = CalcTxInputsHash(tx_reg);
+    SetTxPayload(tx_reg, payload);
+
+    // Spends only the other input of the registration
+    CMutableTransaction tx_reg_ds;
+    tx_reg_ds.vin.emplace_back(tx_reg.vin[0]);
+    tx_reg_ds.vout.emplace_back(0, CScript() << OP_RETURN);
+
+    CTxMemPool testPool;
+    TestMemPoolEntryHelper entry;
+    LOCK(testPool.cs);
+    testPool.addUnchecked(tx_collateral.GetHash(), entry.FromTx(tx_collateral));
+    testPool.addUnchecked(tx_reg.GetHash(), entry.FromTx(tx_reg));
+    BOOST_CHECK_EQUAL(testPool.size(), 2U);
+
+    testPool.removeForBlock({MakeTransactionRef(CMutableTransaction()), MakeTransactionRef(tx_reg_ds)}, chainActive.Height() + 1);
+    BOOST_CHECK_EQUAL(testPool.size(), 1U);
+    BOOST_CHECK(testPool.exists(tx_collateral.GetHash()));
+
+    // Nothing is left of the registration after the mempool was cleared
+    testPool.addUnchecked(tx_reg.GetHash(), entry.FromTx(tx_reg));
+    BOOST_CHECK(testPool.existsProviderTxConflict(tx_reg));
+    testPool.clear();
+    BOOST_CHECK(!testPool.existsProviderTxConflict(tx_reg));
+}
+
 BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_dual_proregtx, TestChainDIP3Setup)
 {
     int nHeight = chainActive.Height();
@@ -686,6 +741,12 @@ BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_replaced_masternode, TestChainDIP3Setu
 
         testPool.addUnchecked(tx_update.GetHash(), entry.FromTx(tx_update));
         BOOST_CHECK(testPool.existsProviderTxConflict(tx_replace));
+
+        // During a reorganization, the list still has the masternode when its own registration comes back or is mined again.
+        // This doesn't replace the masternode.
+        BOOST_CHECK(!testPool.existsProviderTxConflict(tx_reg));
+        testPool.removeForBlock({MakeTransactionRef(CMutableTransaction()), MakeTransactionRef(tx_reg)}, chainActive.Height() + 1);
+        BOOST_CHECK_EQUAL(testPool.size(), 1U);
 
         // If somebody else mines the replacement, the update has to go
         testPool.removeForBlock({MakeTransactionRef(CMutableTransaction()), MakeTransactionRef(tx_replace)}, chainActive.Height() + 1);

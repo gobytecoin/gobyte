@@ -418,9 +418,6 @@ bool CTxMemPool::addUnchecked(const uint256& hash, const CTxMemPoolEntry &entry,
         CProRegTx proTx;
         bool ok = GetTxPayload(tx, proTx);
         assert(ok);
-        if (!proTx.collateralOutpoint.hash.IsNull()) {
-            mapProTxRefs.emplace(tx.GetHash(), proTx.collateralOutpoint.hash);
-        }
         mapProTxAddresses.emplace(proTx.addr, tx.GetHash());
         mapProTxPubKeyIDs.emplace(proTx.keyIDOwner, tx.GetHash());
         mapProTxBlsPubKeyHashes.emplace(proTx.pubKeyOperator.GetHash(), tx.GetHash());
@@ -650,9 +647,6 @@ void CTxMemPool::removeUnchecked(txiter it, MemPoolRemovalReason reason)
         CProRegTx proTx;
         if (!GetTxPayload(it->GetTx(), proTx)) {
             assert(false);
-        }
-        if (!proTx.collateralOutpoint.IsNull()) {
-            eraseProTxRef(it->GetTx().GetHash(), proTx.collateralOutpoint.hash);
         }
         mapProTxAddresses.erase(proTx.addr);
         mapProTxPubKeyIDs.erase(proTx.keyIDOwner);
@@ -931,9 +925,10 @@ void CTxMemPool::removeProTxConflicts(const CTransaction &tx) EXCLUSIVE_LOCKS_RE
         removeProTxPubKeyConflicts(tx, proTx.pubKeyOperator);
         if (!proTx.collateralOutpoint.hash.IsNull()) {
             removeProTxCollateralConflicts(tx, proTx.collateralOutpoint);
-            // This replaces the masternode that has used the collateral until now
+            // This replaces the masternode that has used the collateral until now. During a reorg, the list can still have the
+            // masternode of this same registration, which is not replaced.
             auto dmn = deterministicMNManager->GetListAtChainTip().GetMNByCollateral(proTx.collateralOutpoint);
-            if (dmn) {
+            if (dmn && dmn->proTxHash != tx.GetHash()) {
                 removeProTxReferences(dmn->proTxHash);
             }
         } else {
@@ -1010,8 +1005,11 @@ void CTxMemPool::_clear()
     mapLinks.clear();
     mapTx.clear();
     mapNextTx.clear();
+    mapProTxRefs.clear();
     mapProTxAddresses.clear();
     mapProTxPubKeyIDs.clear();
+    mapProTxBlsPubKeyHashes.clear();
+    mapProTxCollaterals.clear();
     totalTxSize = 0;
     cachedInnerUsage = 0;
     lastRollingFeeUpdate = GetTime();
@@ -1285,9 +1283,10 @@ bool CTxMemPool::existsProviderTxConflict(const CTransaction &tx) const {
                 return true;
             }
             // This transaction replaces the masternode that uses the collateral now. An update of the old masternode in the
-            // same block would be invalid, so both together would make it impossible to create a block.
+            // same block would be invalid, so both together would make it impossible to create a block. During a reorg, the list
+            // can still have the masternode of this same registration, which is not replaced.
             auto dmn = deterministicMNManager->GetListAtChainTip().GetMNByCollateral(proTx.collateralOutpoint);
-            if (dmn && mapProTxRefs.count(dmn->proTxHash)) {
+            if (dmn && dmn->proTxHash != tx.GetHash() && mapProTxRefs.count(dmn->proTxHash)) {
                 return true;
             }
         }
