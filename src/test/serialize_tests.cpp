@@ -414,4 +414,26 @@ BOOST_AUTO_TEST_CASE(class_methods)
     BOOST_CHECK(methodtest3 == methodtest4);
 }
 
+BOOST_AUTO_TEST_CASE(dynamic_bitset)
+{
+    // More than one block of 4096 bytes
+    for (size_t size : {0, 1, 8, 9, 400, 40000}) {
+        std::vector<bool> bits(size);
+        for (size_t i = 0; i < size; i += 3) bits[i] = true;
+        CDataStream ss(SER_NETWORK, PROTOCOL_VERSION);
+        ss << DYNBITSET(bits);
+        std::vector<bool> bits2;
+        ss >> DYNBITSET(bits2);
+        BOOST_CHECK(bits == bits2);
+        BOOST_CHECK(ss.empty());
+    }
+
+    // A size without the data must not allocate memory for it
+    CDataStream ss(SER_NETWORK, PROTOCOL_VERSION);
+    WriteCompactSize(ss, MAX_SIZE);
+    std::vector<bool> bits;
+    BOOST_CHECK_THROW(ss >> DYNBITSET(bits), std::ios_base::failure);
+    BOOST_CHECK(bits.empty());
+}
+
 BOOST_AUTO_TEST_SUITE_END()

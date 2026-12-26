@@ -29,6 +29,9 @@ static const int PRIVATESEND_SIGNING_TIMEOUT = 15;
 static const int MIN_PRIVATESEND_PEER_PROTO_VERSION = 70210;
 
 static const size_t PRIVATESEND_ENTRY_MAX_SIZE = 9;
+// The most inputs or outputs that are read from one message: 20 participants (nPoolMaxParticipants) with full entries.
+// The real limits are lower and checked later.
+static constexpr size_t PRIVATESEND_MESSAGE_MAX_SIZE = 20 * PRIVATESEND_ENTRY_MAX_SIZE;
 
 // pool responses
 enum PoolMessage : int32_t {
@@ -201,9 +204,9 @@ public:
     template <typename Stream, typename Operation>
     inline void SerializationOp(Stream& s, Operation ser_action)
     {
-        READWRITE(vecTxDSIn);
+        READWRITE(LIMITED_VECTOR(vecTxDSIn, PRIVATESEND_MESSAGE_MAX_SIZE));
         READWRITE(txCollateral);
-        READWRITE(vecTxOut);
+        READWRITE(LIMITED_VECTOR(vecTxOut, PRIVATESEND_MESSAGE_MAX_SIZE));
     }
 
     bool AddScriptSig(const CTxIn& txin);

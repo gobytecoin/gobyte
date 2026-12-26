@@ -23,6 +23,8 @@
 
 #include <univalue.h>
 
+#include <algorithm>
+
 CPrivateSendServer privateSendServer;
 
 void CPrivateSendServer::ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStream& vRecv, CConnman& connman)
@@ -213,8 +215,20 @@ void CPrivateSendServer::ProcessMessage(CNode* pfrom, const std::string& strComm
             return;
         }
 
+        // A peer without an entry in this session must not be able to abort it
+        if (nState != POOL_STATE_SIGNING) {
+            LogPrint(BCLog::PRIVATESEND, "DSSIGNFINALTX -- wrong state, nState=%d, peer=%d\n", nState, pfrom->GetId());
+            PushStatus(pfrom, STATUS_REJECTED, ERR_SESSION, connman);
+            return;
+        }
+        if (std::none_of(vecEntries.begin(), vecEntries.end(), [&](const CPrivateSendEntry& entry) { return entry.addr == pfrom->addr; })) {
+            LogPrint(BCLog::PRIVATESEND, "DSSIGNFINALTX -- not a participant, peer=%d\n", pfrom->GetId());
+            PushStatus(pfrom, STATUS_REJECTED, ERR_INVALID_INPUT, connman);
+            return;
+        }
+
         std::vector<CTxIn> vecTxIn;
-        vRecv >> vecTxIn;
+        vRecv >> LIMITED_VECTOR(vecTxIn, PRIVATESEND_MESSAGE_MAX_SIZE);
 
         LogPrint(BCLog::PRIVATESEND, "DSSIGNFINALTX -- vecTxIn.size() %s\n", vecTxIn.size());
 

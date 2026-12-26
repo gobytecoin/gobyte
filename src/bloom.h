@@ -80,7 +80,7 @@ public:
 
     template <typename Stream, typename Operation>
     inline void SerializationOp(Stream& s, Operation ser_action) {
-        READWRITE(vData);
+        READWRITE(LIMITED_BYTES(vData, MAX_BLOOM_FILTER_SIZE));
         READWRITE(nHashFuncs);
         READWRITE(nTweak);
         READWRITE(nFlags);

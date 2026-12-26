@@ -254,6 +254,38 @@ void CSigSharesManager::InterruptWorkerThread()
     workInterrupt();
 }
 
+std::vector<CBatchedSigShares> UnserializeBatchedSigShares(CDataStream& vRecv)
+{
+    std::vector<CBatchedSigShares> batches;
+    const uint64_t size = ReadCompactSize(vRecv);
+    size_t total = 0;
+    if (size > MAX_MSGS_TOTAL_BATCHED_SIGS) {
+        throw std::ios_base::failure("QBSIGSHARES batch size too large");
+    }
+    while (batches.size() < size) {
+        batches.emplace_back();
+        vRecv >> batches.back();
+        total += batches.back().sigShares.size();
+        if (total > MAX_MSGS_TOTAL_BATCHED_SIGS) {
+            throw std::ios_base::failure("QBSIGSHARES total size too large");
+        }
+    }
+    return batches;
+}
+
+/** Call read, which reads a message. Returns false if the message is malformed or too large. */
+template <typename F>
+static bool ReadMessage(F&& read, const std::string& strCommand, NodeId nodeId)
+{
+    try {
+        read();
+        return true;
+    } catch (const std::ios_base::failure& e) {
+        LogPrint(BCLog::LLMQ_SIGS, "CSigSharesManager::%s -- malformed %s message: %s, node=%d\n", __func__, strCommand, e.what(), nodeId);
+        return false;
+    }
+}
+
 void CSigSharesManager::ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStream& vRecv, CConnman& connman)
 {
     // non-masternodes are not interested in sigshares
@@ -264,10 +296,7 @@ void CSigSharesManager::ProcessMessage(CNode* pfrom, const std::string& strComma
     if (sporkManager.IsSporkActive(SPORK_21_QUORUM_ALL_CONNECTED)) {
         if (strCommand == NetMsgType::QSIGSHARE) {
             std::vector<CSigShare> sigShares;
-            vRecv >> sigShares;
-
-            if (sigShares.size() > MAX_MSGS_SIG_SHARES) {
-                LogPrint(BCLog::LLMQ_SIGS, "CSigSharesManager::%s -- too many sigs in QSIGSHARE message. cnt=%d, max=%d, node=%d\n", __func__, sigShares.size(), MAX_MSGS_SIG_SHARES, pfrom->GetId());
+            if (!ReadMessage([&] { vRecv >> LIMITED_VECTOR(sigShares, MAX_MSGS_SIG_SHARES); }, strCommand, pfrom->GetId())) {
                 BanNode(pfrom->GetId());
                 return;
             }
@@ -280,9 +309,7 @@ void CSigSharesManager::ProcessMessage(CNode* pfrom, const std::string& strComma
 
     if (strCommand == NetMsgType::QSIGSESANN) {
         std::vector<CSigSesAnn> msgs;
-        vRecv >> msgs;
-        if (msgs.size() > MAX_MSGS_CNT_QSIGSESANN) {
-            LogPrint(BCLog::LLMQ_SIGS, "CSigSharesManager::%s -- too many announcements in QSIGSESANN message. cnt=%d, max=%d, node=%d\n", __func__, msgs.size(), MAX_MSGS_CNT_QSIGSESANN, pfrom->GetId());
+        if (!ReadMessage([&] { vRecv >> LIMITED_VECTOR(msgs, MAX_MSGS_CNT_QSIGSESANN); }, strCommand, pfrom->GetId())) {
             BanNode(pfrom->GetId());
             return;
         }
@@ -294,9 +321,7 @@ void CSigSharesManager::ProcessMessage(CNode* pfrom, const std::string& strComma
         }
     } else if (strCommand == NetMsgType::QSIGSHARESINV) {
         std::vector<CSigSharesInv> msgs;
-        vRecv >> msgs;
-        if (msgs.size() > MAX_MSGS_CNT_QSIGSHARESINV) {
-            LogPrint(BCLog::LLMQ_SIGS, "CSigSharesManager::%s -- too many invs in QSIGSHARESINV message. cnt=%d, max=%d, node=%d\n", __func__, msgs.size(), MAX_MSGS_CNT_QSIGSHARESINV, pfrom->GetId());
+        if (!ReadMessage([&] { vRecv >> LIMITED_VECTOR(msgs, MAX_MSGS_CNT_QSIGSHARESINV); }, strCommand, pfrom->GetId())) {
             BanNode(pfrom->GetId());
             return;
         }
@@ -308,9 +333,7 @@ void CSigSharesManager::ProcessMessage(CNode* pfrom, const std::string& strComma
         }
     } else if (strCommand == NetMsgType::QGETSIGSHARES) {
         std::vector<CSigSharesInv> msgs;
-        vRecv >> msgs;
-        if (msgs.size() > MAX_MSGS_CNT_QGETSIGSHARES) {
-            LogPrint(BCLog::LLMQ_SIGS, "CSigSharesManager::%s -- too many invs in QGETSIGSHARES message. cnt=%d, max=%d, node=%d\n", __func__, msgs.size(), MAX_MSGS_CNT_QGETSIGSHARES, pfrom->GetId());
+        if (!ReadMessage([&] { vRecv >> LIMITED_VECTOR(msgs, MAX_MSGS_CNT_QGETSIGSHARES); }, strCommand, pfrom->GetId())) {
             BanNode(pfrom->GetId());
             return;
         }
@@ -322,13 +345,7 @@ void CSigSharesManager::ProcessMessage(CNode* pfrom, const std::string& strComma
         }
     } else if (strCommand == NetMsgType::QBSIGSHARES) {
         std::vector<CBatchedSigShares> msgs;
-        vRecv >> msgs;
-        size_t totalSigsCount = 0;
-        for (auto& bs : msgs) {
-            totalSigsCount += bs.sigShares.size();
-        }
-        if (totalSigsCount > MAX_MSGS_TOTAL_BATCHED_SIGS) {
-            LogPrint(BCLog::LLMQ_SIGS, "CSigSharesManager::%s -- too many sigs in QBSIGSHARES message. cnt=%d, max=%d, node=%d\n", __func__, msgs.size(), MAX_MSGS_TOTAL_BATCHED_SIGS, pfrom->GetId());
+        if (!ReadMessage([&] { msgs = UnserializeBatchedSigShares(vRecv); }, strCommand, pfrom->GetId())) {
             BanNode(pfrom->GetId());
             return;
         }
@@ -510,7 +527,7 @@ bool CSigSharesManager::ProcessMessageBatchedSigShares(CNode* pfrom, const CBatc
     LOCK(cs);
     auto& nodeState = nodeStates[pfrom->GetId()];
     for (auto& s : sigShares) {
-        nodeState.pendingIncomingSigShares.Add(s.GetKey(), s);
+        AddPendingIncomingSigShare(pfrom->GetId(), nodeState, s);
     }
     return true;
 }
@@ -559,7 +576,7 @@ void CSigSharesManager::ProcessMessageSigShare(NodeId fromId, const CSigShare& s
         }
 
         auto& nodeState = nodeStates[fromId];
-        nodeState.pendingIncomingSigShares.Add(sigShare.GetKey(), sigShare);
+        AddPendingIncomingSigShare(fromId, nodeState, sigShare);
     }
 
     LogPrint(BCLog::LLMQ_SIGS, "CSigSharesManager::%s -- signHash=%s, id=%s, msgHash=%s, member=%d, node=%d\n", __func__,
@@ -608,8 +625,28 @@ bool CSigSharesManager::PreVerifyBatchedSigShares(NodeId nodeId, const CSigShare
     return true;
 }
 
+void CSigSharesManager::AddPendingIncomingSigShare(NodeId nodeId, CSigSharesNodeState& nodeState, const CSigShare& sigShare)
+{
+    AssertLockHeld(cs);
+
+    if (nodeState.banned) {
+        return;
+    }
+    size_t total = 0;
+    for (const auto& p : nodeStates) {
+        total += p.second.pendingIncomingSigShares.Size();
+    }
+    if (nodeState.pendingIncomingSigShares.Size() >= MAX_PENDING_SIG_SHARES_PER_NODE || total >= MAX_PENDING_SIG_SHARES_TOTAL) {
+        // No penalty, honest nodes can send many shares at once too
+        LogPrint(BCLog::LLMQ_SIGS, "CSigSharesManager::%s -- too many pending sig shares, dropping one. count=%d, total=%d, node=%d\n", __func__,
+            nodeState.pendingIncomingSigShares.Size(), total, nodeId);
+        return;
+    }
+    nodeState.pendingIncomingSigShares.Add(sigShare.GetKey(), sigShare);
+}
+
 void CSigSharesManager::CollectPendingSigSharesToVerify(
-        size_t maxUniqueSessions,
+        size_t maxShares,
         std::unordered_map<NodeId, std::vector<CSigShare>>& retSigShares,
         std::unordered_map<std::pair<Consensus::LLMQType, uint256>, CQuorumCPtr, StaticSaltedHasher>& retQuorums)
 {
@@ -625,9 +662,10 @@ void CSigSharesManager::CollectPendingSigSharesToVerify(
         // invalid, making batch verification fail and revert to per-share verification, which in turn would slow down
         // the whole verification process
 
-        std::unordered_set<std::pair<NodeId, uint256>, StaticSaltedHasher> uniqueSignHashes;
+        // Count the shares and not the sessions, because a single session can have very many shares
+        size_t sharesAdded = 0;
         CLLMQUtils::IterateNodesRandom(nodeStates, [&]() {
-            return uniqueSignHashes.size() < maxUniqueSessions;
+            return sharesAdded < maxShares;
         }, [&](NodeId nodeId, CSigSharesNodeState& ns) {
             if (ns.pendingIncomingSigShares.Empty()) {
                 return false;
@@ -636,8 +674,8 @@ void CSigSharesManager::CollectPendingSigSharesToVerify(
 
             bool alreadyHave = this->sigShares.Has(sigShare.GetKey());
             if (!alreadyHave) {
-                uniqueSignHashes.emplace(nodeId, sigShare.GetSignHash());
                 retSigShares[nodeId].emplace_back(sigShare);
+                ++sharesAdded;
             }
             ns.pendingIncomingSigShares.Erase(sigShare.GetKey());
             return !ns.pendingIncomingSigShares.Empty();
@@ -1538,6 +1576,7 @@ void CSigSharesManager::BanNode(NodeId nodeId)
         sigSharesRequested.Erase(k);
     });
     nodeState.requestedSigShares.Clear();
+    nodeState.pendingIncomingSigShares.Clear();
 
     nodeState.banned = true;
 }

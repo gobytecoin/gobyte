@@ -72,6 +72,18 @@ public:
     }
 };
 
+// Limits for the vectors in the signing messages. Larger ones are refused before they are read into memory.
+static constexpr size_t MAX_MSGS_CNT_QSIGSESANN = 100;
+static constexpr size_t MAX_MSGS_CNT_QGETSIGSHARES = 200;
+static constexpr size_t MAX_MSGS_CNT_QSIGSHARESINV = 200;
+// 400 is the maximum quorum size, so this is also the maximum number of sigs we need to support
+static constexpr size_t MAX_MSGS_TOTAL_BATCHED_SIGS = 400;
+static constexpr size_t MAX_MSGS_SIG_SHARES = 32;
+
+// Limits for the shares from other nodes that are waiting to be verified
+static constexpr size_t MAX_PENDING_SIG_SHARES_PER_NODE = 1000;
+static constexpr size_t MAX_PENDING_SIG_SHARES_TOTAL = 10000;
+
 // Nodes will first announce a signing session with a sessionId to be used in all future P2P messages related to that
 // session. We locally keep track of the mapping for each node. We also assign new sessionIds for outgoing sessions
 // and send QSIGSESANN messages appropriately. All values except the max value for uint32_t are valid as sessionId
@@ -114,6 +126,9 @@ public:
 
         READWRITE(VARINT(sessionId));
         READWRITE(COMPACTSIZE(invSize));
+        if (invSize > MAX_MSGS_TOTAL_BATCHED_SIGS) {
+            throw std::ios_base::failure("CSigSharesInv size too large");
+        }
         READWRITE(AUTOBITSET(inv, (size_t)invSize));
     }
 
@@ -141,23 +156,29 @@ public:
     inline void SerializationOp(Stream& s, Operation ser_action)
     {
         READWRITE(VARINT(sessionId));
-        READWRITE(sigShares);
+        READWRITE(LIMITED_VECTOR(sigShares, MAX_MSGS_TOTAL_BATCHED_SIGS));
     }
 
     std::string ToInvString() const;
 };
+
+/** Read the batches of a QBSIGSHARES message. Throws if they have more than MAX_MSGS_TOTAL_BATCHED_SIGS shares together. */
+std::vector<CBatchedSigShares> UnserializeBatchedSigShares(CDataStream& vRecv);
 
 template<typename T>
 class SigShareMap
 {
 private:
     std::unordered_map<uint256, std::unordered_map<uint16_t, T>, StaticSaltedHasher> internalMap;
+    size_t count{0};
 
 public:
     bool Add(const SigShareKey& k, const T& v)
     {
         auto& m = internalMap[k.first];
-        return m.emplace(k.second, v).second;
+        const bool added = m.emplace(k.second, v).second;
+        count += added;
+        return added;
     }
 
     void Erase(const SigShareKey& k)
@@ -166,7 +187,7 @@ public:
         if (it == internalMap.end()) {
             return;
         }
-        it->second.erase(k.second);
+        count -= it->second.erase(k.second);
         if (it->second.empty()) {
             internalMap.erase(it);
         }
@@ -175,6 +196,7 @@ public:
     void Clear()
     {
         internalMap.clear();
+        count = 0;
     }
 
     bool Has(const SigShareKey& k) const
@@ -221,11 +243,7 @@ public:
 
     size_t Size() const
     {
-        size_t s = 0;
-        for (auto& p : internalMap) {
-            s += p.second.size();
-        }
-        return s;
+        return count;
     }
 
     size_t CountForSignHash(const uint256& signHash) const
@@ -253,7 +271,12 @@ public:
 
     void EraseAllForSignHash(const uint256& signHash)
     {
-        internalMap.erase(signHash);
+        auto it = internalMap.find(signHash);
+        if (it == internalMap.end()) {
+            return;
+        }
+        count -= it->second.size();
+        internalMap.erase(it);
     }
 
     template<typename F>
@@ -266,6 +289,7 @@ public:
                 k.second = jt->first;
                 if (f(k, jt->second)) {
                     jt = it->second.erase(jt);
+                    --count;
                 } else {
                     ++jt;
                 }
@@ -362,16 +386,8 @@ class CSigSharesManager : public CRecoveredSigsListener
     static const int64_t SESSION_NEW_SHARES_TIMEOUT = 60;
     static const int64_t SIG_SHARE_REQUEST_TIMEOUT = 5;
 
-    // we try to keep total message size below 10k
-    const size_t MAX_MSGS_CNT_QSIGSESANN = 100;
-    const size_t MAX_MSGS_CNT_QGETSIGSHARES = 200;
-    const size_t MAX_MSGS_CNT_QSIGSHARESINV = 200;
-    // 400 is the maximum quorum size, so this is also the maximum number of sigs we need to support
-    const size_t MAX_MSGS_TOTAL_BATCHED_SIGS = 400;
-
     const int64_t EXP_SEND_FOR_RECOVERY_TIMEOUT = 2000;
     const int64_t MAX_SEND_FOR_RECOVERY_TIMEOUT = 10000;
-    const size_t MAX_MSGS_SIG_SHARES = 32;
 
 private:
     CCriticalSection cs;
@@ -429,7 +445,9 @@ private:
     bool VerifySigSharesInv(NodeId from, Consensus::LLMQType llmqType, const CSigSharesInv& inv);
     bool PreVerifyBatchedSigShares(NodeId nodeId, const CSigSharesNodeState::SessionInfo& session, const CBatchedSigShares& batchedSigShares, bool& retBan);
 
-    void CollectPendingSigSharesToVerify(size_t maxUniqueSessions,
+    // Drops the share if there are too many already
+    void AddPendingIncomingSigShare(NodeId nodeId, CSigSharesNodeState& nodeState, const CSigShare& sigShare);
+    void CollectPendingSigSharesToVerify(size_t maxShares,
             std::unordered_map<NodeId, std::vector<CSigShare>>& retSigShares,
             std::unordered_map<std::pair<Consensus::LLMQType, uint256>, CQuorumCPtr, StaticSaltedHasher>& retQuorums);
     bool ProcessPendingSigShares(CConnman& connman);
