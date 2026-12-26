@@ -871,7 +871,7 @@ void CTxMemPool::removeProTxSpentCollateralConflicts(const CTransaction &tx) EXC
             } else {
                 // Should not happen as we track referencing TXs in addUnchecked/removeUnchecked.
                 // But lets be on the safe side and not run into an endless loop...
-                LogPrint(BCLog::MEMPOOL, "%s: ERROR: found invalid TX ref in mapProTxRefs, proTxHash=%s, txHash=%s\n", __func__, proTxHash.ToString(), it->second.ToString());
+                LogPrint(BCLog::MEMPOOL, "removeProTxSpentCollateralConflicts: ERROR: found invalid TX ref in mapProTxRefs, proTxHash=%s, txHash=%s\n", proTxHash.ToString(), it->second.ToString());
                 mapProTxRefs.erase(it);
             }
         }

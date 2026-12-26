@@ -1038,7 +1038,7 @@ void loadStyleSheet(bool fForceUpdate)
             for (const auto& file : vecFiles) {
                 QFile qFile(file);
                 if (!qFile.open(QFile::ReadOnly)) {
-                    throw std::runtime_error(strprintf("%s: Failed to open file: %s", __func__, file.toStdString()));
+                    throw std::runtime_error(strprintf("loadStyleSheet: Failed to open file: %s", file.toStdString()));
                 }
 
                 QString strStyle = QLatin1String(qFile.readAll());
@@ -1059,7 +1059,7 @@ void loadStyleSheet(bool fForceUpdate)
 
                     // Full match + 3 group matches
                     if (listMatches.size() % 4) {
-                        throw std::runtime_error(strprintf("%s: Invalid <os=...></os> section in file %s", __func__, file.toStdString()));
+                        throw std::runtime_error(strprintf("loadStyleSheet: Invalid <os=...></os> section in file %s", file.toStdString()));
                     }
 
                     for (int i = 0; i < listMatches.size(); i += 4) {

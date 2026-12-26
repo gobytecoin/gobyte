@@ -118,6 +118,15 @@ jobs:
             /cache/ccache
           key: ccache-${{ hashFiles('contrib/containers/ci/ci.Dockerfile', 'depends/packages/*') }}-${{ inputs.build-target }}-${{ github.sha }}
 
+      - name: Run clang-tidy
+        if: inputs.build-target == 'linux64_tidy'
+        run: |
+          CACHE_DIR="/cache"
+          BUILD_TARGET="${{ inputs.build-target }}"
+          source ./ci/gobyte/matrix.sh
+          ./ci/gobyte/lint-tidy.sh
+        shell: bash
+
       - name: Run unit tests
         timeout-minutes: 150
         run: |
@@ -128,6 +137,7 @@ jobs:
 
       - name: Bundle artifacts
         id: bundle
+        if: inputs.build-target != 'linux64_tidy'
         run: |
           export BUILD_TARGET="${{ inputs.build-target }}"
           export BUNDLE_KEY="build-${BUILD_TARGET}-$(git rev-parse --short=8 HEAD)"
@@ -137,6 +147,7 @@ jobs:
           echo "key=${BUNDLE_KEY}" >> "${GITHUB_OUTPUT}"
 
       - name: Upload artifacts
+        if: inputs.build-target != 'linux64_tidy'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.bundle.outputs.key }}

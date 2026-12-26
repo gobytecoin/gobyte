@@ -589,7 +589,7 @@ struct ContributionVerifier : public std::enable_shared_from_this<ContributionVe
     void PushOrDoWork(Callable&& f)
     {
         if (parallel) {
-            workerPool.push(std::move(f));
+            workerPool.push(std::forward<Callable>(f));
         } else {
             f(0);
         }
