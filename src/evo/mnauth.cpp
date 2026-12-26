@@ -152,17 +152,19 @@ void CMNAuth::ProcessMessage(CNode* pnode, const std::string& strCommand, CDataS
                 if (pnode2->fInbound && !pnode2->fDisconnect) {
                     nVerifiedInbound++;
                 }
-                if (fMasternodeMode) {
+                if (fMasternodeMode && !myProTxHash.IsNull()) {
                     auto deterministicOutbound = llmq::CLLMQUtils::DeterministicOutboundConnection(myProTxHash, mnauth.proRegTxHash);
                     LogPrint(BCLog::NET_NETCONN, "CMNAuth::ProcessMessage -- Masternode %s has already verified as peer %d, deterministicOutbound=%s. peer=%d\n",
                         mnauth.proRegTxHash.ToString(), pnode2->GetId(), deterministicOutbound.ToString(), pnode->GetId());
                     if (deterministicOutbound == myProTxHash) {
+                        // NOTE: do not drop inbound nodes here, mark them so that
+                        // they would be disconnected later in CMasternodeUtils::ProcessMasternodeConnections
                         if (pnode2->fInbound) {
-                            LogPrint(BCLog::NET_NETCONN, "CMNAuth::ProcessMessage -- dropping old inbound, peer=%d\n", pnode2->GetId());
-                            pnode2->fDisconnect = true;
+                            LogPrint(BCLog::NET_NETCONN, "CMNAuth::ProcessMessage -- marking old inbound for dropping it later, peer=%d\n", pnode2->GetId());
+                            pnode2->m_masternode_duplicate_inbound = true;
                         } else if (pnode->fInbound) {
-                            LogPrint(BCLog::NET_NETCONN, "CMNAuth::ProcessMessage -- dropping new inbound, peer=%d\n", pnode->GetId());
-                            pnode->fDisconnect = true;
+                            LogPrint(BCLog::NET_NETCONN, "CMNAuth::ProcessMessage -- marking new inbound for dropping it later, peer=%d\n", pnode->GetId());
+                            pnode->m_masternode_duplicate_inbound = true;
                         }
                     } else {
                         if (!pnode2->fInbound) {
