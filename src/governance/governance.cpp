@@ -211,7 +211,15 @@ void CGovernanceManager::ProcessMessage(CNode* pfrom, const std::string& strComm
     // A NEW GOVERNANCE OBJECT VOTE HAS ARRIVED
     else if (strCommand == NetMsgType::MNGOVERNANCEOBJECTVOTE) {
         CGovernanceVote vote;
-        vRecv >> vote;
+        try {
+            vRecv >> vote;
+        } catch (const std::ios_base::failure& e) {
+            // The general handler for these errors doesn't punish the peer
+            LogPrint(BCLog::GOBJECT, "MNGOVERNANCEOBJECTVOTE -- malformed vote: %s, peer=%d\n", e.what(), pfrom->GetId());
+            LOCK(cs_main);
+            Misbehaving(pfrom->GetId(), 100);
+            return;
+        }
 
         uint256 nHash = vote.GetHash();
 
@@ -825,6 +833,17 @@ bool CGovernanceManager::ProcessVote(CNode* pfrom, const CGovernanceVote& vote, 
 
     object_m_it it = mapObjects.find(nHashGovobj);
     if (it == mapObjects.end()) {
+        if (!vote.IsValidForUnknownParent()) {
+            // Only keep votes that a masternode has signed
+            std::ostringstream ostr;
+            ostr << "CGovernanceManager::ProcessVote -- Invalid vote for unknown parent object " << nHashGovobj.ToString()
+                 << ", MN outpoint = " << vote.GetMasternodeOutpoint().ToStringShort()
+                 << ", vote hash = " << nHashVote.ToString();
+            LogPrint(BCLog::GOBJECT, "%s\n", ostr.str());
+            exception = CGovernanceException(ostr.str(), GOVERNANCE_EXCEPTION_PERMANENT_ERROR, 20);
+            LEAVE_CRITICAL_SECTION(cs);
+            return false;
+        }
         std::ostringstream ostr;
         ostr << "CGovernanceManager::ProcessVote -- Unknown parent object " << nHashGovobj.ToString()
              << ", MN outpoint = " << vote.GetMasternodeOutpoint().ToStringShort();

@@ -375,6 +375,7 @@ I ReadVarInt(Stream& is)
 #define VARINT(obj) REF(WrapVarInt(REF(obj)))
 #define COMPACTSIZE(obj) REF(CCompactSize(REF(obj)))
 #define LIMITED_STRING(obj,n) REF(LimitedString< n >(REF(obj)))
+#define LIMITED_BYTES(obj,n) REF(LimitedBytes< n >(REF(obj)))
 
 /** 
  * Wrapper for serializing arrays and POD.
@@ -639,6 +640,37 @@ public:
         WriteCompactSize(s, string.size());
         if (!string.empty())
             s.write((char*)string.data(), string.size());
+    }
+};
+
+/** A byte vector that is read only if it isn't longer than Limit. A longer length throws before any memory is allocated. */
+template<size_t Limit>
+class LimitedBytes
+{
+protected:
+    std::vector<unsigned char>& bytes;
+public:
+    explicit LimitedBytes(std::vector<unsigned char>& _bytes) : bytes(_bytes) {}
+
+    template<typename Stream>
+    void Unserialize(Stream& s)
+    {
+        bytes.clear();
+        size_t size = ReadCompactSize(s);
+        if (size > Limit) {
+            throw std::ios_base::failure("Byte vector size too large");
+        }
+        bytes.resize(size);
+        if (size != 0)
+            s.read((char*)bytes.data(), size);
+    }
+
+    template<typename Stream>
+    void Serialize(Stream& s) const
+    {
+        WriteCompactSize(s, bytes.size());
+        if (!bytes.empty())
+            s.write((char*)bytes.data(), bytes.size());
     }
 };
 

@@ -103,7 +103,7 @@ public:
         READWRITE(nSporkID);
         READWRITE(nValue);
         READWRITE(nTimeSigned);
-        READWRITE(vchSig);
+        READWRITE(LIMITED_BYTES(vchSig, CPubKey::COMPACT_SIGNATURE_SIZE));
     }
 
     /**

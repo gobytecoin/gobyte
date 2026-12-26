@@ -11,6 +11,9 @@
 
 #include <evo/deterministicmns.h>
 
+static_assert(CGovernanceVote::COMPACT_SIG_SIZE == CPubKey::COMPACT_SIGNATURE_SIZE, "wrong size of compact signatures");
+static_assert(CGovernanceVote::BLS_SIG_SIZE == CBLSSignature::SerSize, "wrong size of BLS signatures");
+
 std::string CGovernanceVoting::ConvertOutcomeToString(vote_outcome_enum_t nOutcome)
 {
     static const std::map<vote_outcome_enum_t, std::string> mapOutcomeString = {
@@ -275,6 +278,14 @@ bool CGovernanceVote::IsValid(bool useVotingKey) const
     } else {
         return CheckSignature(dmn->pdmnState->pubKeyOperator.Get());
     }
+}
+
+bool CGovernanceVote::IsValidForUnknownParent() const
+{
+    if (nVoteSignal == VOTE_SIGNAL_FUNDING && IsValid(/* useVotingKey = */ true)) {
+        return true;
+    }
+    return IsValid(/* useVotingKey = */ false);
 }
 
 bool operator==(const CGovernanceVote& vote1, const CGovernanceVote& vote2)

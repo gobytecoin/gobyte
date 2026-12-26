@@ -63,6 +63,21 @@ A `getdata` message with an unknown type was never removed from the queue of the
 used a whole CPU core until the peer disconnected. Any peer could cause this. Unknown types are now
 dropped. (gobyte#111)
 
+Security: limits for messages from other nodes
+----------------------------------------------
+Several problems that Bitcoin and Dash have fixed are now fixed here too (gobyte#161):
+
+- Votes from other nodes could damage the memory of a node. (Dash Core #8122)
+- A node could run out of ids for addresses and stop, if peers sent billions of them. The ids are larger
+  now (bitcoin#30568, CVE-2024-52919), and a peer can only send one address every 10 seconds on average
+  (bitcoin#22387). `getpeerinfo` shows the numbers as `addr_processed` and `addr_rate_limited`.
+- Short messages could make a node reserve much memory for a spork or vote signature. (Dash Core #7438,
+  #7440)
+- Governance votes for unknown objects were kept without checking them. (Dash Core #7527)
+- Masternodes: a peer could announce any number of signing sessions, and two parts of the code used
+  shared data without a lock, which could crash the node. (Dash Core #7351, #7820, #4054)
+- Masternodes stopped responding if a quorum had only one or two members. (Dash Core #4796)
+
 Security: InstantSend locks with an invalid signature were accepted
 -------------------------------------------------------------------
 Nodes did not reject every InstantSend lock with an invalid signature. Any peer could use this to crash a
