@@ -988,9 +988,10 @@ bool CDeterministicMNManager::BanInactiveMNs(const CBlockIndex* pindexPrev, CDet
     }
 
     int nBanned = 0;
+    const std::set<uint256>& updatedMNs = updatedMNsBeforeReset.second;
     const CDeterministicMNList currentList = mnList;
     currentList.ForEachMN(true, [&](const CDeterministicMNCPtr& dmn) {
-        if (dmn->pdmnState->nRegisteredHeight >= nWindowStart || updatedMNsBeforeReset.second.count(dmn->proTxHash)) {
+        if (dmn->pdmnState->nRegisteredHeight >= nWindowStart || updatedMNs.count(dmn->proTxHash)) {
             return;
         }
         auto newState = std::make_shared<CDeterministicMNState>(*dmn->pdmnState);
