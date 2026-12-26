@@ -11,8 +11,9 @@ includes masternodes, LLMQ (Long Living Masternode Quorums), InstantSend, ChainL
 governance and sporks. Proof of work uses the **NeoScrypt** algorithm (Dash uses X11).
 
 - **Released:** the 0.16.x line.
-- **In development:** 0.17.x on `develop`, based on Dash 0.17.0.3.
-- **Roadmap:** follow Dash one major version at a time (0.17 → 18 → 19 → … → 24). Each step
+- **In development:** 17.x on `develop`, based on Dash 0.17.0.3. It drops the leading `0.` of the version, so the
+  first release is 17.0.0, with the tag `v17.0.0`.
+- **Roadmap:** follow Dash one major version at a time (17 → 18 → 19 → … → 24). Each step
   backports what changed between the two Dash versions onto `develop`, keeps GoByte's own parts, and
   activates that version's forks on GoByte's chain before the next step begins. Don't start again from
   a Dash release tag: that means redoing the rename and rebrand at every step.
@@ -437,7 +438,7 @@ The rules come from `CONTRIBUTING.md`, `.github/workflows/`, `contrib/devtools/g
 ### Branches
 - `master`: released code only. It only ever moves by **fast-forward** to a release. Never open a PR
   into `master` (`prevent-master-pr.yml` fails it).
-- `develop`: the default branch and the target of all PRs (0.17.x work).
+- `develop`: the default branch and the target of all PRs (17.x work).
 - `v16.2.x`: 0.16 maintenance on upstream.
 - Remotes: `upstream` (gobytecoin/gobyte) is the official repository. Nothing is pushed to it except
   the merge commits that `contrib/devtools/github-merge.py` creates. `origin` is the contributor's

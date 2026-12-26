@@ -7,7 +7,7 @@
 | 0.16.2.x                | :white_check_mark: |
 | 0.16.1.x and older      | :x:                |
 
-Security fixes go into the newest 0.16.2.x release, so please run that one. Version 0.17 is in
+Security fixes go into the newest 0.16.2.x release, so please run that one. Version 17 is in
 development on the `develop` branch and not released yet. Problems in it can be reported in the
 same way.
 

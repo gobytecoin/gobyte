@@ -1,4 +1,4 @@
-GoByte Core version 0.17.0.3
+GoByte Core version 17.0.0
 ==========================
 
 Release is now available from:
@@ -43,7 +43,7 @@ Downgrading to a version older than 0.14.0.3 is no longer supported due to
 changes in the "evodb" database format. If you need to use an older version,
 you must either reindex or re-sync the whole chain.
 
-### Downgrade of masternodes to < 0.17.0.3
+### Downgrade of masternodes to < 17.0.0
 
 Starting with the 0.16 release, masternodes verify the protocol version of other
 masternodes. This results in PoSe punishment/banning for outdated masternodes,
@@ -52,6 +52,13 @@ is not recommended.
 
 Notable changes
 ===============
+
+New version numbers
+-------------------
+The leading `0.` of the version number is gone, as in Dash Core and Bitcoin Core. This release is 17.0.0 and
+not 0.17.0.0, and version numbers have three parts: major, minor and build. The `version` field of
+`getnetworkinfo` keeps growing as before: 160202 for 0.16.2.2 and 170000 for 17.0.0. The user agent that
+other nodes see is `/GoByte Core:17.0.0/`. Scripts that parse the version as four numbers must be adapted.
 
 Negative transaction versions are rejected
 ------------------------------------------
@@ -276,10 +283,10 @@ Miscellaneous
 -------------
 A lot of refactoring, code cleanups and other small fixes were done in this release.
 
-0.17.0.3 Change log
-===================
+17.0.0 Change log
+=================
 
-See detailed [set of changes](https://github.com/gobytecoin/gobyte/compare/v0.16.2.2...v0.17.0.3).
+See detailed [set of changes](https://github.com/gobytecoin/gobyte/compare/v0.16.2.2...v17.0.0).
 
 Credits
 =======
