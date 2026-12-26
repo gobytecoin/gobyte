@@ -7,6 +7,7 @@
 #define BITCOIN_CONSENSUS_PARAMS_H
 
 #include <uint256.h>
+#include <limits>
 #include <map>
 #include <string>
 
@@ -54,6 +55,9 @@ enum LLMQType : uint8_t
     LLMQ_400_60 = 2, // 400 members, 240 (60%) threshold, one every 12 hours
     LLMQ_400_85 = 3, // 400 members, 340 (85%) threshold, one every 24 hours
     LLMQ_100_67 = 4, // 100 members, 67 (67%) threshold, one per hour
+
+    // GoByte only. The number is far away from the ones that Dash uses.
+    LLMQ_12_67 = 64, // 12 members, 8 (67%) threshold, one per hour, active from the masternode reset on
 
     // for testing only
     LLMQ_TEST = 100, // 3 members, 2 (66%) threshold, one per hour. Params might differ when -llmqtestparams is used
@@ -197,6 +201,20 @@ struct Params {
     LLMQType llmqTypeChainLocks;
     LLMQType llmqTypeInstantSend{LLMQ_NONE};
     LLMQType llmqTypePlatform{LLMQ_NONE};
+
+    /**
+     * Masternode reset: at this height, masternodes that were neither registered nor updated with a ProUpServTx in
+     * the nMasternodeResetWindow blocks before it get PoSe-banned. From then on, ChainLocks and InstantSend use the
+     * quorums of llmqTypeMasternodeReset, and governance needs at least nGovernanceMinQuorumReset votes.
+     */
+    int nMasternodeResetHeight{std::numeric_limits<int>::max()};
+    int nMasternodeResetWindow{0};
+    int nGovernanceMinQuorumReset{0};
+    LLMQType llmqTypeMasternodeReset{LLMQ_NONE};
+
+    bool IsMasternodeResetActive(int nHeight) const { return nHeight >= nMasternodeResetHeight; }
+    int GetGovernanceMinQuorum(int nHeight) const { return IsMasternodeResetActive(nHeight) ? nGovernanceMinQuorumReset : nGovernanceMinQuorum; }
+    LLMQType GetChainLocksLLMQType(int nHeight) const { return IsMasternodeResetActive(nHeight) ? llmqTypeMasternodeReset : llmqTypeChainLocks; }
 };
 } // namespace Consensus
 

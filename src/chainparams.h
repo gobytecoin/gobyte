@@ -90,6 +90,7 @@ public:
     void UpdateVersionBitsParameters(Consensus::DeploymentPos d, int64_t nStartTime, int64_t nTimeout, int64_t nWindowSize, int64_t nThresholdStart, int64_t nThresholdMin, int64_t nFalloffCoeff);
     void UpdateDIP3Parameters(int nActivationHeight, int nEnforcementHeight);
     void UpdateDIP8Parameters(int nActivationHeight);
+    void UpdateMasternodeResetParameters(int nHeight, int nWindow);
     void UpdateBudgetParameters(int nMasternodePaymentsStartBlock, int nBudgetPaymentsStartBlock, int nSuperblockStartBlock);
     void UpdateSubsidyAndDiffParams(int nMinimumDifficultyBlocks, int nHighSubsidyBlocks, int nHighSubsidyFactor);
     void UpdateLLMQChainLocks(Consensus::LLMQType llmqType);
@@ -170,6 +171,11 @@ void UpdateDIP3Parameters(int nActivationHeight, int nEnforcementHeight);
  * Allows modifying the DIP8 activation height
  */
 void UpdateDIP8Parameters(int nActivationHeight);
+
+/**
+ * Allows modifying the height and the window of the masternode reset
+ */
+void UpdateMasternodeResetParameters(int nHeight, int nWindow);
 
 /**
  * Allows modifying the budget regtest parameters.

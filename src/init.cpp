@@ -608,6 +608,7 @@ void SetupServerArgs()
     gArgs.AddArg("-logtimemicros", strprintf("Add microsecond precision to debug timestamps (default: %u)", DEFAULT_LOGTIMEMICROS), true, OptionsCategory::DEBUG_TEST);
     gArgs.AddArg("-maxsigcachesize=<n>", strprintf("Limit sum of signature cache and script execution cache sizes to <n> MiB (default: %u)", DEFAULT_MAX_SIG_CACHE_SIZE), true, OptionsCategory::DEBUG_TEST);
     gArgs.AddArg("-maxtipage=<n>", strprintf("Maximum tip age in seconds to consider node in initial block download (default: %u)", DEFAULT_MAX_TIP_AGE), true, OptionsCategory::DEBUG_TEST);
+    gArgs.AddArg("-mnresetparams=<height>:<window>", "Override the height and the window of the masternode reset (regtest-only)", false, OptionsCategory::DEBUG_TEST);
     gArgs.AddArg("-mocktime=<n>", "Replace actual time with <n> seconds since epoch (default: 0)", true, OptionsCategory::DEBUG_TEST);
     gArgs.AddArg("-logtimestamps", strprintf("Prepend debug output with timestamp (default: %u)", DEFAULT_LOGTIMESTAMPS), false, OptionsCategory::DEBUG_TEST);
     gArgs.AddArg("-maxtxfee=<amt>", strprintf("Maximum total fees (in %s) to use in a single wallet transaction or raw transaction; setting this too low may abort large transactions (default: %s)", CURRENCY_UNIT, FormatMoney(DEFAULT_TRANSACTION_MAXFEE)), false, OptionsCategory::DEBUG_TEST);
@@ -1487,6 +1488,21 @@ bool AppInitParameterInteraction()
             return InitError("DIP8 activation height may only be overridden on regtest.");
         }
         UpdateDIP8Parameters(gArgs.GetArg("-dip8params", Params().GetConsensus().DIP0008Height));
+    }
+
+    if (gArgs.IsArgSet("-mnresetparams")) {
+        // Allow overriding the masternode reset for testing
+        if (!chainparams.MineBlocksOnDemand()) {
+            return InitError("Masternode reset parameters may only be overridden on regtest.");
+        }
+        std::vector<std::string> vParams;
+        const std::string strParams = gArgs.GetArg("-mnresetparams", "");
+        boost::split(vParams, strParams, boost::is_any_of(":"));
+        int nHeight, nWindow;
+        if (vParams.size() != 2 || !ParseInt32(vParams[0], &nHeight) || !ParseInt32(vParams[1], &nWindow) || nHeight <= 0 || nWindow < 0) {
+            return InitError("Masternode reset parameters malformed, expecting height:window");
+        }
+        UpdateMasternodeResetParameters(nHeight, nWindow);
     }
 
     if (gArgs.IsArgSet("-budgetparams")) {

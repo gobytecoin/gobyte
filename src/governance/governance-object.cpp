@@ -679,13 +679,15 @@ void CGovernanceObject::UpdateSentinelVariables()
 {
     // CALCULATE MINIMUM SUPPORT LEVELS REQUIRED
 
-    int nMnCount = (int)deterministicMNManager->GetListAtChainTip().GetValidMNsCount();
+    const auto mnList = deterministicMNManager->GetListAtChainTip();
+    int nMnCount = (int)mnList.GetValidMNsCount();
     if (nMnCount == 0) return;
 
     // CALCULATE THE MINIMUM VOTE COUNT REQUIRED FOR FULL SIGNAL
 
-    int nAbsVoteReq = std::max(Params().GetConsensus().nGovernanceMinQuorum, nMnCount / 10);
-    int nAbsDeleteReq = std::max(Params().GetConsensus().nGovernanceMinQuorum, (2 * nMnCount) / 3);
+    const int nMinQuorum = Params().GetConsensus().GetGovernanceMinQuorum(mnList.GetHeight());
+    int nAbsVoteReq = std::max(nMinQuorum, nMnCount / 10);
+    int nAbsDeleteReq = std::max(nMinQuorum, (2 * nMnCount) / 3);
 
     // SET SENTINEL FLAGS TO FALSE
 

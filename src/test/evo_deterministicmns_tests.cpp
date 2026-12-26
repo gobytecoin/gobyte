@@ -595,6 +595,167 @@ BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_dual_proregtx, TestChainDIP3Setup)
     BOOST_CHECK(testPool.existsProviderTxConflict(tx_reg2));
 }
 
+struct MasternodeResetSetup : public TestChainDIP3Setup {
+    struct Masternode {
+        uint256 proTxHash;
+        CBLSSecretKey operatorKey;
+        int port;
+    };
+
+    SimpleUTXOMap utxos;
+    int nextPort{1};
+
+    MasternodeResetSetup() : utxos(BuildSimpleUtxoMap(coinbaseTxns))
+    {
+        Mine({CreateSplitTx(utxos, coinbaseTxns[0], coinbaseKey)});
+    }
+
+    void Mine(const std::vector<CMutableTransaction>& txns)
+    {
+        const int nHeight = chainActive.Height();
+        // A new address for every block, so that a block never equals one that was invalidated before
+        CreateAndProcessBlock(txns, GenerateRandomAddress());
+        deterministicMNManager->UpdatedBlockTip(chainActive.Tip());
+        BOOST_REQUIRE_EQUAL(chainActive.Height(), nHeight + 1);
+    }
+
+    void MineUntil(int nHeight)
+    {
+        while (chainActive.Height() < nHeight) {
+            Mine({});
+        }
+        BOOST_REQUIRE_EQUAL(chainActive.Height(), nHeight);
+    }
+
+    void DisconnectUntil(int nHeight)
+    {
+        CValidationState state;
+        {
+            LOCK(cs_main);
+            BOOST_REQUIRE(InvalidateBlock(state, Params(), chainActive[nHeight + 1]));
+        }
+        deterministicMNManager->UpdatedBlockTip(chainActive.Tip());
+        BOOST_REQUIRE_EQUAL(chainActive.Height(), nHeight);
+    }
+
+    Masternode Register()
+    {
+        CKey ownerKey;
+        Masternode mn;
+        mn.port = nextPort++;
+        auto tx = CreateProRegTx(utxos, mn.port, GenerateRandomAddress(), coinbaseKey, ownerKey, mn.operatorKey);
+        mn.proTxHash = tx.GetHash();
+        Mine({tx});
+        return mn;
+    }
+
+    // The same address and payout as before, as an operator would send it only to show that the masternode is active
+    CMutableTransaction Update(const Masternode& mn)
+    {
+        return CreateProUpServTx(utxos, mn.proTxHash, mn.operatorKey, mn.port, CScript(), coinbaseKey);
+    }
+
+    static bool IsEnabled(const Masternode& mn)
+    {
+        auto mnList = deterministicMNManager->GetListAtChainTip();
+        BOOST_REQUIRE(mnList.HasMN(mn.proTxHash));
+        return mnList.IsMNValid(mn.proTxHash);
+    }
+};
+
+BOOST_FIXTURE_TEST_CASE(masternode_reset, MasternodeResetSetup)
+{
+    const Masternode inactive = Register();
+    const Masternode updatedTooEarly = Register();
+    const Masternode updatedFirst = Register();
+    const Masternode updatedLast = Register();
+    const Masternode updatedAtReset = Register();
+
+    const int nWindow = 8;
+    const int nResetHeight = chainActive.Height() + 20;
+    const int nWindowStart = nResetHeight - nWindow;
+    UpdateMasternodeResetParameters(nResetHeight, nWindow);
+
+    MineUntil(nWindowStart - 2);
+    Mine({Update(updatedTooEarly)}); // the last block before the window
+    Mine({Update(updatedFirst)});    // the first block of the window
+    BOOST_CHECK_EQUAL(chainActive.Height(), nWindowStart);
+    const Masternode registered = Register();
+    MineUntil(nResetHeight - 2);
+    Mine({Update(updatedLast)}); // the last block of the window
+    BOOST_CHECK_EQUAL(chainActive.Height(), nResetHeight - 1);
+    BOOST_CHECK_EQUAL(deterministicMNManager->GetListAtChainTip().GetValidMNsCount(), 6);
+
+    auto checkReset = [&]() {
+        BOOST_CHECK(!IsEnabled(inactive));
+        BOOST_CHECK(!IsEnabled(updatedTooEarly));
+        BOOST_CHECK(IsEnabled(updatedFirst));
+        BOOST_CHECK(IsEnabled(updatedLast));
+        BOOST_CHECK(IsEnabled(registered));
+        BOOST_CHECK(IsEnabled(updatedAtReset));
+        const auto mnList = deterministicMNManager->GetListForBlock(WITH_LOCK(cs_main, return chainActive[nResetHeight]));
+        BOOST_CHECK_EQUAL(mnList.GetMN(inactive.proTxHash)->pdmnState->GetBannedHeight(), nResetHeight);
+        // An update in the block of the reset brings the masternode back right away
+        BOOST_CHECK_EQUAL(mnList.GetMN(updatedAtReset.proTxHash)->pdmnState->nPoSeRevivedHeight, nResetHeight);
+        BOOST_CHECK_EQUAL(mnList.GetMN(updatedLast.proTxHash)->pdmnState->nPoSeRevivedHeight, -1);
+    };
+    const auto updateAtReset = Update(updatedAtReset);
+    Mine({updateAtReset});
+    checkReset();
+
+    // The reset happens only once
+    MineUntil(nResetHeight + 50);
+    checkReset();
+
+    // A banned masternode comes back with a ProUpServTx
+    Mine({Update(inactive)});
+    BOOST_CHECK(IsEnabled(inactive));
+    BOOST_CHECK(!IsEnabled(updatedTooEarly));
+
+    // Disconnecting the block of the reset enables all masternodes again, connecting another one bans them again
+    DisconnectUntil(nResetHeight - 1);
+    BOOST_CHECK_EQUAL(deterministicMNManager->GetListAtChainTip().GetValidMNsCount(), 6);
+    Mine({updateAtReset});
+    checkReset();
+
+    // On a chain without the last update, this masternode is banned too
+    DisconnectUntil(nResetHeight - 2);
+    MineUntil(nResetHeight);
+    BOOST_CHECK(!IsEnabled(inactive));
+    BOOST_CHECK(!IsEnabled(updatedTooEarly));
+    BOOST_CHECK(IsEnabled(updatedFirst));
+    BOOST_CHECK(!IsEnabled(updatedLast));
+    BOOST_CHECK(IsEnabled(registered));
+    BOOST_CHECK(!IsEnabled(updatedAtReset));
+}
+
+BOOST_FIXTURE_TEST_CASE(masternode_reset_params, BasicTestingSetup)
+{
+    // The height on mainnet isn't decided yet
+    const auto mainParams = CreateChainParams(CBaseChainParams::MAIN);
+    const auto& mainnet = mainParams->GetConsensus();
+    BOOST_CHECK_EQUAL(mainnet.nMasternodeResetHeight, std::numeric_limits<int>::max());
+    BOOST_CHECK_EQUAL(mainnet.nMasternodeResetWindow, 16128);
+    BOOST_CHECK_EQUAL(mainnet.GetGovernanceMinQuorum(1690319), 10);
+    BOOST_CHECK_EQUAL(mainnet.GetChainLocksLLMQType(1690319), Consensus::LLMQ_400_60);
+
+    mainParams->UpdateMasternodeResetParameters(2000000, 16128);
+    BOOST_CHECK_EQUAL(mainnet.GetGovernanceMinQuorum(1999999), 10);
+    BOOST_CHECK_EQUAL(mainnet.GetGovernanceMinQuorum(2000000), 15);
+    BOOST_CHECK_EQUAL(mainnet.GetChainLocksLLMQType(1999999), Consensus::LLMQ_400_60);
+    BOOST_CHECK_EQUAL(mainnet.GetChainLocksLLMQType(2000000), Consensus::LLMQ_12_67);
+
+    for (const auto& network : {CBaseChainParams::MAIN, CBaseChainParams::TESTNET}) {
+        const auto chainParams = CreateChainParams(network);
+        const auto& consensus = chainParams->GetConsensus();
+        BOOST_CHECK_EQUAL(consensus.llmqTypeMasternodeReset, Consensus::LLMQ_12_67);
+        const auto& llmq = consensus.llmqs.at(Consensus::LLMQ_12_67);
+        BOOST_CHECK_EQUAL(llmq.size, 12);
+        BOOST_CHECK_EQUAL(llmq.minSize, 9);
+        BOOST_CHECK_EQUAL(llmq.threshold, 8);
+    }
+}
+
 BOOST_FIXTURE_TEST_CASE(dip3_verify_db, TestChainDIP3Setup)
 {
     int nHeight = chainActive.Height();

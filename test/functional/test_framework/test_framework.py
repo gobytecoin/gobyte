@@ -554,6 +554,9 @@ class GoByteTestFramework(BitcoinTestFramework):
         # LLMQ default test params (no need to pass -llmqtestparams)
         self.llmq_size = 3
         self.llmq_threshold = 2
+        # The quorums that mine_quorum works with
+        self.llmq_name = 'llmq_test'
+        self.llmq_type = 100
 
         # This is nRequestTimeout in gobyte-q-recovery thread
         self.quorum_data_thread_request_timeout_seconds = 10
@@ -873,17 +876,17 @@ class GoByteTestFramework(BitcoinTestFramework):
             all_ok = True
             for node in nodes:
                 s = node.quorum("dkgstatus")
-                if 'llmq_test' not in s["session"]:
+                if self.llmq_name not in s["session"]:
                     continue
                 if "quorumConnections" not in s:
                     all_ok = False
                     break
                 s = s["quorumConnections"]
-                if "llmq_test" not in s:
+                if self.llmq_name not in s:
                     all_ok = False
                     break
                 cnt = 0
-                for c in s["llmq_test"]:
+                for c in s[self.llmq_name]:
                     if c["connected"]:
                         cnt += 1
                     elif c["outbound"] and node in valid_nodes and c["proTxHash"] in valid_protxs:
@@ -908,15 +911,15 @@ class GoByteTestFramework(BitcoinTestFramework):
 
             for mn in mninfos:
                 s = mn.node.quorum('dkgstatus')
-                if 'llmq_test' not in s["session"]:
+                if self.llmq_name not in s["session"]:
                     continue
                 if "quorumConnections" not in s:
                     return ret()
                 s = s["quorumConnections"]
-                if "llmq_test" not in s:
+                if self.llmq_name not in s:
                     return ret()
 
-                for c in s["llmq_test"]:
+                for c in s[self.llmq_name]:
                     if c["proTxHash"] == mn.proTxHash:
                         continue
                     if not c["outbound"]:
@@ -941,10 +944,10 @@ class GoByteTestFramework(BitcoinTestFramework):
             member_count = 0
             for mn in mninfos:
                 s = mn.node.quorum("dkgstatus")["session"]
-                if "llmq_test" not in s:
+                if self.llmq_name not in s:
                     continue
                 member_count += 1
-                s = s["llmq_test"]
+                s = s[self.llmq_name]
                 if s["quorumHash"] != quorum_hash:
                     all_ok = False
                     break
@@ -972,10 +975,10 @@ class GoByteTestFramework(BitcoinTestFramework):
                     all_ok = False
                     break
                 s = s["minableCommitments"]
-                if "llmq_test" not in s:
+                if self.llmq_name not in s:
                     all_ok = False
                     break
-                s = s["llmq_test"]
+                s = s[self.llmq_name]
                 if s["quorumHash"] != quorum_hash:
                     all_ok = False
                     break
@@ -984,7 +987,7 @@ class GoByteTestFramework(BitcoinTestFramework):
 
     def wait_for_quorum_list(self, quorum_hash, nodes, timeout=15, sleep=2):
         def wait_func():
-            if quorum_hash in self.nodes[0].quorum("list")["llmq_test"]:
+            if quorum_hash in self.nodes[0].quorum("list")[self.llmq_name]:
                 return True
             self.bump_mocktime(sleep, nodes=nodes)
             self.nodes[0].generate(1)
@@ -1072,9 +1075,9 @@ class GoByteTestFramework(BitcoinTestFramework):
         self.log.info("Waiting for quorum to appear in the list")
         self.wait_for_quorum_list(q, nodes)
 
-        new_quorum = self.nodes[0].quorum("list", 1)["llmq_test"][0]
+        new_quorum = self.nodes[0].quorum("list", 1)[self.llmq_name][0]
         assert_equal(q, new_quorum)
-        quorum_info = self.nodes[0].quorum("info", 100, new_quorum)
+        quorum_info = self.nodes[0].quorum("info", self.llmq_type, new_quorum)
 
         # Mine 8 (SIGN_HEIGHT_OFFSET) more blocks to make sure that the new quorum gets eligible for signing sessions
         self.nodes[0].generate(8)

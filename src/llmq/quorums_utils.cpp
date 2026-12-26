@@ -329,6 +329,11 @@ bool CLLMQUtils::IsQuorumTypeEnabled(Consensus::LLMQType llmqType, const CBlockI
     case Consensus::LLMQ_TEST:
     case Consensus::LLMQ_DEVNET:
         break;
+    case Consensus::LLMQ_12_67:
+        if (pindex == nullptr || !consensusParams.IsMasternodeResetActive(pindex->nHeight)) {
+            return false;
+        }
+        break;
     default:
         throw std::runtime_error(strprintf("%s: Unknown LLMQ type %d", __func__, llmqType));
     }

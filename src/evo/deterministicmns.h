@@ -688,6 +688,10 @@ private:
     std::unordered_map<uint256, CDeterministicMNListDiff, StaticSaltedHasher> mnListDiffsCache;
     const CBlockIndex* tipIndex{nullptr};
 
+    // Masternodes that were updated in the window before the masternode reset, and the block this was calculated for.
+    // Block templates and validation need it for the same block.
+    std::pair<uint256, std::set<uint256>> updatedMNsBeforeReset GUARDED_BY(cs);
+
 public:
     explicit CDeterministicMNManager(CEvoDB& _evoDb);
 
@@ -700,6 +704,8 @@ public:
     bool BuildNewListFromBlock(const CBlock& block, const CBlockIndex* pindexPrev, CValidationState& state, const CCoinsViewCache& view, CDeterministicMNList& mnListRet, bool debugLogs);
     static void HandleQuorumCommitment(llmq::CFinalCommitment& qc, const CBlockIndex* pindexQuorum, CDeterministicMNList& mnList, bool debugLogs);
     static void DecreasePoSePenalties(CDeterministicMNList& mnList);
+    // PoSe-bans all masternodes that were neither registered nor updated in the window before the masternode reset
+    bool BanInactiveMNs(const CBlockIndex* pindexPrev, CDeterministicMNList& mnList, CValidationState& state, bool debugLogs);
 
     CDeterministicMNList GetListForBlock(const CBlockIndex* pindex);
     CDeterministicMNList GetListAtChainTip();
