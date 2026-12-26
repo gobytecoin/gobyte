@@ -17,8 +17,17 @@
 
 #include <cxxtimer.hpp>
 
+#include <algorithm>
+
 namespace llmq
 {
+namespace {
+/** The number of signing sessions of one LLMQ type that a peer may announce to us */
+size_t GetMaxSessionsForPeer(const Consensus::LLMQParams& params)
+{
+    return std::max<size_t>(size_t(params.size) * 4, 100);
+}
+} // namespace
 
 CSigSharesManager* quorumSigSharesManager = nullptr;
 
@@ -133,7 +142,21 @@ CSigSharesNodeState::Session& CSigSharesNodeState::GetOrCreateSessionFromAnn(con
     if (s.announced.inv.empty()) {
         InitSession(s, signHash, ann);
     }
+    s.receivedAnnouncement = true;
     return s;
+}
+
+bool CSigSharesNodeState::CanCreateSessionFromAnn(const llmq::CSigSesAnn& ann, size_t maxSessions) const
+{
+    auto signHash = CLLMQUtils::BuildSignHash((Consensus::LLMQType)ann.llmqType, ann.quorumHash, ann.id, ann.msgHash);
+    return sessions.count(signHash) != 0 || GetAnnouncementSessionCount((Consensus::LLMQType)ann.llmqType) < maxSessions;
+}
+
+size_t CSigSharesNodeState::GetAnnouncementSessionCount(Consensus::LLMQType llmqType) const
+{
+    return std::count_if(sessions.begin(), sessions.end(), [&](const std::pair<const uint256, Session>& p) {
+        return p.second.receivedAnnouncement && p.second.llmqType == llmqType;
+    });
 }
 
 CSigSharesNodeState::Session* CSigSharesNodeState::GetSessionBySignHash(const uint256& signHash)
@@ -342,7 +365,15 @@ bool CSigSharesManager::ProcessMessageSigSesAnn(CNode* pfrom, const CSigSesAnn& 
 
     LOCK(cs);
     auto& nodeState = nodeStates[pfrom->GetId()];
+    const size_t maxSessions = GetMaxSessionsForPeer(Params().GetConsensus().llmqs.at(llmqType));
+    if (!nodeState.CanCreateSessionFromAnn(ann, maxSessions)) {
+        LogPrint(BCLog::LLMQ_SIGS, "CSigSharesManager::%s -- too many sessions. max=%d, llmqType=%d, node=%d\n", __func__,
+                  maxSessions, (int)llmqType, pfrom->GetId());
+        return true;
+    }
     auto& session = nodeState.GetOrCreateSessionFromAnn(ann);
+    // Let sessions time out for which no share ever arrives
+    timeSeenForSessions.emplace(session.signHash, GetAdjustedTime());
     nodeState.sessionByRecvId.erase(session.recvSessionId);
     nodeState.sessionByRecvId.erase(ann.sessionId);
     session.recvSessionId = ann.sessionId;
@@ -1370,6 +1401,11 @@ void CSigSharesManager::Cleanup()
                 doneSessions.emplace(sigShare.GetSignHash());
             }
         });
+        for (const auto& p : timeSeenForSessions) {
+            if (!doneSessions.count(p.first) && quorumSigningManager->HasRecoveredSigForSession(p.first)) {
+                doneSessions.emplace(p.first);
+            }
+        }
         for (auto& signHash : doneSessions) {
             RemoveSigSharesForSession(signHash);
         }
