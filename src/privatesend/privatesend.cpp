@@ -85,7 +85,10 @@ bool CPrivateSendQueue::Relay(CConnman& connman)
 
 bool CPrivateSendQueue::IsTimeOutOfBounds() const
 {
-    return GetAdjustedTime() - nTime > PRIVATESEND_QUEUE_TIMEOUT || nTime - GetAdjustedTime() > PRIVATESEND_QUEUE_TIMEOUT;
+    const int64_t current_time = GetAdjustedTime();
+    // nTime comes from the network. Two times that aren't negative can be subtracted without an overflow.
+    if (current_time < 0 || nTime < 0) return true;
+    return current_time - nTime > PRIVATESEND_QUEUE_TIMEOUT || nTime - current_time > PRIVATESEND_QUEUE_TIMEOUT;
 }
 
 uint256 CPrivateSendBroadcastTx::GetSignatureHash() const
