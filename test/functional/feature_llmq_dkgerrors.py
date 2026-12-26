@@ -14,7 +14,10 @@ Simulate and check DKG errors
 
 class LLMQDKGErrors(GoByteTestFramework):
     def set_test_params(self):
-        self.set_gobyte_test_params(4, 3, [["-whitelist=127.0.0.1"]] * 4, fast_dip3_enforcement=True)
+        # Without DIP0020 there are no llmq_test_v17 quorums. The simulated errors affect them too, so that a masternode
+        # can get punished twice for the same error and be banned.
+        extra_args = [["-whitelist=127.0.0.1", "-vbparams=dip0020:999999999999:999999999999"]] * 4
+        self.set_gobyte_test_params(4, 3, extra_args, fast_dip3_enforcement=True)
 
     def run_test(self):
         self.activate_dip8()
