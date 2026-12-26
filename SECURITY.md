@@ -33,6 +33,7 @@ You can import the keys from the maintainers' GitHub accounts and compare the fi
 list above:
 
 ```sh
-curl -fsSL https://github.com/erfan007p.gpg https://github.com/d0wn3d.gpg | gpg --import
+curl -fsSL https://github.com/erfan007p.gpg | gpg --import
+curl -fsSL https://github.com/d0wn3d.gpg | gpg --import
 gpg --fingerprint
 ```
