@@ -2,8 +2,10 @@
 # Copyright (c) 2020-2021 The GoByte Core developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
+import os
+
 from test_framework.test_framework import GoByteTestFramework
-from test_framework.util import assert_equal
+from test_framework.util import assert_equal, get_chain_folder, p2p_port, wait_until
 
 '''
 rpc_masternode.py
@@ -65,6 +67,52 @@ class RPCMasternodeTest(GoByteTestFramework):
             assert_equal(gbt_masternode[i]["payee"], payments_masternode["payees"][i]["address"])
             assert_equal(gbt_masternode[i]["script"], payments_masternode["payees"][i]["script"])
             assert_equal(gbt_masternode[i]["amount"], payments_masternode["payees"][i]["amount"])
+
+        self.log.info("test that `masternode connect` opens a masternode connection rather than a probe")
+        mn_a, mn_b = self.mninfo[0], self.mninfo[1]
+        node_a, node_b = mn_a.node, mn_b.node
+        wait_until(lambda: all(n.masternode("status")["state"] == "READY" for n in (node_a, node_b)))
+
+        def mn_peers(node):
+            return [p for p in node.getpeerinfo() if p["masternode"]]
+
+        def mn_link():
+            """Direction of the only masternode connection between A and B, once both ends have verified it"""
+            peers_a, peers_b = mn_peers(node_a), mn_peers(node_b)
+            if len(peers_a) != 1 or len(peers_b) != 1:
+                return None
+            peer_a, peer_b = peers_a[0], peers_b[0]
+            if peer_a.get("verified_proregtx_hash") != mn_b.proTxHash or peer_b.get("verified_proregtx_hash") != mn_a.proTxHash:
+                return None
+            if peer_a["inbound"] == peer_b["inbound"]:
+                return None
+            return "B->A" if peer_a["inbound"] else "A->B"
+
+        assert_equal(mn_peers(node_a), [])
+        assert_equal(mn_peers(node_b), [])
+        assert_equal(node_a.masternode("connect", "127.0.0.1:%d" % p2p_port(node_b.index)), "successfully connected")
+        # A probe sends no MNAUTH and is dropped as soon as the peer's arrives, so neither side would verify it
+        wait_until(lambda: mn_link() == "A->B")
+
+        self.log.info("test that a second masternode connection between the same pair converges to one")
+        # Which side logs the duplicate depends on the deterministic outbound order of the two masternodes;
+        # only one of them is sure to see both connections verified
+        dup_logs = []
+        for node, peer_protx in ((node_a, mn_b.proTxHash), (node_b, mn_a.proTxHash)):
+            debug_log = os.path.join(node.datadir, get_chain_folder(node.datadir, node.chain), 'debug.log')
+            dup_logs.append((debug_log, os.path.getsize(debug_log), ("Masternode %s has already verified as peer" % peer_protx).encode()))
+
+        def resolved_duplicate():
+            for debug_log, size, msg in dup_logs:
+                with open(debug_log, "rb") as dl:
+                    dl.seek(size)
+                    if msg in dl.read():
+                        return True
+            return False
+
+        assert_equal(node_b.masternode("connect", "127.0.0.1:%d" % p2p_port(node_a.index)), "successfully connected")
+        wait_until(resolved_duplicate)
+        wait_until(lambda: mn_link() is not None)
 
 
 if __name__ == '__main__':
