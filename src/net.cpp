@@ -818,6 +818,8 @@ void CNode::copyStats(CNodeStats& stats)
         X(verifiedPubKeyHash);
     }
     X(m_masternode_connection);
+    X(m_addr_processed);
+    X(m_addr_rate_limited);
 }
 #undef X
 

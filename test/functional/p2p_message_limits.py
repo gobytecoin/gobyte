@@ -5,14 +5,17 @@
 """Test the limits for messages from other nodes.
 
 - A spork or governance vote with an oversized signature disconnects the peer.
+- Addresses are processed at a limited rate (bitcoin#22387).
 """
 
+import random
 import struct
+import time
 
-from test_framework.messages import ser_compact_size, ser_uint256
+from test_framework.messages import CAddress, msg_addr, ser_compact_size, ser_uint256
 from test_framework.mininode import P2PInterface, network_thread_join, network_thread_start
 from test_framework.test_framework import BitcoinTestFramework
-from test_framework.util import force_finish_mnsync
+from test_framework.util import assert_equal, force_finish_mnsync
 
 MAX_SIZE = 0x02000000
 
@@ -50,8 +53,50 @@ class MessageLimitsTest(BitcoinTestFramework):
             peer.wait_for_disconnect(timeout=30)
             self.nodes[0].getblockcount()
 
+    def send_addrs(self, peer, count, processed, rate_limited):
+        msg = msg_addr()
+        for i in range(count):
+            addr = CAddress()
+            addr.time = self.now
+            addr.nServices = 1
+            addr.ip = "{}.{}.{}.{}".format(random.randrange(128, 169), *(random.randrange(1, 255) for _ in range(3)))
+            addr.port = 12455
+            msg.addrs.append(addr)
+        peer.send_and_ping(msg)
+        info = self.nodes[0].getpeerinfo()[0]
+        assert_equal(info['addr_processed'], processed)
+        assert_equal(info['addr_rate_limited'], rate_limited)
+
+    def test_addr_rate_limit(self):
+        self.log.info("Rate limit of addresses")
+        node = self.nodes[0]
+        self.now = int(time.time())
+        node.setmocktime(self.now)
+        peer = self.connect_peer()
+
+        # An inbound peer can announce itself at once, the rest is dropped
+        self.send_addrs(peer, 600, 1, 599)
+        self.send_addrs(peer, 10, 1, 609)
+
+        # One more address every 10 seconds
+        self.now += 100
+        node.setmocktime(self.now)
+        self.send_addrs(peer, 200, 11, 799)
+
+        # Never more than 1000 at once
+        self.now += 100000
+        node.setmocktime(self.now)
+        self.send_addrs(peer, 1000, 1011, 799)
+        self.send_addrs(peer, 10, 1011, 809)
+
+        self.log.info("Whitelisted peers are not limited")
+        self.restart_node(0, ["-whitelist=127.0.0.1", "-mocktime={}".format(self.now)])
+        peer = self.connect_peer()
+        self.send_addrs(peer, 600, 600, 0)
+
     def run_test(self):
         self.test_oversized_signatures()
+        self.test_addr_rate_limit()
 
 
 if __name__ == '__main__':
