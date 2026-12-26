@@ -818,6 +818,17 @@ bool CGovernanceManager::ProcessVote(CNode* pfrom, const CGovernanceVote& vote, 
 
     auto it = mapObjects.find(nHashGovobj);
     if (it == mapObjects.end()) {
+        if (!vote.IsValidForUnknownParent()) {
+            // Only keep votes that a masternode has signed
+            std::ostringstream ostr;
+            ostr << "CGovernanceManager::ProcessVote -- Invalid vote for unknown parent object " << nHashGovobj.ToString()
+                 << ", MN outpoint = " << vote.GetMasternodeOutpoint().ToStringShort()
+                 << ", vote hash = " << nHashVote.ToString();
+            LogPrint(BCLog::GOBJECT, "%s\n", ostr.str());
+            exception = CGovernanceException(ostr.str(), GOVERNANCE_EXCEPTION_PERMANENT_ERROR, 20);
+            LEAVE_CRITICAL_SECTION(cs);
+            return false;
+        }
         std::ostringstream ostr;
         ostr << "CGovernanceManager::ProcessVote -- Unknown parent object " << nHashGovobj.ToString()
              << ", MN outpoint = " << vote.GetMasternodeOutpoint().ToStringShort();

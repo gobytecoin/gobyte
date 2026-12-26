@@ -106,6 +106,11 @@ public:
     bool Sign(const CBLSSecretKey& key);
     bool CheckSignature(const CBLSPublicKey& pubKey) const;
     bool IsValid(bool useVotingKey) const;
+    /**
+     * Check a vote whose governance object is unknown. It isn't known yet which key the vote needs, so both are allowed
+     * for funding votes. The vote is checked again when the object arrives.
+     */
+    bool IsValidForUnknownParent() const;
     void Relay(CConnman& connman) const;
 
     const COutPoint& GetMasternodeOutpoint() const { return masternodeOutpoint; }
