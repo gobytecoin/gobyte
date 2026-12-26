@@ -57,6 +57,11 @@ class CGovernanceVote
 
     friend bool operator<(const CGovernanceVote& vote1, const CGovernanceVote& vote2);
 
+public:
+    // The only valid signatures: compact ECDSA (voting key) and BLS (operator key)
+    static constexpr size_t COMPACT_SIG_SIZE = 65;
+    static constexpr size_t BLS_SIG_SIZE = 96;
+
 private:
     bool fValid;     //if the vote is currently valid / counted
     bool fSynced;    //if we've sent this to our peers
@@ -126,7 +131,14 @@ public:
         READWRITE(nVoteSignal);
         READWRITE(nTime);
         if (!(s.GetType() & SER_GETHASH)) {
-            READWRITE(vchSig);
+            if (ser_action.ForRead() && (s.GetType() & SER_NETWORK)) {
+                READWRITE(LIMITED_BYTES(vchSig, BLS_SIG_SIZE));
+                if (vchSig.size() != COMPACT_SIG_SIZE && vchSig.size() != BLS_SIG_SIZE) {
+                    throw std::ios_base::failure("Bad governance vote signature size");
+                }
+            } else {
+                READWRITE(vchSig);
+            }
         }
         if (ser_action.ForRead())
             UpdateHash();
