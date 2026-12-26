@@ -109,4 +109,30 @@ BOOST_AUTO_TEST_CASE(message_sizes)
     BOOST_CHECK_THROW(UnserializeBatchedSigShares(too_many_batches), std::ios_base::failure);
 }
 
+BOOST_AUTO_TEST_CASE(share_map_size)
+{
+    SigShareMap<int> map;
+    const uint256 a = uint256S("a"), b = uint256S("b");
+    for (uint16_t i = 0; i < 5; i++) {
+        BOOST_CHECK(map.Add({a, i}, i));
+        BOOST_CHECK(!map.Add({a, i}, i));
+        BOOST_CHECK(map.Add({b, i}, i));
+    }
+    map.GetOrAdd({b, 1}) = 7;
+    BOOST_CHECK_EQUAL(map.Size(), 10U);
+    map.GetOrAdd({b, 9}) = 7;
+    BOOST_CHECK_EQUAL(map.Size(), 11U);
+    map.Erase({a, 0});
+    map.Erase({a, 0});
+    BOOST_CHECK_EQUAL(map.Size(), 10U);
+    map.EraseIf([](const SigShareKey& k, int v) { return v == 7; });
+    BOOST_CHECK_EQUAL(map.Size(), 8U);
+    map.EraseAllForSignHash(a);
+    map.EraseAllForSignHash(a);
+    BOOST_CHECK_EQUAL(map.Size(), 4U);
+    map.Clear();
+    BOOST_CHECK_EQUAL(map.Size(), 0U);
+    BOOST_CHECK(map.Empty());
+}
+
 BOOST_AUTO_TEST_SUITE_END()
