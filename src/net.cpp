@@ -1498,18 +1498,20 @@ bool CConnman::GenerateSelectSet(std::set<SOCKET>& recv_set, std::set<SOCKET>& s
     {
         LOCK(cs_vNodes);
         for (CNode* pnode : vNodes) {
-            bool select_recv = !pnode->fHasRecvData;
+            bool select_recv = !pnode->fHasRecvData && !pnode->fPauseRecv;
             bool select_send = !pnode->fCanSendData;
 
             LOCK(pnode->cs_hSocket);
             if (pnode->hSocket == INVALID_SOCKET)
                 continue;
 
-            error_set.insert(pnode->hSocket);
             if (select_send) {
                 send_set.insert(pnode->hSocket);
             }
             if (select_recv) {
+                // Only wait for errors if we also want to receive. For select(), TCP urgent data is an exceptional condition,
+                // and SocketHandler() then receives data even if the peer is paused.
+                error_set.insert(pnode->hSocket);
                 recv_set.insert(pnode->hSocket);
             }
         }
