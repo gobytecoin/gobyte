@@ -87,27 +87,22 @@ time this feature is activated will diverge from the rest of the network.
 DKG Data Sharing
 ----------------
 Quorum resilience has been improved by enabling masternodes to request DKG data
-from other quorum members. This allows GoByte Platform to obtain required
-information while also making it possible for corrupted masternodes to recover
-the DKG data they need to participate in quorums they are part of. Details are
-provided in [DIP-0021](https://github.com/dashpay/dips/blob/master/dip-0021.md).
+from other quorum members. This makes it possible for corrupted masternodes to
+recover the DKG data they need to participate in quorums they are part of.
+Details are provided in [DIP-0021](https://github.com/dashpay/dips/blob/master/dip-0021.md).
 
-Platform support
-----------------
-Support for GoByte Platform has been expanded through the addition of a new
-quorum type `LLMQ_100_67`, several RPCs, and a way to limit Platform RPC access
-to a subset of allowed RPCs, specifically:
+Dash Platform
+-------------
+GoByte doesn't use Dash Platform. The quorum type `LLMQ_100_67`, which Dash 0.17
+added for it, is therefore not part of this release. The RPCs that came with it
+are, and so is the restricted RPC user (`-platform-user`). On a masternode, this
+user can only call:
 - `getbestblockhash`
 - `getbestchainlock`
 - `getblockcount`
 - `getblockhash`
-- `quorum sign` (for platform quorums only)
 - `quorum verify`
 - `verifyislock`
-
-These changes provide necessary Platform capabilities while maximizing the
-isolation between Core and Platform. New quorum type will be activated using
-the same bit 6 introduced to activate new opcodes.
 
 BLS update
 ----------
