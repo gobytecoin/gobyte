@@ -196,7 +196,6 @@ bool CGovernanceObject::ProcessVote(CNode* pfrom,
              << ", vote hash = " << vote.GetHash().ToString();
         LogPrintf("%s\n", ostr.str());
         exception = CGovernanceException(ostr.str(), GOVERNANCE_EXCEPTION_PERMANENT_ERROR, 20);
-        governance.AddInvalidVote(vote);
         return false;
     }
 
