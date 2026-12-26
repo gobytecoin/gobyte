@@ -128,6 +128,9 @@ protected:
     bool eventFilter(QObject* object, QEvent* event);
 
 private:
+    // Tell the user that payment requests are switched off
+    void showUnsupportedPaymentRequest();
+
     static bool readPaymentRequestFromFile(const QString& filename, PaymentRequestPlus& request);
     bool processPaymentRequest(const PaymentRequestPlus& request, SendCoinsRecipient& recipient);
     void fetchRequest(const QUrl& url);
