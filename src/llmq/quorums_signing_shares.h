@@ -72,6 +72,14 @@ public:
     }
 };
 
+// Limits for the vectors in the signing messages. Larger ones are refused before they are read into memory.
+static constexpr size_t MAX_MSGS_CNT_QSIGSESANN = 100;
+static constexpr size_t MAX_MSGS_CNT_QGETSIGSHARES = 200;
+static constexpr size_t MAX_MSGS_CNT_QSIGSHARESINV = 200;
+// 400 is the maximum quorum size, so this is also the maximum number of sigs we need to support
+static constexpr size_t MAX_MSGS_TOTAL_BATCHED_SIGS = 400;
+static constexpr size_t MAX_MSGS_SIG_SHARES = 32;
+
 // Nodes will first announce a signing session with a sessionId to be used in all future P2P messages related to that
 // session. We locally keep track of the mapping for each node. We also assign new sessionIds for outgoing sessions
 // and send QSIGSESANN messages appropriately. All values except the max value for uint32_t are valid as sessionId
@@ -114,6 +122,9 @@ public:
 
         READWRITE(VARINT(sessionId));
         READWRITE(COMPACTSIZE(invSize));
+        if (invSize > MAX_MSGS_TOTAL_BATCHED_SIGS) {
+            throw std::ios_base::failure("CSigSharesInv size too large");
+        }
         READWRITE(AUTOBITSET(inv, (size_t)invSize));
     }
 
@@ -141,11 +152,14 @@ public:
     inline void SerializationOp(Stream& s, Operation ser_action)
     {
         READWRITE(VARINT(sessionId));
-        READWRITE(sigShares);
+        READWRITE(LIMITED_VECTOR(sigShares, MAX_MSGS_TOTAL_BATCHED_SIGS));
     }
 
     std::string ToInvString() const;
 };
+
+/** Read the batches of a QBSIGSHARES message. Throws if they have more than MAX_MSGS_TOTAL_BATCHED_SIGS shares together. */
+std::vector<CBatchedSigShares> UnserializeBatchedSigShares(CDataStream& vRecv);
 
 template<typename T>
 class SigShareMap
@@ -362,16 +376,8 @@ class CSigSharesManager : public CRecoveredSigsListener
     static const int64_t SESSION_NEW_SHARES_TIMEOUT = 60;
     static const int64_t SIG_SHARE_REQUEST_TIMEOUT = 5;
 
-    // we try to keep total message size below 10k
-    const size_t MAX_MSGS_CNT_QSIGSESANN = 100;
-    const size_t MAX_MSGS_CNT_QGETSIGSHARES = 200;
-    const size_t MAX_MSGS_CNT_QSIGSHARESINV = 200;
-    // 400 is the maximum quorum size, so this is also the maximum number of sigs we need to support
-    const size_t MAX_MSGS_TOTAL_BATCHED_SIGS = 400;
-
     const int64_t EXP_SEND_FOR_RECOVERY_TIMEOUT = 2000;
     const int64_t MAX_SEND_FOR_RECOVERY_TIMEOUT = 10000;
-    const size_t MAX_MSGS_SIG_SHARES = 32;
 
 private:
     CCriticalSection cs;

@@ -376,6 +376,7 @@ I ReadVarInt(Stream& is)
 #define COMPACTSIZE(obj) REF(CCompactSize(REF(obj)))
 #define LIMITED_STRING(obj,n) REF(LimitedString< n >(REF(obj)))
 #define LIMITED_BYTES(obj,n) REF(LimitedBytes< n >(REF(obj)))
+#define LIMITED_VECTOR(obj,n) REF(MakeLimitedVector< n >(REF(obj)))
 
 /** 
  * Wrapper for serializing arrays and POD.
@@ -673,6 +674,39 @@ public:
             s.write((char*)bytes.data(), bytes.size());
     }
 };
+
+/** Like LimitedBytes, for vectors of other types */
+template<size_t Limit, typename T>
+class LimitedVector
+{
+protected:
+    std::vector<T>& vec;
+public:
+    explicit LimitedVector(std::vector<T>& _vec) : vec(_vec) {}
+
+    template<typename Stream>
+    void Unserialize(Stream& s)
+    {
+        vec.clear();
+        size_t size = ReadCompactSize(s);
+        if (size > Limit) {
+            throw std::ios_base::failure("Vector size too large");
+        }
+        while (vec.size() < size) {
+            vec.emplace_back();
+            s >> vec.back();
+        }
+    }
+
+    template<typename Stream>
+    void Serialize(Stream& s) const
+    {
+        s << vec;
+    }
+};
+
+template<size_t Limit, typename T>
+LimitedVector<Limit, T> MakeLimitedVector(std::vector<T>& vec) { return LimitedVector<Limit, T>(vec); }
 
 template<typename I>
 CVarInt<I> WrapVarInt(I& n) { return CVarInt<I>(n); }
