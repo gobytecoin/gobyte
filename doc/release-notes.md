@@ -63,12 +63,6 @@ A `getdata` message with an unknown type was never removed from the queue of the
 used a whole CPU core until the peer disconnected. Any peer could cause this. Unknown types are now
 dropped. (gobyte#111)
 
-Security: InstantSend locks with an invalid signature were accepted
--------------------------------------------------------------------
-Nodes did not reject every InstantSend lock with an invalid signature. Any peer could use this to crash a
-node, or to block a payment with a lock that no masternode had signed. Such locks are now rejected, and
-the peer that sent them is penalized. (gobyte#153)
-
 Security: limits for messages from other nodes
 ----------------------------------------------
 Several problems that Bitcoin and Dash have fixed are now fixed here too (gobyte#161):
@@ -83,6 +77,12 @@ Several problems that Bitcoin and Dash have fixed are now fixed here too (gobyte
 - Masternodes: a peer could announce any number of signing sessions, and two parts of the code used
   shared data without a lock, which could crash the node. (Dash Core #7351, #7820, #4054)
 - Masternodes stopped responding if a quorum had only one or two members. (Dash Core #4796)
+
+Security: InstantSend locks with an invalid signature were accepted
+-------------------------------------------------------------------
+Nodes did not reject every InstantSend lock with an invalid signature. Any peer could use this to crash a
+node, or to block a payment with a lock that no masternode had signed. Such locks are now rejected, and
+the peer that sent them is penalized. (gobyte#153)
 
 Consensus: negative transaction versions are rejected
 -----------------------------------------------------
