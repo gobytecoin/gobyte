@@ -56,6 +56,8 @@
 #include <statsd_client.h>
 #include <deque>
 
+#include <boost/optional.hpp>
+
 #if defined(NDEBUG)
 #error "GoByte Core cannot be compiled without assertions."
 #endif
@@ -456,10 +458,16 @@ void PushNodeVersion(CNode* pnode, CConnman* connman, int64_t nTime)
 
 // Returns a bool indicating whether we requested this block.
 // Also used if a block was /not/ received and timed out or started with another peer
-bool MarkBlockAsReceived(const uint256& hash) EXCLUSIVE_LOCKS_REQUIRED(cs_main)
+// If "from_peer" is specified, then only remove the block if it is in flight from that peer (to avoid one peer's network
+// traffic from affecting another's state).
+bool MarkBlockAsReceived(const uint256& hash, boost::optional<NodeId> from_peer) EXCLUSIVE_LOCKS_REQUIRED(cs_main)
 {
     std::map<uint256, std::pair<NodeId, std::list<QueuedBlock>::iterator>>::iterator itInFlight = mapBlocksInFlight.find(hash);
     if (itInFlight != mapBlocksInFlight.end()) {
+        if (from_peer && itInFlight->second.first != *from_peer) {
+            // Block was requested by another peer
+            return false;
+        }
         CNodeState* state = State(itInFlight->second.first);
         assert(state != nullptr);
         state->nBlocksInFlightValidHeaders -= itInFlight->second.second->fValidatedHeaders;
@@ -497,7 +505,7 @@ bool MarkBlockAsInFlight(NodeId nodeid, const uint256& hash, const CBlockIndex* 
     }
 
     // Make sure it's not listed somewhere already.
-    MarkBlockAsReceived(hash);
+    MarkBlockAsReceived(hash, boost::none);
 
     std::list<QueuedBlock>::iterator it = state->vBlocksInFlight.insert(state->vBlocksInFlight.end(),
         {hash, pindex, pindex != nullptr, std::unique_ptr<PartiallyDownloadedBlock>(pit ? new PartiallyDownloadedBlock(&mempool) : nullptr)});
@@ -3098,7 +3106,7 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
                     PartiallyDownloadedBlock& partialBlock = *(*queuedBlockIt)->partialBlock;
                     ReadStatus status = partialBlock.InitData(cmpctblock, vExtraTxnForCompact);
                     if (status == READ_STATUS_INVALID) {
-                        MarkBlockAsReceived(pindex->GetBlockHash()); // Reset in-flight state in case of whitelist
+                        MarkBlockAsReceived(pindex->GetBlockHash(), pfrom->GetId()); // Reset in-flight state in case of whitelist
                         Misbehaving(pfrom->GetId(), 100, strprintf("Peer %d sent us invalid compact block", pfrom->GetId()));
                         return true;
                     } else if (status == READ_STATUS_FAILED) {
@@ -3190,6 +3198,11 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
             ProcessNewBlock(chainparams, pblock, /*fForceProcessing=*/true, &fNewBlock, &block_hash);
             if (fNewBlock) {
                 pfrom->nLastBlockTime = GetTime();
+                // In case this block came from a different peer than we requested
+                // from, we can erase the block request now anyway (as we just stored
+                // this block to disk).
+                LOCK(cs_main);
+                MarkBlockAsReceived(block_hash, boost::none);
             } else {
                 LOCK(cs_main);
                 mapBlockSource.erase(block_hash);
@@ -3200,7 +3213,7 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
                 // process from some other peer.  We do this after calling
                 // ProcessNewBlock so that a malleated cmpctblock announcement
                 // can't be used to interfere with block relay.
-                MarkBlockAsReceived(block_hash);
+                MarkBlockAsReceived(block_hash, boost::none);
             }
         }
         return true;
@@ -3226,7 +3239,7 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
             PartiallyDownloadedBlock& partialBlock = *it->second.second->partialBlock;
             ReadStatus status = partialBlock.FillBlock(*pblock, resp.txn);
             if (status == READ_STATUS_INVALID) {
-                MarkBlockAsReceived(resp.blockhash); // Reset in-flight state in case of whitelist
+                MarkBlockAsReceived(resp.blockhash, pfrom->GetId()); // Reset in-flight state in case of whitelist
                 Misbehaving(pfrom->GetId(), 100, strprintf("Peer %d sent us invalid compact block/non-matching block transactions", pfrom->GetId()));
                 return true;
             } else if (status == READ_STATUS_FAILED) {
@@ -3252,7 +3265,7 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
                 // though the block was successfully read, and rely on the
                 // handling in ProcessNewBlock to ensure the block index is
                 // updated, reject messages go out, etc.
-                MarkBlockAsReceived(resp.blockhash); // it is now an empty pointer
+                MarkBlockAsReceived(resp.blockhash, pfrom->GetId()); // it is now an empty pointer
                 fBlockRead = true;
                 // mapBlockSource is only used for sending reject messages and DoS scores,
                 // so the race between here and cs_main in ProcessNewBlock is fine.
@@ -3274,6 +3287,11 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
             ProcessNewBlock(chainparams, pblock, /*fForceProcessing=*/true, &fNewBlock, &block_hash);
             if (fNewBlock) {
                 pfrom->nLastBlockTime = GetTime();
+                // In case this block came from a different peer than we requested
+                // from, we can erase the block request now anyway (as we just stored
+                // this block to disk).
+                LOCK(cs_main);
+                MarkBlockAsReceived(block_hash, boost::none);
             } else {
                 LOCK(cs_main);
                 mapBlockSource.erase(block_hash);
@@ -3320,7 +3338,8 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
             LOCK(cs_main);
             // Also always process if we requested the block explicitly, as we may
             // need it even though it is not a candidate for a new best tip.
-            forceProcessing |= MarkBlockAsReceived(hash);
+            forceProcessing |= mapBlocksInFlight.count(hash) != 0;
+            MarkBlockAsReceived(hash, pfrom->GetId());
             // mapBlockSource is only used for sending reject messages and DoS scores,
             // so the race between here and cs_main in ProcessNewBlock is fine.
             mapBlockSource.emplace(hash, std::make_pair(pfrom->GetId(), true));
@@ -3329,6 +3348,11 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
         ProcessNewBlock(chainparams, pblock, forceProcessing, &fNewBlock, &hash);
         if (fNewBlock) {
             pfrom->nLastBlockTime = GetTime();
+            // In case this block came from a different peer than we requested
+            // from, we can erase the block request now anyway (as we just stored
+            // this block to disk).
+            LOCK(cs_main);
+            MarkBlockAsReceived(hash, boost::none);
         } else {
             LOCK(cs_main);
             mapBlockSource.erase(hash);
