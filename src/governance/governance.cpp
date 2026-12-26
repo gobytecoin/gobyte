@@ -107,7 +107,21 @@ void CGovernanceManager::ProcessMessage(CNode* pfrom, const std::string& strComm
 
         vRecv >> nProp;
 
-        vRecv >> filter;
+        try {
+            vRecv >> filter;
+        } catch (const std::ios_base::failure& e) {
+            // The general handler for these errors doesn't punish the peer
+            LogPrint(BCLog::GOBJECT, "MNGOVERNANCESYNC -- malformed filter: %s, peer=%d\n", e.what(), pfrom->GetId());
+            LOCK(cs_main);
+            Misbehaving(pfrom->GetId(), 100);
+            return;
+        }
+        if (!filter.IsWithinSizeConstraints()) {
+            // The filter is applied to every vote, so the number of hash functions has to be limited too
+            LOCK(cs_main);
+            Misbehaving(pfrom->GetId(), 100);
+            return;
+        }
         filter.UpdateEmptyFull();
 
         if (nProp == uint256()) {

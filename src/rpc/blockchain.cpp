@@ -910,7 +910,11 @@ UniValue getmerkleblocks(const JSONRPCRequest& request)
     CBloomFilter filter;
     std::string strFilter = request.params[0].get_str();
     CDataStream ssBloomFilter(ParseHex(strFilter), SER_NETWORK, PROTOCOL_VERSION);
-    ssBloomFilter >> filter;
+    try {
+        ssBloomFilter >> filter;
+    } catch (const std::ios_base::failure& e) {
+        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Filter is not within size constraints or malformed: %s", e.what()));
+    }
     if (!filter.IsWithinSizeConstraints()) {
         throw JSONRPCError(RPC_INVALID_PARAMETER, "Filter is not within size constraints");
     }
