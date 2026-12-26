@@ -634,6 +634,12 @@ void CSigSharesManager::AddPendingIncomingSigShare(NodeId nodeId, CSigSharesNode
         // No penalty, honest nodes can send many shares at once too
         LogPrint(BCLog::LLMQ_SIGS, "CSigSharesManager::%s -- too many pending sig shares, dropping one. count=%d, total=%d, node=%d\n", __func__,
             nodeState.pendingIncomingSigShares.Size(), total, nodeId);
+        // Let us request it again, from this node or from another one
+        sigSharesRequested.Erase(sigShare.GetKey());
+        auto session = nodeState.GetSessionBySignHash(sigShare.GetSignHash());
+        if (session && sigShare.quorumMember < session->announced.inv.size()) {
+            session->announced.Set(sigShare.quorumMember, true);
+        }
         return;
     }
     nodeState.pendingIncomingSigShares.Add(sigShare.GetKey(), sigShare);

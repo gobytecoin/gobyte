@@ -478,6 +478,24 @@ void CSigningManager::ProcessMessage(CNode* pfrom, const std::string& strCommand
 void CSigningManager::ProcessMessageRecoveredSig(CNode* pfrom, const std::shared_ptr<const CRecoveredSig>& recoveredSig)
 {
     {
+        // The signatures are verified by a single thread, which can be slower than the peers. Drop what is too much, without
+        // a penalty, because honest peers can send many at once too. This happens before the request is erased, so that we can
+        // still get the signature from another peer.
+        LOCK(cs);
+        size_t total = 0;
+        for (const auto& p : pendingRecoveredSigs) {
+            total += p.second.size();
+        }
+        auto it = pendingRecoveredSigs.find(pfrom->GetId());
+        const size_t count = it != pendingRecoveredSigs.end() ? it->second.size() : 0;
+        if (count >= MAX_PENDING_RECSIGS_PER_NODE || total >= MAX_PENDING_RECSIGS_TOTAL) {
+            LogPrint(BCLog::LLMQ, "CSigningManager::%s -- too many pending recovered sigs, dropping one. count=%d, total=%d, node=%d\n", __func__,
+                count, total, pfrom->GetId());
+            return;
+        }
+    }
+
+    {
         LOCK(cs_main);
         EraseObjectRequest(pfrom->GetId(), CInv(MSG_QUORUM_RECOVERED_SIG, recoveredSig->GetHash()));
     }
@@ -508,19 +526,7 @@ void CSigningManager::ProcessMessageRecoveredSig(CNode* pfrom, const std::shared
         return;
     }
 
-    // The signatures are verified by a single thread, which can be slower than the peers. Drop what is too much, without
-    // a penalty, because honest peers can send many at once too.
-    size_t total = 0;
-    for (const auto& p : pendingRecoveredSigs) {
-        total += p.second.size();
-    }
-    auto& pending = pendingRecoveredSigs[pfrom->GetId()];
-    if (pending.size() >= MAX_PENDING_RECSIGS_PER_NODE || total >= MAX_PENDING_RECSIGS_TOTAL) {
-        LogPrint(BCLog::LLMQ, "CSigningManager::%s -- too many pending recovered sigs, dropping one. count=%d, total=%d, node=%d\n", __func__,
-            pending.size(), total, pfrom->GetId());
-        return;
-    }
-    pending.emplace_back(recoveredSig);
+    pendingRecoveredSigs[pfrom->GetId()].emplace_back(recoveredSig);
 }
 
 bool CSigningManager::PreVerifyRecoveredSig(const CRecoveredSig& recoveredSig, bool& retBan)
