@@ -45,6 +45,14 @@ jobs:
         with:
           name: ${{ inputs.bundle-key }}
 
+      - name: Manage releases cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: inputs.build-target == 'linux64'
+        with:
+          path: |
+            releases
+          key: releases-${{ hashFiles('ci/test/00_setup_env_native_qt5.sh', 'test/get_previous_releases.py') }}
+
       - name: Run functional tests
         id: test
         timeout-minutes: 120
