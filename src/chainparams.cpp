@@ -320,26 +320,6 @@ static Consensus::LLMQParams llmq400_85 = {
     .recoveryMembers = 100,
 };
 
-// Used for Platform
-static Consensus::LLMQParams llmq100_67 = {
-    .type = Consensus::LLMQ_100_67,
-    .name = "llmq_100_67",
-    .size = 100,
-    .minSize = 80,
-    .threshold = 67,
-
-    .dkgInterval = 24, // one DKG per hour
-    .dkgPhaseBlocks = 2,
-    .dkgMiningWindowStart = 10, // dkgPhaseBlocks * 5 = after finalization
-    .dkgMiningWindowEnd = 18,
-    .dkgBadVotesThreshold = 80,
-
-    .signingActiveQuorumCount = 24, // a full day worth of LLMQs
-
-    .keepOldConnections = 25,
-    .recoveryMembers = 50,
-};
-
 
 /**
  * Main network
@@ -441,7 +421,7 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_REALLOC].nThresholdMin = 2420;   // 60% of 4032
         consensus.vDeployments[Consensus::DEPLOYMENT_REALLOC].nFalloffCoeff = 5;      // this corresponds to 10 periods
 
-        // Deployment of DIP0020, DIP0021 and LLMQ_100_67 quorums
+        // Deployment of DIP0020 and DIP0021
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].bit = 6;
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nStartTime = 1775001600; // April 1st, 2026
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nTimeout = 1814400000;   // July 1st, 2027
@@ -509,10 +489,9 @@ public:
         consensus.llmqs[Consensus::LLMQ_50_60] = llmq50_60;
         consensus.llmqs[Consensus::LLMQ_400_60] = llmq400_60;
         consensus.llmqs[Consensus::LLMQ_400_85] = llmq400_85;
-        consensus.llmqs[Consensus::LLMQ_100_67] = llmq100_67;
         consensus.llmqTypeChainLocks = Consensus::LLMQ_400_60;
         consensus.llmqTypeInstantSend = Consensus::LLMQ_50_60;
-        consensus.llmqTypePlatform = Consensus::LLMQ_100_67;
+        consensus.llmqTypePlatform = Consensus::LLMQ_NONE;
 
         // Masternode reset. The height isn't set yet, so it never becomes active.
         consensus.llmqs[Consensus::LLMQ_12_67] = llmq12_67;
@@ -662,8 +641,8 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_REALLOC].nThresholdMin = 60;   // 60% of 100
         consensus.vDeployments[Consensus::DEPLOYMENT_REALLOC].nFalloffCoeff = 5;    // this corresponds to 10 periods
 
-        // Deployment of DIP0020, DIP0021 and LLMQ_100_67 quorums. 0.16 nodes can't follow the chain after this, so
-        // it starts later than the other deployments.
+        // Deployment of DIP0020 and DIP0021. 0.16 nodes can't follow the chain after this, so it starts later than the
+        // other deployments.
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].bit = 6;
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nStartTime = 1800000000;     // January 15th, 2027
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nTimeout = 999999999999ULL; // infinite
@@ -717,10 +696,9 @@ public:
         consensus.llmqs[Consensus::LLMQ_50_60] = llmq50_60;
         consensus.llmqs[Consensus::LLMQ_400_60] = llmq400_60;
         consensus.llmqs[Consensus::LLMQ_400_85] = llmq400_85;
-        consensus.llmqs[Consensus::LLMQ_100_67] = llmq100_67;
         consensus.llmqTypeChainLocks = Consensus::LLMQ_DEVNET;
         consensus.llmqTypeInstantSend = Consensus::LLMQ_DEVNET;
-        consensus.llmqTypePlatform = Consensus::LLMQ_100_67;
+        consensus.llmqTypePlatform = Consensus::LLMQ_NONE;
 
         // Masternode reset. 0.16 nodes can't follow the chain after this.
         consensus.llmqs[Consensus::LLMQ_12_67] = llmq12_67;
@@ -847,7 +825,7 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_REALLOC].nThresholdMin = 60;   // 60% of 100
         consensus.vDeployments[Consensus::DEPLOYMENT_REALLOC].nFalloffCoeff = 5;    // this corresponds to 10 periods
 
-        // Deployment of DIP0020, DIP0021 and LLMQ_100_67 quorums
+        // Deployment of DIP0020 and DIP0021
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].bit = 6;
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nStartTime = 1775001600; // April 1st, 2026
         consensus.vDeployments[Consensus::DEPLOYMENT_DIP0020].nTimeout = 1814400000;   // July 1st, 2027
@@ -903,10 +881,9 @@ public:
         consensus.llmqs[Consensus::LLMQ_50_60] = llmq50_60;
         consensus.llmqs[Consensus::LLMQ_400_60] = llmq400_60;
         consensus.llmqs[Consensus::LLMQ_400_85] = llmq400_85;
-        consensus.llmqs[Consensus::LLMQ_100_67] = llmq100_67;
         consensus.llmqTypeChainLocks = Consensus::LLMQ_50_60;
         consensus.llmqTypeInstantSend = Consensus::LLMQ_50_60;
-        consensus.llmqTypePlatform = Consensus::LLMQ_100_67;
+        consensus.llmqTypePlatform = Consensus::LLMQ_NONE;
 
         fDefaultConsistencyChecks = false;
         fRequireStandard = false;

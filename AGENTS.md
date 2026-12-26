@@ -289,8 +289,7 @@ GoByte Components
 │   ├── Masternodes (infrastructure)
 │   │   ├── LLMQ (quorum infrastructure)
 │   │   │   ├── InstantSend (transaction locking)
-│   │   │   ├── ChainLocks (block finality)
-│   │   │   └── Platform quorum type (LLMQ_100_67, defined in chain params)
+│   │   │   └── ChainLocks (block finality)
 │   │   ├── CoinJoin (coin mixing)
 │   │   └── Governance voting
 │   └── Spork system (feature control)
