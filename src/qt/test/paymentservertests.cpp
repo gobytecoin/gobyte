@@ -20,6 +20,7 @@
 #include <openssl/x509_vfy.h>
 
 #include <QFileOpenEvent>
+#include <QSignalSpy>
 #include <QTemporaryFile>
 
 X509 *parse_b64der_cert(const char* cert_data)
@@ -38,30 +39,53 @@ X509 *parse_b64der_cert(const char* cert_data)
 
 static SendCoinsRecipient handleRequest(PaymentServer* server, std::vector<unsigned char>& data)
 {
-    RecipientCatcher sigCatcher;
-    QObject::connect(server, SIGNAL(receivedPaymentRequest(SendCoinsRecipient)),
-        &sigCatcher, SLOT(getRecipient(SendCoinsRecipient)));
+    // The server doesn't open payment requests anymore, see paymentRequestsAreRefused()
+    SendCoinsRecipient recipient;
+    recipient.paymentRequest.parse(QByteArray((const char*)data.data(), data.size()));
+    return recipient;
+}
 
-    // Write data to a temp file:
+void PaymentServerTests::paymentRequestsAreRefused()
+{
+    SelectParams(CBaseChainParams::MAIN);
+    auto node = interfaces::MakeNode();
+    OptionsModel optionsModel(*node);
+    PaymentServer server(nullptr, false);
+    server.setOptionsModel(&optionsModel);
+    server.uiReady();
+
+    RecipientCatcher sigCatcher;
+    QObject::connect(&server, SIGNAL(receivedPaymentRequest(SendCoinsRecipient)),
+        &sigCatcher, SLOT(getRecipient(SendCoinsRecipient)));
+    QSignalSpy messages(&server, SIGNAL(message(QString, QString, unsigned int)));
+
+    // A valid payment request in a file
+    std::vector<unsigned char> data = DecodeBase64(paymentrequest1_cert1_BASE64);
     QTemporaryFile f;
     f.open();
     f.write((const char*)data.data(), data.size());
     f.close();
-
-    // Create a QObject, install event filter from PaymentServer
-    // and send a file open event to the object
     QObject object;
-    object.installEventFilter(server);
+    object.installEventFilter(&server);
     QFileOpenEvent event(f.fileName());
-    // If sending the event fails, this will cause sigCatcher to be empty,
-    // which will lead to a test failure anyway.
     QCoreApplication::sendEvent(&object, &event);
+    QCOMPARE(messages.count(), 1);
 
-    QObject::disconnect(server, SIGNAL(receivedPaymentRequest(SendCoinsRecipient)),
-        &sigCatcher, SLOT(getRecipient(SendCoinsRecipient)));
+    // A link that has only a payment request
+    server.handleURIOrFile("gobyte:?r=https://example.com/request");
+    QCOMPARE(messages.count(), 2);
+    QVERIFY(sigCatcher.recipient.address.isEmpty());
+    QVERIFY(!sigCatcher.recipient.paymentRequest.IsInitialized());
 
-    // Return results from sigCatcher
-    return sigCatcher.recipient;
+    // Links with an address work, with and without a payment request
+    const QString address("GewR828i8iGMafP4LPNZGjpFebZtv3hdCw");
+    server.handleURIOrFile("gobyte:" + address + "?amount=2&r=https://example.com/request");
+    QCOMPARE(sigCatcher.recipient.address, address);
+    QCOMPARE(sigCatcher.recipient.amount, CAmount(2 * COIN));
+    QVERIFY(!sigCatcher.recipient.paymentRequest.IsInitialized());
+    server.handleURIOrFile("gobyte:" + address + "?amount=3");
+    QCOMPARE(sigCatcher.recipient.amount, CAmount(3 * COIN));
+    QCOMPARE(messages.count(), 2);
 }
 
 void PaymentServerTests::paymentServerTests()
@@ -134,11 +158,8 @@ void PaymentServerTests::paymentServerTests()
     // These tests require us to bypass the following normal client execution flow
     // shown below to be able to explicitly just trigger a certain condition!
     //
-    // handleRequest()
-    // -> PaymentServer::eventFilter()
-    //   -> PaymentServer::handleURIOrFile()
-    //     -> PaymentServer::readPaymentRequestFromFile()
-    //       -> PaymentServer::processPaymentRequest()
+    // PaymentServer::readPaymentRequestFromFile()
+    // -> PaymentServer::processPaymentRequest()
 
     // Contains a testnet paytoaddress, so payment request network doesn't match client network:
     data = DecodeBase64(paymentrequest1_cert2_BASE64);
