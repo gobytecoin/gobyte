@@ -720,6 +720,11 @@ bool CDeterministicMNManager::BuildNewListFromBlock(const CBlock& block, const C
 
     DecreasePoSePenalties(newList);
 
+    // Before the transactions of this block, so that a ProUpServTx in it already revives its masternode
+    if (nHeight == Params().GetConsensus().nMasternodeResetHeight && !BanInactiveMNs(pindexPrev, newList, _state, debugLogs)) {
+        return false;
+    }
+
     // we skip the coinbase
     for (int i = 1; i < (int)block.vtx.size(); i++) {
         const CTransaction& tx = *block.vtx[i];
@@ -953,6 +958,52 @@ void CDeterministicMNManager::DecreasePoSePenalties(CDeterministicMNList& mnList
     for (const auto& proTxHash : toDecrease) {
         mnList.PoSeDecrease(proTxHash);
     }
+}
+
+bool CDeterministicMNManager::BanInactiveMNs(const CBlockIndex* pindexPrev, CDeterministicMNList& mnList, CValidationState& _state, bool debugLogs)
+{
+    AssertLockHeld(cs);
+
+    const auto& consensusParams = Params().GetConsensus();
+    const int nHeight = pindexPrev->nHeight + 1;
+    const int nWindowStart = nHeight - consensusParams.nMasternodeResetWindow;
+
+    // A ProUpServTx that changes nothing leaves no trace in the masternode list, so look for them in the blocks. This
+    // depends only on the chain. Nodes that upgrade within the window or reorganize the chain get the same result.
+    if (updatedMNsBeforeReset.first != pindexPrev->GetBlockHash()) {
+        std::set<uint256> updatedMNs;
+        for (const CBlockIndex* pindex = pindexPrev; pindex != nullptr && pindex->nHeight >= nWindowStart; pindex = pindex->pprev) {
+            CBlock block;
+            if (!ReadBlockFromDisk(block, pindex, consensusParams)) {
+                return _state.Error(strprintf("The masternode reset needs block %s, but it is not on disk. Restart with -reindex", pindex->GetBlockHash().ToString()));
+            }
+            for (const auto& tx : block.vtx) {
+                CProUpServTx proTx;
+                if (tx->nVersion == 3 && tx->nType == TRANSACTION_PROVIDER_UPDATE_SERVICE && GetTxPayload(*tx, proTx)) {
+                    updatedMNs.emplace(proTx.proTxHash);
+                }
+            }
+        }
+        updatedMNsBeforeReset = std::make_pair(pindexPrev->GetBlockHash(), std::move(updatedMNs));
+    }
+
+    int nBanned = 0;
+    const CDeterministicMNList currentList = mnList;
+    currentList.ForEachMN(true, [&](const CDeterministicMNCPtr& dmn) {
+        if (dmn->pdmnState->nRegisteredHeight >= nWindowStart || updatedMNsBeforeReset.second.count(dmn->proTxHash)) {
+            return;
+        }
+        auto newState = std::make_shared<CDeterministicMNState>(*dmn->pdmnState);
+        newState->BanIfNotBanned(nHeight);
+        mnList.UpdateMN(dmn->proTxHash, newState);
+        nBanned++;
+    });
+
+    if (debugLogs) {
+        LogPrintf("CDeterministicMNManager::%s -- masternode reset at height %d: banned %d inactive masternodes, %d stay enabled\n",
+            __func__, nHeight, nBanned, mnList.GetValidMNsCount());
+    }
+    return true;
 }
 
 CDeterministicMNList CDeterministicMNManager::GetListForBlock(const CBlockIndex* pindex)

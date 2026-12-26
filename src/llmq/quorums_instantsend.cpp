@@ -445,13 +445,24 @@ void CInstantSendManager::InterruptWorkerThread()
     workInterrupt();
 }
 
+// The quorums of the masternode reset are used as soon as one of them can sign
+static Consensus::LLMQType GetInstantSendLLMQType()
+{
+    const auto& consensusParams = Params().GetConsensus();
+    if (consensusParams.IsMasternodeResetActive(WITH_LOCK(cs_main, return chainActive.Height())) &&
+        CSigningManager::SelectQuorumForSigning(consensusParams.llmqTypeMasternodeReset, uint256()) != nullptr) {
+        return consensusParams.llmqTypeMasternodeReset;
+    }
+    return consensusParams.llmqTypeInstantSend;
+}
+
 void CInstantSendManager::ProcessTx(const CTransaction& tx, bool fRetroactive, const Consensus::Params& params)
 {
     if (!fMasternodeMode || !IsInstantSendEnabled() || !masternodeSync.IsBlockchainSynced()) {
         return;
     }
 
-    auto llmqType = params.llmqTypeInstantSend;
+    const auto llmqType = GetInstantSendLLMQType();
     if (llmqType == Consensus::LLMQ_NONE) {
         return;
     }
@@ -492,7 +503,7 @@ void CInstantSendManager::ProcessTx(const CTransaction& tx, bool fRetroactive, c
 
     // We might have received all input locks before we got the corresponding TX. In this case, we have to sign the
     // islock now instead of waiting for the input locks.
-    TrySignInstantSendLock(tx);
+    TrySignInstantSendLock(tx, llmqType);
 }
 
 bool CInstantSendManager::TrySignInputLocks(const CTransaction& tx, bool fRetroactive, Consensus::LLMQType llmqType)
@@ -669,13 +680,11 @@ void CInstantSendManager::HandleNewInputLockRecoveredSig(const CRecoveredSig& re
         }
     }
 
-    TrySignInstantSendLock(*tx);
+    TrySignInstantSendLock(*tx, recoveredSig.llmqType);
 }
 
-void CInstantSendManager::TrySignInstantSendLock(const CTransaction& tx)
+void CInstantSendManager::TrySignInstantSendLock(const CTransaction& tx, Consensus::LLMQType llmqType)
 {
-    auto llmqType = Params().GetConsensus().llmqTypeInstantSend;
-
     for (auto& in : tx.vin) {
         auto id = ::SerializeHash(std::make_pair(INPUTLOCK_REQUESTID_PREFIX, in.prevout));
         if (!quorumSigningManager->HasRecoveredSig(llmqType, id, tx.GetHash())) {
@@ -827,15 +836,14 @@ bool CInstantSendManager::ProcessPendingInstantSendLocks()
         return false;
     }
 
-    auto llmqType = Params().GetConsensus().llmqTypeInstantSend;
+    const auto llmqType = GetInstantSendLLMQType();
+    // Around the masternode reset, an honest peer can send us locks of the other quorum type
+    const auto& consensusParams = Params().GetConsensus();
+    const auto llmqTypeOther = llmqType == consensusParams.llmqTypeInstantSend ? consensusParams.llmqTypeMasternodeReset : consensusParams.llmqTypeInstantSend;
     auto dkgInterval = Params().GetConsensus().llmqs.at(llmqType).dkgInterval;
 
-    // First check against the current active set and don't ban
-    auto badISLocks = ProcessPendingInstantSendLocks(0, pend, false);
-    if (!badISLocks.empty()) {
-        LogPrintf("CInstantSendManager::%s -- doing verification on old active set\n", __func__);
-
-        // filter out valid IS locks from "pend"
+    // filter out valid IS locks from "pend"
+    auto keepBadISLocks = [&pend](const std::unordered_set<uint256>& badISLocks) {
         for (auto it = pend.begin(); it != pend.end();) {
             if (!badISLocks.count(it->first)) {
                 it = pend.erase(it);
@@ -843,17 +851,32 @@ bool CInstantSendManager::ProcessPendingInstantSendLocks()
                 ++it;
             }
         }
+    };
+
+    // First check against the current active set and don't ban
+    bool fHaveQuorums{false};
+    for (const auto type : {llmqType, llmqTypeOther}) {
+        if (pend.empty() || type == Consensus::LLMQ_NONE || quorumManager->ScanQuorums(type, 1).empty()) {
+            continue;
+        }
+        fHaveQuorums = true;
+        keepBadISLocks(ProcessPendingInstantSendLocks(type, 0, pend, false));
+    }
+    if (!fHaveQuorums) {
+        return fMoreWork;
+    }
+    if (!pend.empty()) {
+        LogPrintf("CInstantSendManager::%s -- doing verification on old active set\n", __func__);
+
         // Now check against the previous active set and perform banning if this fails
-        ProcessPendingInstantSendLocks(dkgInterval, pend, true);
+        ProcessPendingInstantSendLocks(llmqType, dkgInterval, pend, true);
     }
 
     return fMoreWork;
 }
 
-std::unordered_set<uint256> CInstantSendManager::ProcessPendingInstantSendLocks(int signOffset, const std::unordered_map<uint256, std::pair<NodeId, CInstantSendLockPtr>, StaticSaltedHasher>& pend, bool ban)
+std::unordered_set<uint256> CInstantSendManager::ProcessPendingInstantSendLocks(Consensus::LLMQType llmqType, int signOffset, const std::unordered_map<uint256, std::pair<NodeId, CInstantSendLockPtr>, StaticSaltedHasher>& pend, bool ban)
 {
-    auto llmqType = Params().GetConsensus().llmqTypeInstantSend;
-
     CBLSBatchVerifier<NodeId, uint256> batchVerifier(false, true, 8);
     std::unordered_map<uint256, CRecoveredSig> recSigs;
 
@@ -1193,15 +1216,24 @@ void CInstantSendManager::RemoveConflictedTx(const CTransaction& tx)
     }
 }
 
+// The lock doesn't tell which quorum type signed it, it can be from before or after the masternode reset
+static void TruncateInstantSendRecoveredSig(const uint256& id)
+{
+    const auto& consensusParams = Params().GetConsensus();
+    quorumSigningManager->TruncateRecoveredSig(consensusParams.llmqTypeInstantSend, id);
+    if (consensusParams.llmqTypeMasternodeReset != Consensus::LLMQ_NONE) {
+        quorumSigningManager->TruncateRecoveredSig(consensusParams.llmqTypeMasternodeReset, id);
+    }
+}
+
 void CInstantSendManager::TruncateRecoveredSigsForInputs(const llmq::CInstantSendLock& islock)
 {
     AssertLockHeld(cs);
-    auto& consensusParams = Params().GetConsensus();
 
     for (auto& in : islock.inputs) {
         auto inputRequestId = ::SerializeHash(std::make_pair(INPUTLOCK_REQUESTID_PREFIX, in));
         inputRequestIds.erase(inputRequestId);
-        quorumSigningManager->TruncateRecoveredSig(consensusParams.llmqTypeInstantSend, inputRequestId);
+        TruncateInstantSendRecoveredSig(inputRequestId);
     }
 }
 
@@ -1243,7 +1275,6 @@ void CInstantSendManager::HandleFullyConfirmedBlock(const CBlockIndex* pindex)
 
     LOCK(cs);
 
-    auto& consensusParams = Params().GetConsensus();
     auto removeISLocks = db.RemoveConfirmedInstantSendLocks(pindex->nHeight);
 
     for (auto& p : removeISLocks) {
@@ -1258,7 +1289,7 @@ void CInstantSendManager::HandleFullyConfirmedBlock(const CBlockIndex* pindex)
 
         // And we don't need the recovered sig for the ISLOCK anymore, as the block in which it got mined is considered
         // fully confirmed now
-        quorumSigningManager->TruncateRecoveredSig(consensusParams.llmqTypeInstantSend, islock->GetRequestId());
+        TruncateInstantSendRecoveredSig(islock->GetRequestId());
     }
 
     db.RemoveArchivedInstantSendLocks(pindex->nHeight - 100);

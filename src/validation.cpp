@@ -2128,6 +2128,11 @@ bool CChainState::ConnectBlock(const CBlock& block, CValidationState& state, CBl
 
     // MUST process special txes before updating UTXO to ensure consistency between mempool and block processing
     if (!ProcessSpecialTxsInBlock(block, pindex, state, view, fJustCheck, fScriptChecks)) {
+        if (state.IsError()) {
+            // Not the fault of the block, but this node can't check it. Tell the user what to do.
+            const std::string strReason = state.GetRejectReason();
+            return AbortNode(state, strReason, strReason);
+        }
         return error("ConnectBlock(GOBYTE): ProcessSpecialTxsInBlock for block %s failed with %s",
             pindex->GetBlockHash().ToString(), FormatStateMessage(state));
     }
@@ -4124,6 +4129,21 @@ void UnlinkPrunedFiles(const std::set<int>& setFilesToPrune)
 }
 
 /* Calculate the block/rev files to delete based on height specified by user with RPC command pruneblockchain */
+/** The last block that may be pruned, or a negative number if there is none */
+static int64_t GetLastPrunableHeight()
+{
+    AssertLockHeld(cs_main);
+
+    const auto& consensusParams = Params().GetConsensus();
+    const int64_t nTipHeight = chainActive.Tip()->nHeight;
+    int64_t nLastHeight = nTipHeight - MIN_BLOCKS_TO_KEEP;
+    // The masternode reset reads the blocks of its window again. Keep them until it can't be reorganized anymore.
+    if (nTipHeight < int64_t{consensusParams.nMasternodeResetHeight} + MIN_BLOCKS_TO_KEEP) {
+        nLastHeight = std::min(nLastHeight, int64_t{consensusParams.nMasternodeResetHeight} - consensusParams.nMasternodeResetWindow - 1);
+    }
+    return nLastHeight;
+}
+
 static void FindFilesToPruneManual(std::set<int>& setFilesToPrune, int nManualPruneHeight)
 {
     assert(fPruneMode && nManualPruneHeight > 0);
@@ -4133,7 +4153,7 @@ static void FindFilesToPruneManual(std::set<int>& setFilesToPrune, int nManualPr
         return;
 
     // last block to prune is the lesser of (user-specified height, MIN_BLOCKS_TO_KEEP from the tip)
-    unsigned int nLastBlockWeCanPrune = std::min((unsigned)nManualPruneHeight, chainActive.Tip()->nHeight - MIN_BLOCKS_TO_KEEP);
+    const int64_t nLastBlockWeCanPrune = std::min(int64_t{nManualPruneHeight}, GetLastPrunableHeight());
     int count = 0;
     for (int fileNumber = 0; fileNumber < nLastBlockFile; fileNumber++) {
         if (vinfoBlockFile[fileNumber].nSize == 0 || vinfoBlockFile[fileNumber].nHeightLast > nLastBlockWeCanPrune)
@@ -4180,7 +4200,7 @@ static void FindFilesToPrune(std::set<int>& setFilesToPrune, uint64_t nPruneAfte
         return;
     }
 
-    unsigned int nLastBlockWeCanPrune = chainActive.Tip()->nHeight - MIN_BLOCKS_TO_KEEP;
+    const int64_t nLastBlockWeCanPrune = GetLastPrunableHeight();
     uint64_t nCurrentUsage = CalculateCurrentUsage();
     // We don't check to prune until after we've allocated new space for files
     // So we should leave a buffer under our target to account for another allocation

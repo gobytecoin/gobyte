@@ -115,6 +115,12 @@ void CChainParams::UpdateDIP3Parameters(int nActivationHeight, int nEnforcementH
 
 void CChainParams::UpdateDIP8Parameters(int nActivationHeight) { consensus.DIP0008Height = nActivationHeight; }
 
+void CChainParams::UpdateMasternodeResetParameters(int nHeight, int nWindow)
+{
+    consensus.nMasternodeResetHeight = nHeight;
+    consensus.nMasternodeResetWindow = nWindow;
+}
+
 void CChainParams::UpdateBudgetParameters(int nMasternodePaymentsStartBlock, int nBudgetPaymentsStartBlock,
                                           int nSuperblockStartBlock)
 {
@@ -233,6 +239,26 @@ static Consensus::LLMQParams llmq_devnet = {
     .signingActiveQuorumCount = 3, // just a few ones to allow easier testing
 
     .keepOldConnections = 4,
+    .recoveryMembers = 6,
+};
+
+// Same sizes as Dash's LLMQ_DEVNET_PLATFORM
+static Consensus::LLMQParams llmq12_67 = {
+    .type = Consensus::LLMQ_12_67,
+    .name = "llmq_12_67",
+    .size = 12,
+    .minSize = 9,
+    .threshold = 8,
+
+    .dkgInterval = 24, // one DKG per hour
+    .dkgPhaseBlocks = 2,
+    .dkgMiningWindowStart = 10, // dkgPhaseBlocks * 5 = after finalization
+    .dkgMiningWindowEnd = 18,
+    .dkgBadVotesThreshold = 7,
+
+    .signingActiveQuorumCount = 24, // a full day worth of LLMQs
+
+    .keepOldConnections = 25,
     .recoveryMembers = 6,
 };
 
@@ -488,6 +514,12 @@ public:
         consensus.llmqTypeInstantSend = Consensus::LLMQ_50_60;
         consensus.llmqTypePlatform = Consensus::LLMQ_100_67;
 
+        // Masternode reset. The height isn't set yet, so it never becomes active.
+        consensus.llmqs[Consensus::LLMQ_12_67] = llmq12_67;
+        consensus.llmqTypeMasternodeReset = Consensus::LLMQ_12_67;
+        consensus.nMasternodeResetWindow = 576 * 28; // 16128, four weeks
+        consensus.nGovernanceMinQuorumReset = 15;
+
         fDefaultConsistencyChecks = false;
         fRequireStandard = true;
         fRequireRoutableExternalIP = true;
@@ -689,6 +721,13 @@ public:
         consensus.llmqTypeChainLocks = Consensus::LLMQ_DEVNET;
         consensus.llmqTypeInstantSend = Consensus::LLMQ_DEVNET;
         consensus.llmqTypePlatform = Consensus::LLMQ_100_67;
+
+        // Masternode reset. 0.16 nodes can't follow the chain after this.
+        consensus.llmqs[Consensus::LLMQ_12_67] = llmq12_67;
+        consensus.llmqTypeMasternodeReset = Consensus::LLMQ_12_67;
+        consensus.nMasternodeResetHeight = 16000;
+        consensus.nMasternodeResetWindow = 576 * 2; // 1152, two days
+        consensus.nGovernanceMinQuorumReset = 1;
 
         fDefaultConsistencyChecks = false;
         fRequireStandard = false;
@@ -1040,6 +1079,14 @@ public:
         consensus.llmqTypeChainLocks = Consensus::LLMQ_TEST;
         consensus.llmqTypeInstantSend = Consensus::LLMQ_TEST;
         consensus.llmqTypePlatform = Consensus::LLMQ_TEST;
+
+        // Masternode reset, only active with -mnresetparams. The quorums are as small as LLMQ_TEST.
+        Consensus::LLMQParams llmqReset = llmq_test;
+        llmqReset.type = Consensus::LLMQ_12_67;
+        llmqReset.name = llmq12_67.name;
+        consensus.llmqs[Consensus::LLMQ_12_67] = llmqReset;
+        consensus.llmqTypeMasternodeReset = Consensus::LLMQ_12_67;
+        consensus.nGovernanceMinQuorumReset = 1;
     }
 };
 
@@ -1098,6 +1145,11 @@ void UpdateDevnetSubsidyAndDiffParams(int nMinimumDifficultyBlocks, int nHighSub
 void UpdateDevnetLLMQChainLocks(Consensus::LLMQType llmqType) { globalChainParams->UpdateLLMQChainLocks(llmqType); }
 
 void UpdateDevnetLLMQInstantSend(Consensus::LLMQType llmqType) { globalChainParams->UpdateLLMQInstantSend(llmqType); }
+
+void UpdateMasternodeResetParameters(int nHeight, int nWindow)
+{
+    globalChainParams->UpdateMasternodeResetParameters(nHeight, nWindow);
+}
 
 void UpdateLLMQTestParams(int size, int threshold) { globalChainParams->UpdateLLMQTestParams(size, threshold); }
 

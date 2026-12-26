@@ -678,7 +678,7 @@ UniValue verifychainlock(const JSONRPCRequest& request)
         nBlockHeight = ParseInt32V(request.params[2], "blockHeight");
     }
 
-    const auto llmqType = Params().GetConsensus().llmqTypeChainLocks;
+    const auto llmqType = Params().GetConsensus().GetChainLocksLLMQType(nBlockHeight);
     const uint256 nRequestId = ::SerializeHash(std::make_pair(llmq::CLSIG_REQUESTID_PREFIX, nBlockHeight));
     return llmq::CSigningManager::VerifyRecoveredSig(llmqType, nBlockHeight, nRequestId, nBlockHash, chainLockSig);
 }
@@ -731,12 +731,19 @@ UniValue verifyislock(const JSONRPCRequest& request)
         signHeight = pindexMined->nHeight;
     }
 
-    auto llmqType = Params().GetConsensus().llmqTypeInstantSend;
-
-    // First check against the current active set, if it fails check against the last active set
-    int signOffset{Params().GetConsensus().llmqs.at(llmqType).dkgInterval};
-    return llmq::quorumSigningManager->VerifyRecoveredSig(llmqType, signHeight, id, txid, sig, 0) ||
-           llmq::quorumSigningManager->VerifyRecoveredSig(llmqType, signHeight, id, txid, sig, signOffset);
+    // The lock doesn't tell which quorum type signed it, it can be from before or after the masternode reset
+    for (const auto llmqType : {Params().GetConsensus().llmqTypeInstantSend, Params().GetConsensus().llmqTypeMasternodeReset}) {
+        if (llmqType == Consensus::LLMQ_NONE) {
+            continue;
+        }
+        // First check against the current active set, if it fails check against the last active set
+        int signOffset{Params().GetConsensus().llmqs.at(llmqType).dkgInterval};
+        if (llmq::quorumSigningManager->VerifyRecoveredSig(llmqType, signHeight, id, txid, sig, 0) ||
+            llmq::quorumSigningManager->VerifyRecoveredSig(llmqType, signHeight, id, txid, sig, signOffset)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static const CRPCCommand commands[] =
