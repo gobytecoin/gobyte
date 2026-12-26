@@ -521,7 +521,7 @@ bool CSigSharesManager::ProcessMessageBatchedSigShares(CNode* pfrom, const CBatc
     LOCK(cs);
     auto& nodeState = nodeStates[pfrom->GetId()];
     for (auto& s : sigShares) {
-        nodeState.pendingIncomingSigShares.Add(s.GetKey(), s);
+        AddPendingIncomingSigShare(pfrom->GetId(), nodeState, s);
     }
     return true;
 }
@@ -570,7 +570,7 @@ void CSigSharesManager::ProcessMessageSigShare(NodeId fromId, const CSigShare& s
         }
 
         auto& nodeState = nodeStates[fromId];
-        nodeState.pendingIncomingSigShares.Add(sigShare.GetKey(), sigShare);
+        AddPendingIncomingSigShare(fromId, nodeState, sigShare);
     }
 
     LogPrint(BCLog::LLMQ_SIGS, "CSigSharesManager::%s -- signHash=%s, id=%s, msgHash=%s, member=%d, node=%d\n", __func__,
@@ -619,8 +619,28 @@ bool CSigSharesManager::PreVerifyBatchedSigShares(const CSigSharesNodeState::Ses
     return true;
 }
 
+void CSigSharesManager::AddPendingIncomingSigShare(NodeId nodeId, CSigSharesNodeState& nodeState, const CSigShare& sigShare)
+{
+    AssertLockHeld(cs);
+
+    if (nodeState.banned) {
+        return;
+    }
+    size_t total = 0;
+    for (const auto& p : nodeStates) {
+        total += p.second.pendingIncomingSigShares.Size();
+    }
+    if (nodeState.pendingIncomingSigShares.Size() >= MAX_PENDING_SIG_SHARES_PER_NODE || total >= MAX_PENDING_SIG_SHARES_TOTAL) {
+        // No penalty, honest nodes can send many shares at once too
+        LogPrint(BCLog::LLMQ_SIGS, "CSigSharesManager::%s -- too many pending sig shares, dropping one. count=%d, total=%d, node=%d\n", __func__,
+            nodeState.pendingIncomingSigShares.Size(), total, nodeId);
+        return;
+    }
+    nodeState.pendingIncomingSigShares.Add(sigShare.GetKey(), sigShare);
+}
+
 void CSigSharesManager::CollectPendingSigSharesToVerify(
-    size_t maxUniqueSessions,
+    size_t maxShares,
     std::unordered_map<NodeId, std::vector<CSigShare>>& retSigShares,
     std::unordered_map<std::pair<Consensus::LLMQType, uint256>, CQuorumCPtr, StaticSaltedHasher>& retQuorums)
 {
@@ -636,8 +656,9 @@ void CSigSharesManager::CollectPendingSigSharesToVerify(
         // invalid, making batch verification fail and revert to per-share verification, which in turn would slow down
         // the whole verification process
 
-        std::unordered_set<std::pair<NodeId, uint256>, StaticSaltedHasher> uniqueSignHashes;
-        CLLMQUtils::IterateNodesRandom(nodeStates, [&]() { return uniqueSignHashes.size() < maxUniqueSessions; }, [&](NodeId nodeId, CSigSharesNodeState& ns) {
+        // Count the shares and not the sessions, because a single session can have very many shares
+        size_t sharesAdded = 0;
+        CLLMQUtils::IterateNodesRandom(nodeStates, [&]() { return sharesAdded < maxShares; }, [&](NodeId nodeId, CSigSharesNodeState& ns) {
             if (ns.pendingIncomingSigShares.Empty()) {
                 return false;
             }
@@ -645,8 +666,8 @@ void CSigSharesManager::CollectPendingSigSharesToVerify(
 
             bool alreadyHave = this->sigShares.Has(sigShare.GetKey());
             if (!alreadyHave) {
-                uniqueSignHashes.emplace(nodeId, sigShare.GetSignHash());
                 retSigShares[nodeId].emplace_back(sigShare);
+                ++sharesAdded;
             }
             ns.pendingIncomingSigShares.Erase(sigShare.GetKey());
             return !ns.pendingIncomingSigShares.Empty(); }, rnd);
@@ -750,7 +771,7 @@ bool CSigSharesManager::ProcessPendingSigShares(CConnman& connman)
         ProcessPendingSigShares(v, quorums, connman);
     }
 
-    return sigSharesByNodes.size() >= nMaxBatchSize;
+    return verifyCount >= nMaxBatchSize;
 }
 
 // It's ensured that no duplicates are passed to this method
@@ -1545,6 +1566,7 @@ void CSigSharesManager::BanNode(NodeId nodeId)
         sigSharesRequested.Erase(k);
     });
     nodeState.requestedSigShares.Clear();
+    nodeState.pendingIncomingSigShares.Clear();
 
     nodeState.banned = true;
 }

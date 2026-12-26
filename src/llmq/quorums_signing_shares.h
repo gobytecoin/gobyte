@@ -79,6 +79,10 @@ static constexpr size_t MAX_MSGS_CNT_QSIGSHARESINV = 200;
 static constexpr size_t MAX_MSGS_TOTAL_BATCHED_SIGS = 400;
 static constexpr size_t MAX_MSGS_SIG_SHARES = 32;
 
+// Limits for the shares from other nodes that are waiting to be verified
+static constexpr size_t MAX_PENDING_SIG_SHARES_PER_NODE = 1000;
+static constexpr size_t MAX_PENDING_SIG_SHARES_TOTAL = 10000;
+
 // Nodes will first announce a signing session with a sessionId to be used in all future P2P messages related to that
 // session. We locally keep track of the mapping for each node. We also assign new sessionIds for outgoing sessions
 // and send QSIGSESANN messages appropriately. All values except the max value for uint32_t are valid as sessionId
@@ -166,12 +170,15 @@ class SigShareMap
 {
 private:
     std::unordered_map<uint256, std::unordered_map<uint16_t, T>, StaticSaltedHasher> internalMap;
+    size_t count{0};
 
 public:
     bool Add(const SigShareKey& k, const T& v)
     {
         auto& m = internalMap[k.first];
-        return m.emplace(k.second, v).second;
+        const bool added = m.emplace(k.second, v).second;
+        count += added;
+        return added;
     }
 
     void Erase(const SigShareKey& k)
@@ -180,7 +187,7 @@ public:
         if (it == internalMap.end()) {
             return;
         }
-        it->second.erase(k.second);
+        count -= it->second.erase(k.second);
         if (it->second.empty()) {
             internalMap.erase(it);
         }
@@ -189,6 +196,7 @@ public:
     void Clear()
     {
         internalMap.clear();
+        count = 0;
     }
 
     bool Has(const SigShareKey& k) const
@@ -235,11 +243,7 @@ public:
 
     size_t Size() const
     {
-        size_t s = 0;
-        for (auto& p : internalMap) {
-            s += p.second.size();
-        }
-        return s;
+        return count;
     }
 
     size_t CountForSignHash(const uint256& signHash) const
@@ -267,7 +271,12 @@ public:
 
     void EraseAllForSignHash(const uint256& signHash)
     {
-        internalMap.erase(signHash);
+        auto it = internalMap.find(signHash);
+        if (it == internalMap.end()) {
+            return;
+        }
+        count -= it->second.size();
+        internalMap.erase(it);
     }
 
     template <typename F>
@@ -280,6 +289,7 @@ public:
                 k.second = jt->first;
                 if (f(k, jt->second)) {
                     jt = it->second.erase(jt);
+                    --count;
                 } else {
                     ++jt;
                 }
@@ -434,7 +444,9 @@ private:
     static bool VerifySigSharesInv(Consensus::LLMQType llmqType, const CSigSharesInv& inv);
     static bool PreVerifyBatchedSigShares(const CSigSharesNodeState::SessionInfo& session, const CBatchedSigShares& batchedSigShares, bool& retBan);
 
-    void CollectPendingSigSharesToVerify(size_t maxUniqueSessions,
+    // Drops the share if there are too many already
+    void AddPendingIncomingSigShare(NodeId nodeId, CSigSharesNodeState& nodeState, const CSigShare& sigShare);
+    void CollectPendingSigSharesToVerify(size_t maxShares,
         std::unordered_map<NodeId, std::vector<CSigShare>>& retSigShares,
         std::unordered_map<std::pair<Consensus::LLMQType, uint256>, CQuorumCPtr, StaticSaltedHasher>& retQuorums);
     bool ProcessPendingSigShares(CConnman& connman);
