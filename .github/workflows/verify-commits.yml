@@ -1,0 +1,39 @@
+name: Verify Commits
+
+# Checks that every merge into develop since the trusted root was signed with a
+# key in contrib/verify-commits/trusted-keys, has the right Tree-SHA512 and
+# contains no edits of its own. It runs after the push: it reports a problem,
+# but can't block a maintainer.
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify_commits:
+    # Forks have their own history and keys
+    if: github.repository == 'gobytecoin/gobyte'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Import the maintainers' public keys
+        run: |
+          # The script only accepts fingerprints in trusted-keys, so a key added
+          # to one of these accounts isn't trusted by itself.
+          for user in d0wn3d erfan007p GoByteDev; do
+            curl -fsSL --retry 5 "https://github.com/${user}.gpg" | gpg --batch --import ||
+              echo "::warning::Could not import the keys of ${user}"
+          done
+
+      - name: Verify the merge commits
+        run: ./contrib/verify-commits/verify-commits.py "${GITHUB_SHA}"
