@@ -425,6 +425,9 @@ src/gobyted -debug=all -printtoconsole
 - Dash's fork activation heights belong to Dash's chain. Every fork needs its own GoByte height or
   deployment.
 - Put renames (Dash → GoByte) in a separate commit from logic changes.
+- **Fixes for 0.16:** a fix that `v16.2.x` needs too is merged into `develop` first, and its PR gets the
+  label `backport-candidate-16.2.x`. Before a release, one PR brings the labelled fixes to `v16.2.x`, one
+  commit per fix. Urgent security fixes get their own PR at once.
 
 ## Branches, Pull Requests and Merging
 
