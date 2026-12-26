@@ -14,14 +14,8 @@ test/get_previous_releases.py -b
 0.16.2.2 and older can't be used, they have another regtest genesis block.
 """
 
-import os
-
-from test_framework.test_framework import BitcoinTestFramework
+from test_framework.test_framework import BitcoinTestFramework, PREVIOUS_RELEASE, RELEASE_VERSIONS
 from test_framework.util import assert_equal, connect_nodes_bi
-
-# Replace the release candidate when 0.16.2.3 is released
-PREVIOUS_RELEASE = "v0.16.2.3-rc2"
-PREVIOUS_VERSION = 160203
 
 # DIP3 has a fixed height. DIP8 has the same one here, the previous release activates it by signalling.
 DIP3_DIP8_HEIGHT = 432
@@ -37,13 +31,7 @@ class PreviousReleaseBlocksTest(BitcoinTestFramework):
 
     def setup_network(self):
         self.skip_if_no_previous_releases()
-        bin_dir = os.path.join(self.options.previous_releases_path, PREVIOUS_RELEASE, "bin")
-        self.add_nodes(
-            self.num_nodes,
-            versions=[None, PREVIOUS_VERSION],
-            binary=[self.options.bitcoind, os.path.join(bin_dir, "gobyted")],
-            binary_cli=[self.options.bitcoincli, os.path.join(bin_dir, "gobyte-cli")],
-        )
+        self.add_release_nodes([None, PREVIOUS_RELEASE])
         self.start_nodes()
         connect_nodes_bi(self.nodes, 0, 1)
 
@@ -60,7 +48,7 @@ class PreviousReleaseBlocksTest(BitcoinTestFramework):
             assert_equal([softforks[name]["status"] for name in ["dip0003", "dip0008"]], [status, status])
 
     def run_test(self):
-        assert_equal(self.nodes[1].getnetworkinfo()["version"], PREVIOUS_VERSION)
+        assert_equal(self.nodes[1].getnetworkinfo()["version"], RELEASE_VERSIONS[PREVIOUS_RELEASE])
         peers = [[peer["id"] for peer in node.getpeerinfo()] for node in self.nodes]
 
         self.log.info("Mine in turns up to the last block before DIP3 and DIP8")

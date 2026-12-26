@@ -64,6 +64,11 @@ TEST_EXIT_SKIPPED = 77
 
 GENESISTIME = 1510727100  # regtest genesis nTime, see src/chainparams.cpp
 
+# Previous releases that tests can use, see test/get_previous_releases.py
+RELEASE_VERSIONS = {"v0.16.2.2": 160202, "v0.16.2.3-rc2": 160203}
+# Replace the release candidate when 0.16.2.3 is released
+PREVIOUS_RELEASE = "v0.16.2.3-rc2"
+
 class BitcoinTestFramework():
     """Base class for a bitcoin test script.
 
@@ -526,6 +531,17 @@ class BitcoinTestFramework():
         for i in range(self.num_nodes):
             initialize_datadir(self.options.tmpdir, i, self.chain)
 
+    def add_release_nodes(self, releases, extra_args=None):
+        """Instantiate TestNode objects of previous releases, or of this version for None"""
+        bin_dirs = [release and os.path.join(self.options.previous_releases_path, release, "bin") for release in releases]
+        self.add_nodes(
+            len(releases),
+            extra_args=extra_args,
+            versions=[release and RELEASE_VERSIONS[release] for release in releases],
+            binary=[os.path.join(d, "gobyted") if d else self.options.bitcoind for d in bin_dirs],
+            binary_cli=[os.path.join(d, "gobyte-cli") if d else self.options.bitcoincli for d in bin_dirs],
+        )
+
     def skip_if_no_previous_releases(self):
         """Skip the running test if previous releases are not available."""
         if not self.has_previous_releases():
@@ -889,7 +905,9 @@ class GoByteTestFramework(BitcoinTestFramework):
     def wait_for_sporks_same(self, timeout=30):
         def check_sporks_same():
             sporks = self.nodes[0].spork('show')
-            return all(node.spork('show') == sporks for node in self.nodes[1:])
+            # A previous release may not know all of them
+            return all(value == sporks[name] for node in self.nodes[1:] for name, value in node.spork('show').items()
+                       if node.version is None or name in sporks)
         wait_until(check_sporks_same, timeout=timeout, sleep=0.5)
 
     def wait_for_quorum_connections(self, expected_connections, nodes, mninfos_valid, timeout = 60, wait_proc=None):

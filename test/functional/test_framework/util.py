@@ -479,7 +479,9 @@ def sync_mempools(rpc_connections, *, wait=1, timeout=60, flush_scheduler=True, 
         if pool.count(pool[0]) == len(rpc_connections):
             if flush_scheduler:
                 for r in rpc_connections:
-                    r.syncwithvalidationinterfacequeue()
+                    # Previous releases don't have this RPC
+                    if getattr(r, "version", None) is None:
+                        r.syncwithvalidationinterfacequeue()
             return
         if wait_func is not None:
             wait_func()
@@ -499,8 +501,10 @@ def force_finish_mnsync(node):
     and clear its last tip time, which lets the next new connection reset it again
     after it was forced to finish, so they are processed first.
     """
-    wait_until(lambda: node.getmempoolinfo()["loaded"])
-    node.syncwithvalidationinterfacequeue()
+    # Previous releases don't show it
+    wait_until(lambda: node.getmempoolinfo().get("loaded", node.version is not None))
+    if node.version is None:
+        node.syncwithvalidationinterfacequeue()
     while True:
         if node.mnsync("status")['IsSynced']:
             break
