@@ -754,6 +754,44 @@ BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_replaced_masternode, TestChainDIP3Setu
     }
 }
 
+// A reorg can remove a masternode. Its updates are invalid then and must leave the mempool. Updates of other masternodes stay.
+BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_reorg_updates, TestChainDIP3Setup)
+{
+    auto utxos = BuildSimpleUtxoMap(coinbaseTxns);
+    CKey ownerKey;
+    CBLSSecretKey operatorKey, operatorKeyStays;
+    const auto tx_reg_stays = CreateProRegTx(utxos, 1, GenerateRandomAddress(), coinbaseKey, ownerKey, operatorKeyStays);
+    CreateAndProcessBlock({tx_reg_stays}, coinbaseKey);
+    deterministicMNManager->UpdatedBlockTip(chainActive.Tip());
+    const int nHeight = chainActive.Height();
+
+    const auto tx_reg = CreateProRegTx(utxos, 2, GenerateRandomAddress(), coinbaseKey, ownerKey, operatorKey);
+    CreateAndProcessBlock({tx_reg}, coinbaseKey);
+    deterministicMNManager->UpdatedBlockTip(chainActive.Tip());
+    BOOST_REQUIRE_EQUAL(chainActive.Height(), nHeight + 1);
+    BOOST_REQUIRE(deterministicMNManager->GetListAtChainTip().HasMN(tx_reg_stays.GetHash()));
+    BOOST_REQUIRE(deterministicMNManager->GetListAtChainTip().HasMN(tx_reg.GetHash()));
+
+    const auto tx_update_stays = CreateProUpServTx(utxos, tx_reg_stays.GetHash(), operatorKeyStays, 3, CScript(), coinbaseKey);
+    const auto tx_update = CreateProUpServTx(utxos, tx_reg.GetHash(), operatorKey, 4, CScript(), coinbaseKey);
+    TestMemPoolEntryHelper entry;
+    entry.Time(GetTime()); // otherwise they expire when the reorg limits the size of the mempool
+    {
+        LOCK2(cs_main, mempool.cs);
+        mempool.addUnchecked(tx_update_stays.GetHash(), entry.FromTx(tx_update_stays));
+        mempool.addUnchecked(tx_update.GetHash(), entry.FromTx(tx_update));
+    }
+
+    CValidationState state;
+    {
+        LOCK(cs_main);
+        BOOST_REQUIRE(InvalidateBlock(state, Params(), chainActive.Tip()));
+    }
+    BOOST_REQUIRE_EQUAL(chainActive.Height(), nHeight);
+    BOOST_CHECK(!mempool.exists(tx_update.GetHash()));
+    BOOST_CHECK(mempool.exists(tx_update_stays.GetHash()));
+}
+
 struct MasternodeResetSetup : public TestChainDIP3Setup {
     struct Masternode {
         uint256 proTxHash;
