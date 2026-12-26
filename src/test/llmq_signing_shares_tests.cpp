@@ -5,7 +5,9 @@
 
 #include <llmq/quorums_signing.h>
 #include <llmq/quorums_signing_shares.h>
+#include <streams.h>
 #include <uint256.h>
+#include <version.h>
 
 #include <test/test_gobyte.h>
 
@@ -62,6 +64,49 @@ BOOST_AUTO_TEST_CASE(own_sessions_are_not_counted)
     BOOST_CHECK_EQUAL(state.sessions.size(), 1U);
     BOOST_CHECK_EQUAL(state.GetAnnouncementSessionCount(Consensus::LLMQ_50_60), 0U);
     BOOST_CHECK(state.CanCreateSessionFromAnn(MakeAnn(1, "b"), 1));
+}
+
+// The size of these vectors is checked before memory is allocated for them
+BOOST_AUTO_TEST_CASE(message_sizes)
+{
+    {
+        CSigSharesInv inv;
+        inv.sessionId = 1;
+        inv.Init(400);
+        inv.Set(399, true);
+        CDataStream ss(SER_NETWORK, PROTOCOL_VERSION);
+        ss << inv;
+        CSigSharesInv inv2;
+        BOOST_CHECK_NO_THROW(ss >> inv2);
+        BOOST_CHECK(inv2.inv == inv.inv);
+    }
+    for (uint64_t size : {uint64_t{401}, uint64_t{MAX_SIZE}}) {
+        CDataStream ss(SER_NETWORK, PROTOCOL_VERSION);
+        ss << uint8_t{1};
+        WriteCompactSize(ss, size);
+        ss << uint8_t{1} << uint8_t{0}; // no bit is set
+        CSigSharesInv inv;
+        BOOST_CHECK_THROW(ss >> inv, std::ios_base::failure);
+        BOOST_CHECK(inv.inv.empty());
+    }
+
+    auto make_batches = [](size_t batches, size_t shares) {
+        CBatchedSigShares batch;
+        batch.sessionId = 1;
+        CBLSLazySignature sig;
+        sig.Set(CBLSSignature());
+        for (size_t i = 0; i < shares; i++) batch.sigShares.emplace_back((uint16_t)i, sig);
+        CDataStream ss(SER_NETWORK, PROTOCOL_VERSION);
+        ss << std::vector<CBatchedSigShares>(batches, batch);
+        return ss;
+    };
+    CDataStream good = make_batches(4, 100);
+    BOOST_CHECK_EQUAL(UnserializeBatchedSigShares(good).size(), 4U);
+    BOOST_CHECK(good.empty());
+    CDataStream too_many_shares = make_batches(5, 100);
+    BOOST_CHECK_THROW(UnserializeBatchedSigShares(too_many_shares), std::ios_base::failure);
+    CDataStream too_many_batches = make_batches(401, 0);
+    BOOST_CHECK_THROW(UnserializeBatchedSigShares(too_many_batches), std::ios_base::failure);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
