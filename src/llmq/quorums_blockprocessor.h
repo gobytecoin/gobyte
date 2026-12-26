@@ -22,6 +22,9 @@ class CConnman;
 
 namespace llmq {
 
+//! Serialized hashes of the commitments mined for the active quorums, by LLMQ type.
+using QcHashMap = std::map<Consensus::LLMQType, std::vector<uint256>>;
+
 class CQuorumBlockProcessor
 {
 private:
@@ -33,6 +36,13 @@ private:
     std::map<uint256, CFinalCommitment> minableCommitments;
 
     std::map<Consensus::LLMQType, unordered_lru_cache<uint256, bool, StaticSaltedHasher>> mapHasMinedCommitmentCache;
+
+    // Memoizes GetQcHashes(). The cache is keyed on the set of active quorum base blocks, which doesn't identify the
+    // CFinalCommitment that was mined for a base block. It is dropped whenever mined commitment state changes (see
+    // DropQcHashesCache).
+    CCriticalSection cs_qcHashesCache;
+    std::map<Consensus::LLMQType, std::vector<const CBlockIndex*>> quorumsCached GUARDED_BY(cs_qcHashesCache);
+    QcHashMap qcHashesCached GUARDED_BY(cs_qcHashesCache);
 
 public:
     explicit CQuorumBlockProcessor(CEvoDB& _evoDb);
@@ -53,10 +63,20 @@ public:
     bool HasMinedCommitment(Consensus::LLMQType llmqType, const uint256& quorumHash);
     bool GetMinedCommitment(Consensus::LLMQType llmqType, const uint256& quorumHash, CFinalCommitment& ret, uint256& retMinedBlockHash);
 
+    /**
+     * Get the serialized hashes of the commitments mined for the quorums active as of pindexPrev, most recent first.
+     *
+     * Memoized. Returns false if a commitment recorded as mined could not be read back, which should never happen.
+     */
+    bool GetQcHashes(const CBlockIndex* pindexPrev, QcHashMap& ret);
+
     std::vector<const CBlockIndex*> GetMinedCommitmentsUntilBlock(Consensus::LLMQType llmqType, const CBlockIndex* pindex, size_t maxCount);
     std::map<Consensus::LLMQType, std::vector<const CBlockIndex*>> GetMinedAndActiveCommitmentsUntilBlock(const CBlockIndex* pindex);
 
 private:
+    //! Called from every place that writes or erases mined commitment state.
+    void DropQcHashesCache();
+
     static bool GetCommitmentsFromBlock(const CBlock& block, const CBlockIndex* pindex, std::map<Consensus::LLMQType, CFinalCommitment>& ret, CValidationState& state);
     bool ProcessCommitment(int nHeight, const uint256& blockHash, const CFinalCommitment& qc, CValidationState& state, bool fJustCheck);
     static bool IsMiningPhase(Consensus::LLMQType llmqType, int nHeight);
