@@ -5,6 +5,10 @@
 """CompactBlocksTest -- test compact blocks (BIP 152,  without segwit support, version 1)
 """
 
+import copy
+import os
+import socket
+
 from test_framework.mininode import *
 from test_framework.test_framework import BitcoinTestFramework
 from test_framework.util import *
@@ -53,6 +57,10 @@ class TestP2PConn(P2PInterface):
             self.last_message.pop("headers", None)
             self.last_message.pop("cmpctblock", None)
 
+    def clear_getblocktxn(self):
+        with mininode_lock:
+            self.last_message.pop("getblocktxn", None)
+
     def get_headers(self, locator, hashstop):
         msg = msg_getheaders()
         msg.locator.vHave = locator
@@ -84,6 +92,30 @@ class TestP2PConn(P2PInterface):
         will get us disconnected, eg an invalid block."""
         self.send_message(message)
         wait_until(lambda: not self.is_connected, timeout=timeout, lock=mininode_lock)
+
+class TestOutboundP2PConn(TestP2PConn):
+    """A peer that the node connects to, so for the node this is an outbound connection."""
+    def accept_from(self, node):
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.settimeout(30)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        self.dstaddr, self.dstport = listener.getsockname()
+        node.addnode("%s:%d" % (self.dstaddr, self.dstport), "onetry")
+        sock, _ = listener.accept()
+        listener.close()
+
+        self.network = node.chain
+        self.disconnect = False
+        self.recvbuf = b""
+        self.sendbuf = self.build_message(msg_version())
+        self._asyncore_pre_connection = False
+        self._conn_open = True
+        self.connected = True
+        sock.setblocking(False)
+        self.set_socket(sock)
+        return self
+
 
 class CompactBlocksTest(BitcoinTestFramework):
     def set_test_params(self):
@@ -700,7 +732,13 @@ class CompactBlocksTest(BitcoinTestFramework):
             delivery_peer.send_message(msg_tx(tx))
         delivery_peer.sync_with_ping()
 
-        cmpct_block.prefilled_txn[0].tx = CTxIn()
+        # Corrupt the prefilled coinbase's content while keeping it a
+        # structurally valid coinbase, so the reconstructed block's merkle root
+        # no longer matches the announced header. The peer is not disconnected
+        # and relay via the stalling peer still works.
+        cmpct_block.prefilled_txn[0].tx = copy.deepcopy(cmpct_block.prefilled_txn[0].tx)
+        cmpct_block.prefilled_txn[0].tx.vout[0].nValue += 1
+        cmpct_block.prefilled_txn[0].tx.rehash()
 
         delivery_peer.send_and_ping(msg_cmpctblock(cmpct_block.to_p2p()))
         assert(int(node.getbestblockhash(), 16) != block.sha256)
@@ -741,15 +779,100 @@ class CompactBlocksTest(BitcoinTestFramework):
         assert_equal(int(node.getbestblockhash(), 16), block.sha256)
         self.utxos.append([block.vtx[-1].sha256, 0, block.vtx[-1].vout[0].nValue])
 
+    def announce_cmpct_block(self, node, peer, txn_count):
+        utxo = self.utxos.pop(0)
+        block = self.build_block_with_transactions(node, utxo, txn_count)
+        cmpct_block = HeaderAndShortIDs()
+        cmpct_block.initialize_from_block(block)
+        peer.clear_getblocktxn()
+        peer.send_and_ping(msg_cmpctblock(cmpct_block.to_p2p()))
+        with mininode_lock:
+            assert "getblocktxn" in peer.last_message
+        return block, cmpct_block
+
+    def test_compactblock_reconstruction_parallel_reconstruction(self, node, stalling_peer, delivery_peer, inbound_peer, outbound_peer):
+        """ All p2p connections are inbound except outbound_peer. We test that ultimate parallel slot
+            can only be taken by an outbound node unless prior attempts were done by an outbound
+            (bitcoin#27626)
+        """
+        # The last 3 peers that sent us a block first are the high bandwidth peers
+        for peer in [delivery_peer, inbound_peer, outbound_peer]:
+            self.request_cb_announcements(peer, node, 1)
+            block, cmpct_block = self.announce_cmpct_block(node, peer, 1)
+            msg = msg_blocktxn()
+            msg.block_transactions = BlockTransactions(block.sha256, block.vtx[1:])
+            peer.send_and_ping(msg)
+            assert_equal(int(node.getbestblockhash(), 16), block.sha256)
+            peer.clear_getblocktxn()
+            self.utxos.append([block.vtx[-1].sha256, 0, block.vtx[-1].vout[0].nValue])
+
+        # Test the simple parallel download case...
+        for num_missing in [1, 5, 20]:
+            # The remaining low bandwidth peer is stalling_peer, who announces first
+            block, cmpct_block = self.announce_cmpct_block(node, stalling_peer, num_missing)
+
+            delivery_peer.send_and_ping(msg_cmpctblock(cmpct_block.to_p2p()))
+            with mininode_lock:
+                # The second peer to announce should still get a getblocktxn
+                assert "getblocktxn" in delivery_peer.last_message
+            assert int(node.getbestblockhash(), 16) != block.sha256
+
+            inbound_peer.send_and_ping(msg_cmpctblock(cmpct_block.to_p2p()))
+            with mininode_lock:
+                # The third inbound peer to announce should *not* get a getblocktxn
+                assert "getblocktxn" not in inbound_peer.last_message
+            assert int(node.getbestblockhash(), 16) != block.sha256
+
+            outbound_peer.send_and_ping(msg_cmpctblock(cmpct_block.to_p2p()))
+            with mininode_lock:
+                # The third peer to announce should get a getblocktxn if outbound
+                assert "getblocktxn" in outbound_peer.last_message
+            assert int(node.getbestblockhash(), 16) != block.sha256
+
+            # Second peer completes the compact block first
+            msg = msg_blocktxn()
+            msg.block_transactions = BlockTransactions(block.sha256, block.vtx[1:])
+            delivery_peer.send_and_ping(msg)
+            assert_equal(int(node.getbestblockhash(), 16), block.sha256)
+
+            # Nothing bad should happen if we get a late fill from the first peer...
+            stalling_peer.send_and_ping(msg)
+            self.utxos.append([block.vtx[-1].sha256, 0, block.vtx[-1].vout[0].nValue])
+
+            delivery_peer.clear_getblocktxn()
+            inbound_peer.clear_getblocktxn()
+            outbound_peer.clear_getblocktxn()
+
+    def test_mutated_block_from_other_peer(self, node, delivery_peer, mutating_peer):
+        """ A peer that sends a changed block can't stop the download from another peer (bitcoin#27608) """
+        block, _ = self.announce_cmpct_block(node, delivery_peer, 5)
+
+        mutated_block = copy.deepcopy(block)
+        mutated_block.vtx.pop()
+        mutating_peer.send_message(msg_block(mutated_block))
+        wait_until(lambda: "received block %s" % block.hash in open(os.path.join(node.datadir, node.chain, "debug.log"), encoding="utf-8").read(), timeout=30)
+        assert int(node.getbestblockhash(), 16) != block.sha256
+
+        msg = msg_blocktxn()
+        msg.block_transactions = BlockTransactions(block.sha256, block.vtx[1:])
+        delivery_peer.send_and_ping(msg)
+        assert_equal(int(node.getbestblockhash(), 16), block.sha256)
+        self.utxos.append([block.vtx[-1].sha256, 0, block.vtx[-1].vout[0].nValue])
+
     def run_test(self):
         # Setup the p2p connections and start up the network thread.
         self.test_node = self.nodes[0].add_p2p_connection(TestP2PConn())
         self.second_node = self.nodes[1].add_p2p_connection(TestP2PConn(), services=NODE_NETWORK)
         self.old_node = self.nodes[1].add_p2p_connection(TestP2PConn(), services=NODE_NETWORK)
 
+        self.delivery_node = self.nodes[0].add_p2p_connection(TestP2PConn())
+        self.inbound_node = self.nodes[0].add_p2p_connection(TestP2PConn())
+        self.outbound_node = TestOutboundP2PConn().accept_from(self.nodes[0])
+
         network_thread_start()
 
-        self.test_node.wait_for_verack()
+        for peer in [self.test_node, self.delivery_node, self.inbound_node, self.outbound_node]:
+            peer.wait_for_verack()
 
         # We will need UTXOs to construct transactions in later tests.
         self.make_utxos()
@@ -819,6 +942,14 @@ class CompactBlocksTest(BitcoinTestFramework):
 
         self.log.info("Testing repeated blocktxn responses...")
         self.test_multiple_blocktxn_response(self.nodes[1], self.second_node, self.old_node)
+        self.sync_blocks()
+
+        self.log.info("Testing reconstructing compact blocks from multiple peers...")
+        self.test_compactblock_reconstruction_parallel_reconstruction(self.nodes[0], stalling_peer=self.test_node, delivery_peer=self.delivery_node, inbound_peer=self.inbound_node, outbound_peer=self.outbound_node)
+        self.sync_blocks()
+
+        self.log.info("Testing a mutated block from another peer...")
+        self.test_mutated_block_from_other_peer(self.nodes[0], self.delivery_node, self.inbound_node)
         self.sync_blocks()
 
         self.log.info("Testing invalid index in cmpctblock message...")
