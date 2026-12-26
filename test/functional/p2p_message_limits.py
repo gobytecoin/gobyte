@@ -5,6 +5,7 @@
 """Test the limits for messages from other nodes.
 
 - A spork or governance vote with an oversized signature disconnects the peer.
+- The same for an oversized bloom filter, or one with too many hash functions.
 - Addresses are processed at a limited rate (bitcoin#22387).
 """
 
@@ -53,6 +54,17 @@ class MessageLimitsTest(BitcoinTestFramework):
             peer.wait_for_disconnect(timeout=30)
             self.nodes[0].getblockcount()
 
+    def test_bloom_filters(self):
+        oversized = ser_compact_size(MAX_SIZE)
+        too_many_hashes = ser_compact_size(1) + b"\x01" + struct.pack("<IIB", 0xffffffff, 0, 0)
+        for command, payload in ((b"filterload", oversized), (b"filteradd", oversized), (b"filterload", too_many_hashes),
+                                 (b"govsync", ser_uint256(1) + oversized), (b"govsync", ser_uint256(1) + too_many_hashes)):
+            self.log.info("Bad bloom filter in {}".format(command.decode()))
+            peer = self.connect_peer()
+            peer.send_message(msg_raw(command, payload))
+            peer.wait_for_disconnect(timeout=30)
+            self.nodes[0].getblockcount()
+
     def send_addrs(self, peer, count, processed, rate_limited):
         msg = msg_addr()
         for i in range(count):
@@ -96,6 +108,7 @@ class MessageLimitsTest(BitcoinTestFramework):
 
     def run_test(self):
         self.test_oversized_signatures()
+        self.test_bloom_filters()
         self.test_addr_rate_limit()
 
 
