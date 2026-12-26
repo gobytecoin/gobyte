@@ -30,7 +30,7 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 150
     container:
-      image: ${{ inputs.container-path }}
+      image: ${{ inputs.container-path }} # zizmor: ignore[unpinned-images] built by build-container.yml
       # ThreadSanitizer turns off ASLR for itself, which Docker's default seccomp profile forbids
       # LeakSanitizer stops all threads with ptrace to scan their memory
       options: --user root${{ inputs.build-target == 'linux64_tsan' && ' --security-opt seccomp=unconfined' || '' }}${{ inputs.build-target == 'linux64_asan' && ' --cap-add SYS_PTRACE' || '' }}
@@ -38,6 +38,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 1
 
       - name: Download build artifacts
@@ -48,10 +49,11 @@ jobs:
       - name: Run functional tests
         id: test
         timeout-minutes: 120
+        env:
+          BUILD_TARGET: ${{ inputs.build-target }}
+          BUNDLE_KEY: ${{ inputs.bundle-key }}
         run: |
           git config --global --add safe.directory "$PWD"
-          export BUILD_TARGET="${{ inputs.build-target }}"
-          export BUNDLE_KEY="${{ inputs.bundle-key }}"
           ./ci/gobyte/bundle-artifacts.sh extract
           ./ci/gobyte/slim-workspace.sh
           source ./ci/gobyte/matrix.sh
@@ -61,8 +63,9 @@ jobs:
       - name: Bundle test logs
         id: bundle
         if: success() || (failure() && steps.test.outcome == 'failure')
+        env:
+          BUILD_TARGET: ${{ inputs.build-target }}
         run: |
-          export BUILD_TARGET="${{ inputs.build-target }}"
           echo "short-sha=$(git rev-parse --short=8 HEAD)" >> "${GITHUB_OUTPUT}"
           ( [ -d "testlogs" ] && echo "upload-logs=true" >> "${GITHUB_OUTPUT}" && ./ci/gobyte/bundle-logs.sh ) \
                               || echo "upload-logs=false" >> "${GITHUB_OUTPUT}"
