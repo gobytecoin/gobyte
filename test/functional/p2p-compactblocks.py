@@ -711,6 +711,36 @@ class CompactBlocksTest(BitcoinTestFramework):
         stalling_peer.send_and_ping(msg)
         assert_equal(int(node.getbestblockhash(), 16), block.sha256)
 
+    def test_multiple_blocktxn_response(self, node, test_node, delivery_peer):
+        # A second blocktxn after a wrong one must not stop the node
+        # (Dash #7398, bitcoin#26898).
+        assert(len(self.utxos))
+        utxo = self.utxos.pop(0)
+        block = self.build_block_with_transactions(node, utxo, 5)
+
+        cmpct_block = HeaderAndShortIDs()
+        cmpct_block.initialize_from_block(block)
+        with mininode_lock:
+            test_node.last_message.pop("getblocktxn", None)
+            test_node.last_message.pop("getdata", None)
+        test_node.send_and_ping(msg_cmpctblock(cmpct_block.to_p2p()))
+        with mininode_lock:
+            assert "getblocktxn" in test_node.last_message
+
+        # The right number of transactions, but in the wrong order
+        msg = msg_blocktxn()
+        msg.block_transactions = BlockTransactions(block.sha256, block.vtx[:0:-1])
+        test_node.send_and_ping(msg)
+        wait_until(lambda: "getdata" in test_node.last_message, timeout=10, lock=mininode_lock)
+        assert_equal(int(node.getbestblockhash(), 16), block.hashPrevBlock)
+
+        # The peer is disconnected, the node still runs and takes the block from another peer
+        test_node.send_await_disconnect(msg)
+        assert_equal(int(node.getbestblockhash(), 16), block.hashPrevBlock)
+        delivery_peer.send_and_ping(msg_block(block))
+        assert_equal(int(node.getbestblockhash(), 16), block.sha256)
+        self.utxos.append([block.vtx[-1].sha256, 0, block.vtx[-1].vout[0].nValue])
+
     def run_test(self):
         # Setup the p2p connections and start up the network thread.
         self.test_node = self.nodes[0].add_p2p_connection(TestNode())
@@ -785,6 +815,10 @@ class CompactBlocksTest(BitcoinTestFramework):
 
         self.log.info("Testing reconstructing compact blocks from all peers...")
         self.test_compactblock_reconstruction_multiple_peers(self.nodes[1], self.second_node, self.old_node)
+        self.sync_blocks()
+
+        self.log.info("Testing repeated blocktxn responses...")
+        self.test_multiple_blocktxn_response(self.nodes[1], self.second_node, self.old_node)
         self.sync_blocks()
 
         self.log.info("Testing invalid index in cmpctblock message...")

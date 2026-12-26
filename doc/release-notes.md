@@ -69,6 +69,12 @@ Nodes did not reject every InstantSend lock with an invalid signature. Any peer 
 node, or to block a payment with a lock that no masternode had signed. Such locks are now rejected, and
 the peer that sent them is penalized. (gobyte#153)
 
+Security: repeated wrong block messages could stop a node
+---------------------------------------------------------
+A peer that answered the request for the transactions of a new block (`blocktxn`) wrongly more than once
+could stop a node. Any peer could cause this. The peer is now banned instead. This is a partial backport
+of bitcoin#26898 (CVE-2024-35202) and Dash Core #7398. (gobyte#159)
+
 Consensus: negative transaction versions are rejected
 -----------------------------------------------------
 A transaction's `nVersion` and `nType` share one 32-bit field. Earlier releases re-serialized a
