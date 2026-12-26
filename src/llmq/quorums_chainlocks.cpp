@@ -66,7 +66,7 @@ void CChainLocksHandler::Stop()
 bool CChainLocksHandler::AlreadyHave(const CInv& inv)
 {
     LOCK(cs);
-    return seenChainLocks.count(inv.hash) != 0;
+    return seenChainLocks.count(inv.hash) != 0 || (!bestChainLock.IsNull() && inv.hash == bestChainLockHash);
 }
 
 bool CChainLocksHandler::GetChainLockByHash(const uint256& hash, llmq::CChainLockSig& ret)
@@ -117,9 +117,10 @@ void CChainLocksHandler::ProcessNewChainLock(const NodeId from, const llmq::CCha
 
     {
         LOCK(cs);
-        if (!seenChainLocks.emplace(hash, GetTimeMillis()).second) {
+        if (seenChainLocks.count(hash) != 0) {
             return;
         }
+        seenChainLocks.insert(std::make_pair(hash, GetTimeMillis()));
 
         if (!bestChainLock.IsNull() && clsig.nHeight <= bestChainLock.nHeight) {
             // no need to process older/same CLSIGs
@@ -683,7 +684,9 @@ void CChainLocksHandler::Cleanup()
 
     for (auto it = seenChainLocks.begin(); it != seenChainLocks.end();) {
         if (GetTimeMillis() - it->second >= CLEANUP_SEEN_TIMEOUT) {
-            it = seenChainLocks.erase(it);
+            const uint256 hash = it->first;
+            ++it;
+            seenChainLocks.erase(hash);
         } else {
             ++it;
         }
