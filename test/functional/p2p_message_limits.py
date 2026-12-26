@@ -104,6 +104,7 @@ class MessageLimitsTest(BitcoinTestFramework):
 
     def test_negative_time(self):
         self.log.info("Negative time in version")
+        self.nodes[0].setmocktime(self.now)
         self.nodes[0].disconnect_p2ps()
         network_thread_join()
         peer = self.nodes[0].add_p2p_connection(P2PNegativeTime())
