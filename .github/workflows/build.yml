@@ -194,6 +194,16 @@ jobs:
       container-path: ${{ needs.container-slim.outputs.path }}
       runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
 
+  # Nothing waits for it: tests gate on lint alone.
+  cppcheck:
+    name: Cppcheck
+    uses: ./.github/workflows/cppcheck.yml
+    needs: [check-skip, container-slim]
+    if: ${{ needs.check-skip.outputs.run-build-tests == 'true' }}
+    with:
+      container-path: ${{ needs.container-slim.outputs.path }}
+      runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
+
   src-aarch64-linux:
     name: aarch64-linux-build
     uses: ./.github/workflows/build-src.yml

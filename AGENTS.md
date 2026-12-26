@@ -158,6 +158,7 @@ test/lint/lint-python.py               # Python lint
 test/lint/lint-shell.py                # Shell script linting with shellcheck
 test/lint/lint-shell-locale.py         # LC_ALL=C in shell scripts
 test/lint/check-rpc-mappings.py        # RPC argument consistency
+test/lint/cppcheck-gobyte.py           # cppcheck on GoByte's own files (a CI job of its own)
 contrib/devtools/clang-format-diff.py  # C++ formatting of changed lines
 ```
 
