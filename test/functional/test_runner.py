@@ -223,6 +223,7 @@ EXTENDED_SCRIPTS = [
     'mempool_updatefromblock.py',
     'mining_getblocktemplate_longpoll.py',  # FIXME: "socket.error: [Errno 54] Connection reset by peer" on my Mac, same as  https://github.com/bitcoin/bitcoin/issues/6651
     'p2p_timeouts.py',
+    'p2p_urgent_data.py',
     # vv Tests less than 60s vv
     # vv Tests less than 30s vv
     'feature_assumevalid.py',
