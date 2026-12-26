@@ -23,6 +23,7 @@
 
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -344,6 +345,27 @@ BOOST_AUTO_TEST_CASE(pending_message_limits)
     BOOST_CHECK_EQUAL(pop(), 1U);
     push(1, mn1, 100);
     BOOST_CHECK_EQUAL(pop(), 1U);
+}
+
+// One invalid signature makes the whole batch fail. Only the node that sent it may be punished.
+BOOST_AUTO_TEST_CASE(batch_with_invalid_signature)
+{
+    auto make_batch = [&](const std::vector<NodeId>& nodes, size_t invalid) {
+        std::vector<std::pair<NodeId, std::shared_ptr<CDKGComplaint>>> batch;
+        for (size_t i = 0; i < nodes.size(); i++) {
+            auto msg = std::make_shared<CDKGComplaint>(Params().GetConsensus().llmqs.at(Consensus::LLMQ_TEST));
+            FillHeader(*msg, i);
+            msg->sig = operator_keys[i == invalid ? i + 1 : i].Sign(msg->GetSignHash());
+            batch.emplace_back(nodes[i], msg);
+        }
+        return batch;
+    };
+    const std::vector<NodeId> nodes{10, 11, 12};
+    BOOST_CHECK(BatchVerifyMessageSigs(*session, make_batch(nodes, nodes.size())).empty());
+    for (size_t i = 0; i < nodes.size(); i++) {
+        BOOST_CHECK(BatchVerifyMessageSigs(*session, make_batch(nodes, i)) == std::set<NodeId>{nodes[i]});
+    }
+    BOOST_CHECK(BatchVerifyMessageSigs(*session, make_batch({10, 10, 10}, 1)) == std::set<NodeId>{10});
 }
 
 BOOST_AUTO_TEST_SUITE_END()
