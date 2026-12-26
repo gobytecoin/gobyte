@@ -15,6 +15,7 @@
 #include <policy/policy.h>
 #include <keystore.h>
 #include <spork.h>
+#include <txmempool.h>
 
 #include <evo/specialtx.h>
 #include <evo/providertx.h>
@@ -475,4 +476,234 @@ BOOST_FIXTURE_TEST_CASE(dip3_protx, TestChainDIP3Setup)
 
     const_cast<Consensus::Params&>(Params().GetConsensus()).DIP0003EnforcementHeight = DIP0003EnforcementHeightBackup;
 }
+BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_reorg, TestChainDIP3Setup)
+{
+    int nHeight = chainActive.Height();
+    auto utxos = BuildSimpleUtxoMap(coinbaseTxns);
+
+    CKey ownerKey;
+    CKey payoutKey;
+    CKey collateralKey;
+    CBLSSecretKey operatorKey;
+
+    ownerKey.MakeNewKey(true);
+    payoutKey.MakeNewKey(true);
+    collateralKey.MakeNewKey(true);
+    operatorKey.MakeNewKey();
+
+    auto scriptPayout = GetScriptForDestination(payoutKey.GetPubKey().GetID());
+    auto scriptCollateral = GetScriptForDestination(collateralKey.GetPubKey().GetID());
+
+    // Create a MN with an external collateral
+    CMutableTransaction tx_collateral;
+    FundTransaction(tx_collateral, utxos, scriptCollateral, 1000 * COIN, coinbaseKey);
+    SignTransaction(tx_collateral, coinbaseKey);
+
+    auto block = std::make_shared<CBlock>(CreateBlock({tx_collateral}, coinbaseKey));
+    BOOST_ASSERT(ProcessNewBlock(Params(), block, true, nullptr));
+    deterministicMNManager->UpdatedBlockTip(chainActive.Tip());
+    BOOST_ASSERT(chainActive.Height() == nHeight + 1);
+    BOOST_ASSERT(block->GetHash() == chainActive.Tip()->GetBlockHash());
+
+    CProRegTx payload;
+    payload.addr = LookupNumeric("1.1.1.1", 1);
+    payload.keyIDOwner = ownerKey.GetPubKey().GetID();
+    payload.pubKeyOperator = operatorKey.GetPublicKey();
+    payload.keyIDVoting = ownerKey.GetPubKey().GetID();
+    payload.scriptPayout = scriptPayout;
+
+    for (size_t i = 0; i < tx_collateral.vout.size(); ++i) {
+        if (tx_collateral.vout[i].nValue == 1000 * COIN) {
+            payload.collateralOutpoint = COutPoint(tx_collateral.GetHash(), i);
+            break;
+        }
+    }
+
+    CMutableTransaction tx_reg;
+    tx_reg.nVersion = 3;
+    tx_reg.nType = TRANSACTION_PROVIDER_REGISTER;
+    FundTransaction(tx_reg, utxos, scriptPayout, 1000 * COIN, coinbaseKey);
+    payload.inputsHash = CalcTxInputsHash(tx_reg);
+    CMessageSigner::SignMessage(payload.MakeSignString(), payload.vchSig, collateralKey);
+    SetTxPayload(tx_reg, payload);
+    SignTransaction(tx_reg, coinbaseKey);
+
+    CTxMemPool testPool;
+    TestMemPoolEntryHelper entry;
+    LOCK(testPool.cs);
+
+    // Create ProUpServ and test block reorg which double-spend ProRegTx
+    auto tx_up_serv = CreateProUpServTx(utxos, tx_reg.GetHash(), operatorKey, 2, CScript(), coinbaseKey);
+    testPool.addUnchecked(tx_up_serv.GetHash(), entry.FromTx(tx_up_serv));
+    // A disconnected block would insert ProRegTx back into mempool
+    testPool.addUnchecked(tx_reg.GetHash(), entry.FromTx(tx_reg));
+    BOOST_CHECK_EQUAL(testPool.size(), 2U);
+
+    // Create a tx that will double-spend ProRegTx
+    CMutableTransaction tx_reg_ds;
+    tx_reg_ds.vin = tx_reg.vin;
+    tx_reg_ds.vout.emplace_back(0, CScript() << OP_RETURN);
+    SignTransaction(tx_reg_ds, coinbaseKey);
+
+    // Check mempool as if a new block with tx_reg_ds was connected instead of the old one with tx_reg
+    std::vector<CTransactionRef> block_reorg;
+    block_reorg.emplace_back(std::make_shared<CTransaction>(tx_reg_ds));
+    testPool.removeForBlock(block_reorg, nHeight + 2);
+    BOOST_CHECK_EQUAL(testPool.size(), 0U);
+}
+
+BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_dual_proregtx, TestChainDIP3Setup)
+{
+    int nHeight = chainActive.Height();
+    auto utxos = BuildSimpleUtxoMap(coinbaseTxns);
+
+    // Create a MN
+    CKey ownerKey1;
+    CBLSSecretKey operatorKey1;
+    auto tx_reg1 = CreateProRegTx(utxos, 1, GenerateRandomAddress(), coinbaseKey, ownerKey1, operatorKey1);
+
+    // Create a MN with an external collateral that references tx_reg1
+    CKey ownerKey;
+    CKey payoutKey;
+    CKey collateralKey;
+    CBLSSecretKey operatorKey;
+
+    ownerKey.MakeNewKey(true);
+    payoutKey.MakeNewKey(true);
+    collateralKey.MakeNewKey(true);
+    operatorKey.MakeNewKey();
+
+    auto scriptPayout = GetScriptForDestination(payoutKey.GetPubKey().GetID());
+    auto scriptCollateral = GetScriptForDestination(collateralKey.GetPubKey().GetID());
+
+    CProRegTx payload;
+    payload.addr = LookupNumeric("1.1.1.1", 2);
+    payload.keyIDOwner = ownerKey.GetPubKey().GetID();
+    payload.pubKeyOperator = operatorKey.GetPublicKey();
+    payload.keyIDVoting = ownerKey.GetPubKey().GetID();
+    payload.scriptPayout = scriptPayout;
+
+    for (size_t i = 0; i < tx_reg1.vout.size(); ++i) {
+        if (tx_reg1.vout[i].nValue == 1000 * COIN) {
+            payload.collateralOutpoint = COutPoint(tx_reg1.GetHash(), i);
+            break;
+        }
+    }
+
+    CMutableTransaction tx_reg2;
+    tx_reg2.nVersion = 3;
+    tx_reg2.nType = TRANSACTION_PROVIDER_REGISTER;
+    FundTransaction(tx_reg2, utxos, scriptPayout, 1000 * COIN, coinbaseKey);
+    payload.inputsHash = CalcTxInputsHash(tx_reg2);
+    CMessageSigner::SignMessage(payload.MakeSignString(), payload.vchSig, collateralKey);
+    SetTxPayload(tx_reg2, payload);
+    SignTransaction(tx_reg2, coinbaseKey);
+
+    CTxMemPool testPool;
+    TestMemPoolEntryHelper entry;
+    LOCK(testPool.cs);
+
+    testPool.addUnchecked(tx_reg1.GetHash(), entry.FromTx(tx_reg1));
+    BOOST_CHECK_EQUAL(testPool.size(), 1U);
+    BOOST_CHECK(testPool.existsProviderTxConflict(tx_reg2));
+}
+
+// A ProRegTx with the collateral of an existing masternode replaces it. Updates of the old masternode can't be in the same
+// block after it, so the mempool must not have both. Otherwise no block can be created.
+BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_replaced_masternode, TestChainDIP3Setup)
+{
+    auto utxos = BuildSimpleUtxoMap(coinbaseTxns);
+
+    CKey collateralKey;
+    collateralKey.MakeNewKey(true);
+    auto scriptCollateral = GetScriptForDestination(collateralKey.GetPubKey().GetID());
+
+    auto mine = [&](const CMutableTransaction& tx) {
+        const int nHeight = chainActive.Height();
+        CreateAndProcessBlock({tx}, coinbaseKey);
+        deterministicMNManager->UpdatedBlockTip(chainActive.Tip());
+        BOOST_REQUIRE_EQUAL(chainActive.Height(), nHeight + 1);
+    };
+
+    CMutableTransaction tx_collateral;
+    FundTransaction(tx_collateral, utxos, scriptCollateral, 1000 * COIN, coinbaseKey);
+    SignTransaction(tx_collateral, coinbaseKey);
+    mine(tx_collateral);
+    COutPoint collateral;
+    for (size_t i = 0; i < tx_collateral.vout.size(); ++i) {
+        if (tx_collateral.vout[i].nValue == 1000 * COIN) {
+            collateral = COutPoint(tx_collateral.GetHash(), i);
+            break;
+        }
+    }
+
+    auto register_mn = [&](int port, CKey& ownerKey, CBLSSecretKey& operatorKey) {
+        ownerKey.MakeNewKey(true);
+        operatorKey.MakeNewKey();
+        CProRegTx payload;
+        payload.addr = LookupNumeric("1.1.1.1", port);
+        payload.keyIDOwner = ownerKey.GetPubKey().GetID();
+        payload.pubKeyOperator = operatorKey.GetPublicKey();
+        payload.keyIDVoting = ownerKey.GetPubKey().GetID();
+        payload.scriptPayout = GenerateRandomAddress();
+        payload.collateralOutpoint = collateral;
+        CMutableTransaction tx;
+        tx.nVersion = 3;
+        tx.nType = TRANSACTION_PROVIDER_REGISTER;
+        FundTransaction(tx, utxos, GenerateRandomAddress(), 1 * COIN, coinbaseKey);
+        payload.inputsHash = CalcTxInputsHash(tx);
+        CMessageSigner::SignMessage(payload.MakeSignString(), payload.vchSig, collateralKey);
+        SetTxPayload(tx, payload);
+        SignTransaction(tx, coinbaseKey);
+        return tx;
+    };
+
+    CKey ownerKey, ownerKey2;
+    CBLSSecretKey operatorKey, operatorKey2, newOperatorKey;
+    newOperatorKey.MakeNewKey();
+    auto tx_reg = register_mn(1, ownerKey, operatorKey);
+    mine(tx_reg);
+    const uint256 proTxHash = tx_reg.GetHash();
+    BOOST_REQUIRE(deterministicMNManager->GetListAtChainTip().HasMN(proTxHash));
+
+    auto tx_replace = register_mn(3, ownerKey2, operatorKey2);
+    const std::vector<CMutableTransaction> updates{
+        CreateProUpServTx(utxos, proTxHash, operatorKey, 2, CScript(), coinbaseKey),
+        CreateProUpRegTx(utxos, proTxHash, ownerKey, newOperatorKey.GetPublicKey(), ownerKey.GetPubKey().GetID(), GenerateRandomAddress(), coinbaseKey),
+        CreateProUpRevTx(utxos, proTxHash, operatorKey, coinbaseKey)};
+
+    for (const auto& tx_update : updates) {
+        // This is why they are a conflict
+        {
+            LOCK(cs_main);
+            CBlock block;
+            block.vtx.emplace_back(MakeTransactionRef(CMutableTransaction()));
+            block.vtx.emplace_back(MakeTransactionRef(tx_replace));
+            block.vtx.emplace_back(MakeTransactionRef(tx_update));
+            CValidationState state;
+            CDeterministicMNList list;
+            BOOST_CHECK(!deterministicMNManager->BuildNewListFromBlock(block, chainActive.Tip(), state, list, false));
+            BOOST_CHECK_EQUAL(state.GetRejectReason(), "bad-protx-hash");
+        }
+
+        CTxMemPool testPool;
+        TestMemPoolEntryHelper entry;
+        LOCK(testPool.cs);
+        BOOST_CHECK(!testPool.existsProviderTxConflict(tx_replace));
+        BOOST_CHECK(!testPool.existsProviderTxConflict(tx_update));
+
+        testPool.addUnchecked(tx_replace.GetHash(), entry.FromTx(tx_replace));
+        BOOST_CHECK(testPool.existsProviderTxConflict(tx_update));
+        testPool.removeRecursive(tx_replace);
+        BOOST_CHECK_EQUAL(testPool.size(), 0U);
+
+        testPool.addUnchecked(tx_update.GetHash(), entry.FromTx(tx_update));
+        BOOST_CHECK(testPool.existsProviderTxConflict(tx_replace));
+
+        // If somebody else mines the replacement, the update has to go
+        testPool.removeForBlock({MakeTransactionRef(CMutableTransaction()), MakeTransactionRef(tx_replace)}, chainActive.Height() + 1);
+        BOOST_CHECK_EQUAL(testPool.size(), 0U);
+    }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
