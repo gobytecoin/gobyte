@@ -879,7 +879,14 @@ void CTxMemPool::removeProTxSpentCollateralConflicts(const CTransaction &tx, con
         auto collateralIt = mapProTxCollaterals.find(in.prevout);
         if (collateralIt != mapProTxCollaterals.end()) {
             // These are not yet mined ProRegTxs
-            removeProTxReferences(collateralIt->second);
+            const uint256 proTxHash = collateralIt->second;
+            removeProTxReferences(proTxHash);
+            // The ProRegTx itself is invalid without its collateral. If the collateral is one of its own outputs, tx depends on
+            // the ProRegTx instead.
+            auto proTxIt = mapTx.find(proTxHash);
+            if (in.prevout.hash != proTxHash && proTxHash != tx.GetHash() && proTxIt != mapTx.end()) {
+                removeRecursive(proTxIt->GetTx(), MemPoolRemovalReason::CONFLICT);
+            }
         }
         auto dmn = mnList.GetMNByCollateral(in.prevout);
         if (dmn) {
