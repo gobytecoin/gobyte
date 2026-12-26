@@ -21,11 +21,13 @@
 #include <streams.h>
 #include <sync.h>
 #include <uint256.h>
+#include <utiltime.h>
 #include <util.h>
 #include <threadinterrupt.h>
 #include <consensus/params.h>
 
 #include <atomic>
+#include <chrono>
 #include <deque>
 #include <stdint.h>
 #include <thread>
@@ -779,6 +781,8 @@ public:
     // In case this is a verified MN, this value is the hashed operator pubkey of the MN
     uint256 verifiedPubKeyHash;
     bool m_masternode_connection;
+    uint64_t m_addr_processed;
+    uint64_t m_addr_rate_limited;
 };
 
 
@@ -924,6 +928,15 @@ public:
     std::vector<CAddress> vAddrToSend;
     CRollingBloomFilter addrKnown;
     bool fGetAddr;
+    /** Number of addresses that can be processed from this peer. Start at 1 to permit self-announcement. Only used by the
+     *  message handler thread. */
+    double m_addr_token_bucket{1.0};
+    /** When m_addr_token_bucket was last updated */
+    std::chrono::microseconds m_addr_token_timestamp{GetTime<std::chrono::microseconds>()};
+    /** Total number of addresses that were processed (excludes rate limited ones) */
+    std::atomic<uint64_t> m_addr_processed{0};
+    /** Total number of addresses that were dropped due to rate limiting */
+    std::atomic<uint64_t> m_addr_rate_limited{0};
     std::set<uint256> setKnown;
     int64_t nNextAddrSend GUARDED_BY(cs_sendProcessing);
     int64_t nNextLocalAddrSend GUARDED_BY(cs_sendProcessing);

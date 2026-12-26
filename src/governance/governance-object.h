@@ -308,7 +308,12 @@ public:
         READWRITE(nObjectType);
         READWRITE(masternodeOutpoint);
         if (!(s.GetType() & SER_GETHASH)) {
-            READWRITE(vchSig);
+            if (ser_action.ForRead() && (s.GetType() & SER_NETWORK)) {
+                // Proposals have no signature and triggers a BLS signature
+                READWRITE(LIMITED_BYTES(vchSig, CGovernanceVote::BLS_SIG_SIZE));
+            } else {
+                READWRITE(vchSig);
+            }
         }
         if (s.GetType() & SER_DISK) {
             // Only include these for the disk file format

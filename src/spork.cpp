@@ -121,7 +121,15 @@ void CSporkManager::ProcessSpork(CNode* pfrom, const std::string& strCommand, CD
 {
     if (strCommand == NetMsgType::SPORK) {
         CSporkMessage spork;
-        vRecv >> spork;
+        try {
+            vRecv >> spork;
+        } catch (const std::ios_base::failure& e) {
+            // The general handler for these errors doesn't punish the peer
+            LogPrint(BCLog::SPORK, "CSporkManager::ProcessSpork -- malformed spork message: %s, peer=%d\n", e.what(), pfrom->GetId());
+            LOCK(cs_main);
+            Misbehaving(pfrom->GetId(), 100);
+            return;
+        }
 
         uint256 hash = spork.GetHash();
 
