@@ -111,6 +111,27 @@ BOOST_AUTO_TEST_CASE(SimpleRoundTripTest)
     }
 }
 
+BOOST_AUTO_TEST_CASE(ReuseAfterFillBlockTest)
+{
+    // A peer decides how often these functions are called, so using the object
+    // again after FillBlock() must fail instead of stopping the node.
+    CTxMemPool pool;
+    const CBlock block(BuildBlockTestCase());
+    const CBlockHeaderAndShortTxIDs shortIDs(block);
+
+    PartiallyDownloadedBlock partialBlock(&pool);
+    BOOST_CHECK(!partialBlock.IsTxAvailable(0));
+    BOOST_CHECK(partialBlock.InitData(shortIDs, extra_txn) == READ_STATUS_OK);
+    BOOST_CHECK(partialBlock.InitData(shortIDs, extra_txn) == READ_STATUS_INVALID);
+    BOOST_CHECK(partialBlock.IsTxAvailable(0));
+
+    // The right number of transactions, but in the wrong order
+    CBlock block2;
+    BOOST_CHECK(partialBlock.FillBlock(block2, {block.vtx[2], block.vtx[1]}) == READ_STATUS_FAILED);
+    BOOST_CHECK(!partialBlock.IsTxAvailable(0));
+    BOOST_CHECK(partialBlock.FillBlock(block2, {block.vtx[1], block.vtx[2]}) == READ_STATUS_INVALID);
+}
+
 class TestHeaderAndShortIDs {
     // Utility to encode custom CBlockHeaderAndShortTxIDs
 public:
