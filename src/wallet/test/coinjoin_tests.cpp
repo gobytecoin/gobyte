@@ -5,6 +5,8 @@
 #include <test/test_gobyte.h>
 
 #include <amount.h>
+#include <coinjoin/coinjoin-client-options.h>
+#include <coinjoin/coinjoin-client.h>
 #include <coinjoin/coinjoin-util.h>
 #include <coinjoin/coinjoin.h>
 #include <consensus/validation.h>
@@ -12,6 +14,16 @@
 #include <wallet/wallet.h>
 
 #include <boost/test/unit_test.hpp>
+
+struct CCoinJoinClientSessionTest {
+    static bool CreateDenominated(CWallet& wallet, CAmount nBalanceToDenominate, const CompactTallyItem& tallyItem)
+    {
+        CCoinJoinClientSession session(wallet);
+        LOCK2(cs_main, mempool.cs);
+        LOCK(wallet.cs_wallet);
+        return session.CreateDenominated(nBalanceToDenominate, tallyItem, /* fCreateMixingCollaterals */ false);
+    }
+};
 
 BOOST_FIXTURE_TEST_SUITE(coinjoin_tests, BasicTestingSetup)
 
@@ -190,6 +202,38 @@ BOOST_FIXTURE_TEST_CASE(CTransactionBuilderTest, CTransactionBuilderTestSetup)
         }
         BOOST_CHECK(vecOutputs.size() == 0);
     }
+}
+
+// With these amounts, a pass over all denominations adds no output although some are still below the goal. The loop then
+// has to stop. It used to repeat that pass forever, with cs_main and cs_wallet held.
+BOOST_FIXTURE_TEST_CASE(create_denominated_ends_when_a_pass_adds_nothing, CTransactionBuilderTestSetup)
+{
+    minRelayTxFee = CFeeRate(DEFAULT_MIN_RELAY_TX_FEE);
+    CCoinJoinClientOptions::SetEnabled(true);
+
+    for (const CAmount nTarget : {13 * COIN, 130 * COIN}) {
+        const CompactTallyItem tallyItem = GetTallyItem({nTarget + 20 * COIN});
+        BOOST_CHECK(CCoinJoinClientSessionTest::CreateDenominated(*wallet, nTarget, tallyItem));
+
+        // The coin was spent, and the new denominations are worth the target, give or take the last output
+        const COutPoint& spent = tallyItem.vecInputCoins.at(0).outpoint;
+        CAmount nDenominated{0};
+        {
+            LOCK2(cs_main, wallet->cs_wallet);
+            BOOST_CHECK(wallet->IsSpent(spent.hash, spent.n));
+            for (const auto& entry : wallet->mapWallet) {
+                const CTransaction& tx = *entry.second.tx;
+                if (tx.vin.at(0).prevout != spent) continue;
+                for (const CTxOut& txout : tx.vout) {
+                    if (CCoinJoin::IsDenominatedAmount(txout.nValue)) nDenominated += txout.nValue;
+                }
+            }
+        }
+        BOOST_CHECK_GT(nDenominated, nTarget - CCoinJoin::GetSmallestDenomination());
+        BOOST_CHECK_LT(nDenominated, nTarget + CCoinJoin::GetStandardDenominations().front());
+    }
+
+    CCoinJoinClientOptions::SetEnabled(false);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
