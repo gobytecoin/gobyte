@@ -78,6 +78,22 @@ affects consensus:
 - `src/spork.*`, `src/evo/`, `src/llmq/`, `src/governance/`, `src/masternode/`
 - `src/primitives/`, `src/serialize.h`, `src/protocol.*`, `src/version.h` (wire and disk formats)
 
+Take extra care, in changes and in reviews, with:
+
+- **Special transactions** (`src/evo/`): payload serialization, and the difference between what the
+  mempool accepts and what a block accepts.
+- **Masternode list and EvoDB:** updates must give the same list after a reorg, a restart or a reindex.
+- **Quorums** (`src/llmq/`): DKG messages, signing sessions, recovered signatures, and choosing the quorum
+  type and members by height.
+- **InstantSend and ChainLocks:** conflicting locks, and locks that arrive before their transaction or block.
+- **Governance:** votes, triggers and superblock payments.
+- **Sporks:** they are active on GoByte's mainnet. Newer Dash versions fix their values on mainnet, so check
+  every spork change that comes with a backport.
+- **P2P messages:** size limits, work and memory that a peer can cause, and `Misbehaving()` for peers that did
+  nothing wrong.
+- **Proof of work and rewards:** NeoScrypt, difficulty, subsidy and masternode payments.
+- **Time and shutdown:** mocktime, the scheduler, and threads that still run while the node stops.
+
 Several Dash-era values look wrong but belong to the released chain: historical activation heights,
 the `DarkCoin Signed Message:\n` magic, and the `BITCOIN_*` include guards. Don't "fix" them.
 
@@ -140,8 +156,13 @@ test/functional/test_runner.py -j"$(nproc)"   # Parallel execution
 test/functional/test_runner.py --failfast     # Stop at the first failure
 ```
 
-Report test results as they are. Some tests already fail on `develop`, so name failures that existed
-before your change separately from new ones.
+Report test results as they are. CI passes on `develop`, so expect a new failure to come from your change.
+If you think it doesn't, show that the test also fails without it. Local failures can come from the setup,
+for example a missing Python module or a running node that uses the same port.
+
+A regression test must fail without the fix and pass with it. Run it both ways, and say in the PR that you
+did. It must check the behavior that was broken, not only something related to it. Add the check to an
+existing test if one already covers the area.
 
 ### Linting
 ```bash
@@ -421,6 +442,13 @@ src/gobyted -debug=all -printtoconsole
   - Write your own fix only if there is none, or if it doesn't fit this version. Say in the PR what you
     searched for.
   - Fixes that change consensus rules often have an activation upstream. Don't backport them without one.
+- **Backports: compare the result with the upstream change, file by file.** Explain every difference in the
+  commit message or the PR.
+  - A partial backport says so in its title (`backport: partial Dash #NNNN`) and lists the commits, files or
+    tests that were left out, and why.
+  - Don't leave out upstream tests silently. Port them, or say what they need that this tree doesn't have.
+  - If a change needs an earlier upstream PR, backport that one first or explain why it isn't needed.
+  - Never remove Dash or GoByte code only to make a change apply.
 - Follow Dash, not Bitcoin directly. Dash already contains the Bitcoin backports that matter.
 - Keep GoByte's own parts: NeoScrypt, chain parameters, rewards, spork keys, ports and prefixes.
 - Dash's fork activation heights belong to Dash's chain. Every fork needs its own GoByte height or
@@ -469,8 +497,8 @@ The rules come from `CONTRIBUTING.md`, `.github/workflows/`, `contrib/devtools/g
 - Code changes go only in non-merge commits. A merge commit never contains extra edits.
 - Merging into `develop` happens **only** through `github-merge.py`. Never use direct pushes, GitHub's
   merge button, or squash or rebase merges.
-- `merge-check.yml` requires that `master` can still fast-forward to `develop` plus the PR. If it
-  can't, the PR gets the "needs rebase" label.
+- `merge-check.yml` checks after every push to `develop` that `master` can still fast-forward to it.
+- `label-merge-conflicts.yml` puts the "needs rebase" label on PRs that conflict with their base branch.
 - After a release, `master` is fast-forwarded to the release commit and then merged back into
   `develop`, so the next fast-forward works.
 
