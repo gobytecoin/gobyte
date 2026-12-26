@@ -1,5 +1,13 @@
 .NOTPARALLEL :
 
+# Pattern rule to print variables, e.g. make print-top_srcdir
+print-%: FORCE
+	@echo '$*'='$($*)'
+
+# Pass only V=... on to the packages' own makes. The other variables given on
+# the command line, such as HOST or x86_64_linux_CC, are meant for depends.
+MAKEOVERRIDES := $(filter V=%,$(MAKEOVERRIDES))
+
 SOURCES_PATH ?= $(BASEDIR)/sources
 WORK_PATH = $(BASEDIR)/work
 BASE_CACHE ?= $(BASEDIR)/built
@@ -81,6 +89,7 @@ build_id_string+=$(shell $(build_AR) --version 2>/dev/null)
 build_id_string+=$(shell $(build_CXX) --version 2>/dev/null)
 build_id_string+=$(shell $(build_RANLIB) --version 2>/dev/null)
 build_id_string+=$(shell $(build_STRIP) --version 2>/dev/null)
+build_id_string+=GUIX_ENVIRONMENT=$(realpath $(GUIX_ENVIRONMENT))
 
 $(host_arch)_$(host_os)_id_string:=$(HOST_ID_SALT)
 $(host_arch)_$(host_os)_id_string+=$(shell $(host_CC) --version 2>/dev/null)
@@ -88,6 +97,7 @@ $(host_arch)_$(host_os)_id_string+=$(shell $(host_AR) --version 2>/dev/null)
 $(host_arch)_$(host_os)_id_string+=$(shell $(host_CXX) --version 2>/dev/null)
 $(host_arch)_$(host_os)_id_string+=$(shell $(host_RANLIB) --version 2>/dev/null)
 $(host_arch)_$(host_os)_id_string+=$(shell $(host_STRIP) --version 2>/dev/null)
+$(host_arch)_$(host_os)_id_string+=GUIX_ENVIRONMENT=$(realpath $(GUIX_ENVIRONMENT))
 
 qt_packages_$(NO_QT) = $(qt_packages) $(qt_$(host_os)_packages) $(qt_$(host_arch)_$(host_os)_packages)
 wallet_packages_$(NO_WALLET) = $(wallet_packages)
@@ -186,3 +196,4 @@ download-win:
 download: download-osx download-linux download-win
 
 .PHONY: install cached clean clean-all download-one download-osx download-linux download-win download check-packages check-sources
+.PHONY: FORCE
