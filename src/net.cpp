@@ -574,7 +574,13 @@ void CConnman::ClearBanned()
         clientInterface->BannedListChanged();
 }
 
-bool CConnman::IsBanned(CNetAddr ip)
+bool CConnman::IsDiscouraged(const CNetAddr& net_addr)
+{
+    LOCK(cs_setBanned);
+    return m_discouraged.contains(net_addr.GetAddrBytes());
+}
+
+bool CConnman::IsBanned(const CNetAddr& ip)
 {
     LOCK(cs_setBanned);
     for (const auto& it : setBanned) {
@@ -588,7 +594,7 @@ bool CConnman::IsBanned(CNetAddr ip)
     return false;
 }
 
-bool CConnman::IsBanned(CSubNet subnet)
+bool CConnman::IsBanned(const CSubNet& subnet)
 {
     LOCK(cs_setBanned);
     banmap_t::iterator i = setBanned.find(subnet);
@@ -601,16 +607,21 @@ bool CConnman::IsBanned(CSubNet subnet)
     return false;
 }
 
-void CConnman::Ban(const CNetAddr& addr, const BanReason& banReason, int64_t bantimeoffset, bool sinceUnixEpoch)
+void CConnman::Discourage(const CNetAddr& net_addr)
 {
-    CSubNet subNet(addr);
-    Ban(subNet, banReason, bantimeoffset, sinceUnixEpoch);
+    LOCK(cs_setBanned);
+    m_discouraged.insert(net_addr.GetAddrBytes());
 }
 
-void CConnman::Ban(const CSubNet& subNet, const BanReason& banReason, int64_t bantimeoffset, bool sinceUnixEpoch)
+void CConnman::Ban(const CNetAddr& addr, int64_t bantimeoffset, bool sinceUnixEpoch)
+{
+    CSubNet subNet(addr);
+    Ban(subNet, bantimeoffset, sinceUnixEpoch);
+}
+
+void CConnman::Ban(const CSubNet& subNet, int64_t bantimeoffset, bool sinceUnixEpoch)
 {
     CBanEntry banEntry(GetTime());
-    banEntry.banReason = banReason;
     if (bantimeoffset <= 0) {
         bantimeoffset = gArgs.GetArg("-bantime", DEFAULT_MISBEHAVING_BANTIME);
         sinceUnixEpoch = false;
@@ -634,8 +645,7 @@ void CConnman::Ban(const CSubNet& subNet, const BanReason& banReason, int64_t ba
                 pnode->fDisconnect = true;
         }
     }
-    if (banReason == BanReasonManuallyAdded)
-        DumpBanlist(); // store banlist to disk immediately if user requested ban
+    DumpBanlist(); // store banlist to disk immediately
 }
 
 bool CConnman::Unban(const CNetAddr& addr)
@@ -1021,6 +1031,7 @@ struct NodeEvictionCandidate {
     bool fRelayTxes;
     bool fBloomFilter;
     uint64_t nKeyedNetGroup;
+    bool prefer_evict;
 };
 
 static bool ReverseCompareNodeMinPingTime(const NodeEvictionCandidate& a, const NodeEvictionCandidate& b)
@@ -1109,7 +1120,8 @@ bool CConnman::AttemptToEvictConnection()
             NodeEvictionCandidate candidate = {node->GetId(), node->nTimeConnected, node->nMinPingUsecTime,
                 node->nLastBlockTime, node->nLastTXTime,
                 HasAllDesirableServiceFlags(node->nServices),
-                node->fRelayTxes, node->pfilter != nullptr, node->nKeyedNetGroup};
+                node->fRelayTxes, node->pfilter != nullptr, node->nKeyedNetGroup,
+                node->m_prefer_evict};
             vEvictionCandidates.push_back(candidate);
         }
     }
@@ -1133,6 +1145,15 @@ bool CConnman::AttemptToEvictConnection()
     EraseLastKElements(vEvictionCandidates, ReverseCompareNodeTimeConnected, vEvictionCandidates.size() / 2);
 
     if (vEvictionCandidates.empty()) return false;
+
+    // If any remaining peers are preferred for eviction consider only them.
+    // This happens after the other preferences since if a peer is really the best by other criteria (esp relaying blocks)
+    //  then we probably don't want to evict it no matter what.
+    if (std::any_of(vEvictionCandidates.begin(), vEvictionCandidates.end(), [](NodeEvictionCandidate const& n) { return n.prefer_evict; })) {
+        vEvictionCandidates.erase(std::remove_if(vEvictionCandidates.begin(), vEvictionCandidates.end(),
+                                      [](NodeEvictionCandidate const& n) { return !n.prefer_evict; }),
+            vEvictionCandidates.end());
+    }
 
     // Identify the network group with the most connections and youngest member.
     // (vEvictionCandidates is already sorted by reverse connect time)
@@ -1226,8 +1247,17 @@ void CConnman::AcceptConnection(const ListenSocket& hListenSocket)
     // on all platforms.  Set it again here just to be sure.
     SetSocketNoDelay(hSocket);
 
+    // Don't accept connections from banned peers.
     if (IsBanned(addr) && !whitelisted) {
         LogPrint(BCLog::NET, "%s (banned)\n", strDropped);
+        CloseSocket(hSocket);
+        return;
+    }
+
+    // Only accept connections from discouraged peers if our inbound slots aren't (almost) full.
+    bool discouraged = IsDiscouraged(addr);
+    if (!whitelisted && nInbound - nVerifiedInboundMasternodes + 1 >= nMaxInbound && discouraged) {
+        LogPrint(BCLog::NET, "%s (discouraged)\n", strDropped);
         CloseSocket(hSocket);
         return;
     }
@@ -1261,6 +1291,7 @@ void CConnman::AcceptConnection(const ListenSocket& hListenSocket)
     CNode* pnode = new CNode(id, nLocalServices, GetBestHeight(), hSocket, addr, CalculateKeyedNetGroup(addr), nonce, addr_bind, "", true);
     pnode->AddRef();
     pnode->fWhitelisted = whitelisted;
+    pnode->m_prefer_evict = discouraged;
     m_msgproc->InitializeNode(pnode);
 
     if (fLogIPs) {
@@ -2699,8 +2730,8 @@ void CConnman::OpenNetworkConnection(const CAddress& addrConnect, bool fCountFai
         return;
     }
     if (!pszDest) {
-        // banned or exact match?
-        if (IsBanned(addrConnect) || FindNode(addrConnect.ToStringIPPort()))
+        // banned, discouraged or exact match?
+        if (IsDiscouraged(addrConnect) || IsBanned(addrConnect) || FindNode(addrConnect.ToStringIPPort()))
             return;
         // local and not a connection to itself?
         bool fAllowLocal = Params().AllowMultiplePorts() && addrConnect.GetPort() != GetListenPort();
@@ -3591,6 +3622,19 @@ bool CConnman::DisconnectNode(const std::string& strNode)
     }
     return false;
 }
+bool CConnman::DisconnectNode(const CNetAddr& addr)
+{
+    bool disconnected = false;
+    LOCK(cs_vNodes);
+    for (CNode* pnode : vNodes) {
+        if (static_cast<CNetAddr>(pnode->addr) == addr) {
+            pnode->fDisconnect = true;
+            disconnected = true;
+        }
+    }
+    return disconnected;
+}
+
 bool CConnman::DisconnectNode(NodeId id)
 {
     LOCK(cs_vNodes);

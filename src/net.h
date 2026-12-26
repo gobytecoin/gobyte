@@ -376,25 +376,43 @@ public:
     void AddNewAddresses(const std::vector<CAddress>& vAddr, const CAddress& addrFrom, int64_t nTimePenalty = 0);
     std::vector<CAddress> GetAddresses();
 
-    // Denial-of-service detection/prevention
-    // The idea is to detect peers that are behaving
-    // badly and disconnect/ban them, but do it in a
-    // one-coding-mistake-won't-shatter-the-entire-network
-    // way.
-    // IMPORTANT:  There should be nothing I can give a
-    // node that it will forward on that will make that
-    // node's peers drop it. If there is, an attacker
-    // can isolate a node and/or try to split the network.
-    // Dropping a node for sending stuff that is invalid
-    // now but might be valid in a later version is also
-    // dangerous, because it can cause a network split
-    // between nodes running old code and nodes running
-    // new code.
-    void Ban(const CNetAddr& netAddr, const BanReason& reason, int64_t bantimeoffset = 0, bool sinceUnixEpoch = false);
-    void Ban(const CSubNet& subNet, const BanReason& reason, int64_t bantimeoffset = 0, bool sinceUnixEpoch = false);
+    // There are two related but distinct concepts:
+    //
+    // 1. Banning. This is configured manually by the user, through the setban RPC.
+    // If an address or subnet is banned, we never accept incoming connections from
+    // it and never create outgoing connections to it. Banned addresses and subnets
+    // are stored to banlist.dat on shutdown and reloaded on startup. Banning can be
+    // used to prevent connections with spy nodes or other griefers.
+    //
+    // 2. Discouragement. If a peer misbehaves enough (see Misbehaving() in
+    // net_processing.cpp), we'll mark that address as discouraged. We still allow
+    // incoming connections from them, but they're preferred for eviction when
+    // we receive new incoming connections. We never make outgoing connections to
+    // them. This is implemented as a bloom filter. We can (probabilistically) test
+    // for membership, but can't list all discouraged addresses or unmark them as
+    // discouraged. Discouragement can prevent our limited connection slots being
+    // used up by incompatible or broken peers.
+    //
+    // Neither banning nor discouragement are protections against denial-of-service
+    // attacks, since if an attacker has a way to waste our resources and we
+    // disconnect from them and ban that address, it's trivial for them to
+    // reconnect from another IP address.
+    //
+    // Attempting to automatically disconnect or ban any class of peer carries the
+    // risk of splitting the network. For example, if we banned/disconnected for a
+    // transaction that fails a policy check and a future version changes the
+    // policy check so the transaction is accepted, then that transaction could
+    // cause the network to split between old nodes and new nodes.
+    void Ban(const CNetAddr& netAddr, int64_t bantimeoffset = 0, bool sinceUnixEpoch = false);
+    void Ban(const CSubNet& subNet, int64_t bantimeoffset = 0, bool sinceUnixEpoch = false);
     void ClearBanned(); // needed for unit testing
-    bool IsBanned(CNetAddr ip);
-    bool IsBanned(CSubNet subnet);
+    void Discourage(const CNetAddr& net_addr);
+    //! Return whether ip is banned
+    bool IsBanned(const CNetAddr& ip);
+    //! Return whether subnet is exactly banned
+    bool IsBanned(const CSubNet& subnet);
+    //! Return whether net_addr is discouraged.
+    bool IsDiscouraged(const CNetAddr& net_addr);
     bool Unban(const CNetAddr &ip);
     bool Unban(const CSubNet &ip);
     void GetBanned(banmap_t &banmap);
@@ -433,6 +451,7 @@ public:
     size_t GetMaxOutboundNodeCount();
     void GetNodeStats(std::vector<CNodeStats>& vstats);
     bool DisconnectNode(const std::string& node);
+    bool DisconnectNode(const CNetAddr& addr);
     bool DisconnectNode(NodeId id);
 
     ServiceFlags GetLocalServices() const;
@@ -580,6 +599,7 @@ private:
     banmap_t setBanned GUARDED_BY(cs_setBanned);
     CCriticalSection cs_setBanned;
     bool setBannedIsDirty GUARDED_BY(cs_setBanned);
+    CRollingBloomFilter m_discouraged GUARDED_BY(cs_setBanned){50000, 0.000001};
     bool fAddressesInitialized;
     CAddrMan addrman;
     std::deque<std::string> vOneShots GUARDED_BY(cs_vOneShots);
@@ -878,6 +898,7 @@ public:
     // the network or wire types and the cleaned string used when displayed or logged.
     std::string strSubVer GUARDED_BY(cs_SubVer), cleanSubVer GUARDED_BY(cs_SubVer);
     CCriticalSection cs_SubVer; // used for both cleanSubVer and strSubVer
+    bool m_prefer_evict{false}; // This peer is preferred for eviction.
     bool fWhitelisted; // This peer can bypass DoS banning.
     bool fFeeler; // If true this node is being used as a short lived feeler.
     bool fOneShot;
