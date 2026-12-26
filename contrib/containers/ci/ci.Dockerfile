@@ -30,6 +30,7 @@ RUN set -ex; \
     libtinfo6 \
     libtool \
     m4 \
+    nsis \
     pkg-config \
     libcap-dev \
     uuid-dev \
