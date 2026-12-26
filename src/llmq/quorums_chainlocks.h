@@ -10,7 +10,9 @@
 #include <llmq/quorums_signing.h>
 
 #include <net.h>
+#include <saltedhasher.h>
 #include <chainparams.h>
+#include <limitedmap.h>
 
 #include <atomic>
 #include <unordered_set>
@@ -77,7 +79,8 @@ private:
     BlockTxs blockTxs;
     std::unordered_map<uint256, int64_t> txFirstSeenTime;
 
-    std::map<uint256, int64_t> seenChainLocks;
+    // Limited, because any peer can send invalid or old ones
+    unordered_limitedmap<uint256, int64_t, StaticSaltedHasher> seenChainLocks{1000, 2000};
 
     int64_t lastCleanupTime{0};
 
