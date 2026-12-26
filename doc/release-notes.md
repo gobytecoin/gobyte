@@ -78,6 +78,21 @@ Several problems that Bitcoin and Dash have fixed are now fixed here too (gobyte
   shared data without a lock, which could crash the node. (Dash Core #7351, #7820, #4054)
 - Masternodes stopped responding if a quorum had only one or two members. (Dash Core #4796)
 
+Security: other nodes could use up the memory of a node
+-------------------------------------------------------
+Sizes in messages were checked too late or not at all, and several queues had no limit. The worst case was
+a small message to a masternode that made it reserve gigabytes. These problems are fixed (gobyte#164):
+
+- Signing messages, quorum commitments, bloom filters and mixing messages are checked before the memory is
+  reserved. (Dash Core #7418, #7532, #7444, #7419)
+- The queues for recovered signatures and signature shares and the list of seen ChainLocks are limited.
+  (Dash Core #7402, #7415, #7424)
+- Messages for the creation of quorums are only taken from masternodes. (Dash Core #7583)
+- One `govsync` message could keep a node busy for a long time.
+- A copy of a governance vote with a wrong signature could suppress the real vote. (Dash Core #7569)
+- A masternode can have at most three inbound connections to a node. (Dash Core #7522)
+- Peers that don't take part in a mixing session can't abort it anymore. (Dash Core #7419)
+
 Security: InstantSend locks with an invalid signature were accepted
 -------------------------------------------------------------------
 Nodes did not reject every InstantSend lock with an invalid signature. Any peer could use this to crash a
