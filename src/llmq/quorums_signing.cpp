@@ -513,7 +513,20 @@ void CSigningManager::ProcessMessageRecoveredSig(CNode* pfrom, const CRecoveredS
                  CLLMQUtils::BuildSignHash(recoveredSig).ToString(), recoveredSig.id.ToString(), recoveredSig.msgHash.ToString(), pfrom->GetId());
         return;
     }
-    pendingRecoveredSigs[pfrom->GetId()].emplace_back(recoveredSig);
+
+    // The signatures are verified by a single thread, which can be slower than the peers. Drop what is too much, without
+    // a penalty, because honest peers can send many at once too.
+    size_t total = 0;
+    for (const auto& p : pendingRecoveredSigs) {
+        total += p.second.size();
+    }
+    auto& pending = pendingRecoveredSigs[pfrom->GetId()];
+    if (pending.size() >= MAX_PENDING_RECSIGS_PER_NODE || total >= MAX_PENDING_RECSIGS_TOTAL) {
+        LogPrint(BCLog::LLMQ, "CSigningManager::%s -- too many pending recovered sigs, dropping one. count=%d, total=%d, node=%d\n", __func__,
+            pending.size(), total, pfrom->GetId());
+        return;
+    }
+    pending.emplace_back(recoveredSig);
 }
 
 bool CSigningManager::PreVerifyRecoveredSig(NodeId nodeId, const CRecoveredSig& recoveredSig, bool& retBan)
@@ -568,6 +581,15 @@ void CSigningManager::CollectPendingRecoveredSigsToVerify(
             ns.erase(ns.begin());
             return !ns.empty();
         }, rnd);
+
+        // Only keep nodes that have pending signatures
+        for (auto it = pendingRecoveredSigs.begin(); it != pendingRecoveredSigs.end();) {
+            if (it->second.empty()) {
+                it = pendingRecoveredSigs.erase(it);
+            } else {
+                ++it;
+            }
+        }
 
         if (retSigShares.empty()) {
             return;
@@ -664,9 +686,14 @@ bool CSigningManager::ProcessPendingRecoveredSigs(CConnman& connman)
         auto& v = p.second;
 
         if (batchVerifier.badSources.count(nodeId)) {
-            LOCK(cs_main);
             LogPrint(BCLog::LLMQ, "CSigningManager::%s -- invalid recSig from other node, banning peer=%d\n", __func__, nodeId);
-            Misbehaving(nodeId, 100);
+            {
+                LOCK(cs_main);
+                Misbehaving(nodeId, 100);
+            }
+            // Don't verify the rest from this node
+            LOCK(cs);
+            pendingRecoveredSigs.erase(nodeId);
             continue;
         }
 
