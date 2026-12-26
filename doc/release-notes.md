@@ -63,6 +63,12 @@ A `getdata` message with an unknown type was never removed from the queue of the
 used a whole CPU core until the peer disconnected. Any peer could cause this. Unknown types are now
 dropped. (gobyte#111)
 
+Security: InstantSend locks with an invalid signature were accepted
+-------------------------------------------------------------------
+Nodes did not reject every InstantSend lock with an invalid signature. Any peer could use this to crash a
+node, or to block a payment with a lock that no masternode had signed. Such locks are now rejected, and
+the peer that sent them is penalized. (gobyte#153)
+
 Consensus: negative transaction versions are rejected
 -----------------------------------------------------
 A transaction's `nVersion` and `nType` share one 32-bit field. Earlier releases re-serialized a

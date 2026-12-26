@@ -132,6 +132,7 @@ BASE_SCRIPTS= [
     'rpcnamedargs.py',
     'listsinceblock.py',
     'p2p_getdata.py',
+    'p2p_invalid_islock.py',
     'p2p-leaktests.py',
     'p2p-compactblocks.py',
     'sporks.py',
