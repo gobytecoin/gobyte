@@ -308,4 +308,43 @@ BOOST_AUTO_TEST_CASE(justification_without_contribution)
     BOOST_CHECK(observer->GetMember(mns[2]->proTxHash)->bad);
 }
 
+BOOST_AUTO_TEST_CASE(pending_message_limits)
+{
+    CDKGPendingMessages pending(2, MSG_QUORUM_CONTRIB, 100);
+    int count{0};
+    auto push = [&](NodeId from, const uint256& proTxHash, size_t size = 10) {
+        CDataStream ss(SER_NETWORK, PROTOCOL_VERSION);
+        ss << count++;
+        ss.resize(size);
+        pending.PushPendingMessage(from, proTxHash, ss);
+    };
+    auto pop = [&] { return pending.PopPendingMessages(100).size(); };
+    const uint256 mn1 = uint256S("1"), mn2 = uint256S("2");
+
+    // The limit is for the masternode. It doesn't help to use another connection.
+    for (NodeId id = 0; id < 5; id++) push(id, mn1);
+    BOOST_CHECK_EQUAL(pop(), 2U);
+    push(6, mn1);
+    BOOST_CHECK_EQUAL(pop(), 0U);
+    push(7, mn2);
+    BOOST_CHECK_EQUAL(pop(), 1U);
+
+    // All unverified peers share one limit, and there is none for our own messages
+    for (NodeId id = 10; id < 15; id++) push(id, uint256());
+    BOOST_CHECK_EQUAL(pop(), 2U);
+    for (int i = 0; i < 5; i++) push(-1, uint256(), 200);
+    BOOST_CHECK_EQUAL(pop(), 5U);
+
+    // Large messages and duplicates don't count
+    pending.Clear();
+    push(1, mn1, 101);
+    for (int i = 0; i < 3; i++) {
+        count = 1000;
+        push(1, mn1);
+    }
+    BOOST_CHECK_EQUAL(pop(), 1U);
+    push(1, mn1, 100);
+    BOOST_CHECK_EQUAL(pop(), 1U);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

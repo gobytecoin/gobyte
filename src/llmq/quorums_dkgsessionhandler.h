@@ -43,15 +43,17 @@ private:
     mutable CCriticalSection cs;
     int invType;
     size_t maxMessagesPerProTx;
+    size_t maxMessageSize;
     std::list<BinaryMessage> pendingMessages;
-    // The key is the masternode and not the connection, so that reconnecting doesn't allow more messages
+    // The key is the masternode and not the connection, so that reconnecting doesn't allow more messages. All peers that are
+    // not verified as a masternode share the null key.
     std::map<uint256, size_t> messagesPerProTx;
     std::set<uint256> seenMessages;
 
 public:
-    explicit CDKGPendingMessages(size_t _maxMessagesPerProTx, int _invType);
+    explicit CDKGPendingMessages(size_t _maxMessagesPerProTx, int _invType, size_t _maxMessageSize = 100000);
 
-    /** senderProTxHash is the verified masternode of the peer, or null for our own messages (from == -1) */
+    /** senderProTxHash is the verified masternode of the peer, or null. There is no limit for our own messages (from == -1). */
     void PushPendingMessage(NodeId from, const uint256& senderProTxHash, CDataStream& vRecv);
     std::list<BinaryMessage> PopPendingMessages(size_t maxCount);
     bool HasSeen(const uint256& hash) const;
