@@ -15,13 +15,13 @@
 
 namespace llmq {
 
-CDKGPendingMessages::CDKGPendingMessages(size_t _maxMessagesPerNode, int _invType) :
-    maxMessagesPerNode(_maxMessagesPerNode),
+CDKGPendingMessages::CDKGPendingMessages(size_t _maxMessagesPerProTx, int _invType) :
+    maxMessagesPerProTx(_maxMessagesPerProTx),
     invType(_invType)
 {
 }
 
-void CDKGPendingMessages::PushPendingMessage(NodeId from, CDataStream& vRecv)
+void CDKGPendingMessages::PushPendingMessage(NodeId from, const uint256& senderProTxHash, CDataStream& vRecv)
 {
     // this will also consume the data, even if we bail out early
     auto pm = std::make_shared<CDataStream>(std::move(vRecv));
@@ -37,12 +37,12 @@ void CDKGPendingMessages::PushPendingMessage(NodeId from, CDataStream& vRecv)
 
     LOCK(cs);
 
-    if (messagesPerNode[from] >= maxMessagesPerNode) {
+    if (messagesPerProTx[senderProTxHash] >= maxMessagesPerProTx) {
         // TODO ban?
         LogPrint(BCLog::LLMQ_DKG, "CDKGPendingMessages::%s -- too many messages, peer=%d\n", __func__, from);
         return;
     }
-    messagesPerNode[from]++;
+    messagesPerProTx[senderProTxHash]++;
 
     if (!seenMessages.emplace(hash).second) {
         LogPrint(BCLog::LLMQ_DKG, "CDKGPendingMessages::%s -- already seen %s, peer=%d\n", __func__, hash.ToString(), from);
@@ -75,7 +75,7 @@ void CDKGPendingMessages::Clear()
 {
     LOCK(cs);
     pendingMessages.clear();
-    messagesPerNode.clear();
+    messagesPerProTx.clear();
     seenMessages.clear();
 }
 
@@ -122,15 +122,23 @@ void CDKGSessionHandler::UpdatedBlockTip(const CBlockIndex* pindexNew)
 
 void CDKGSessionHandler::ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStream& vRecv)
 {
+    const uint256 senderProTxHash = pfrom->GetVerifiedProRegTxHash();
+    if (senderProTxHash.IsNull()) {
+        // Only masternodes create and relay these messages. There is no penalty, because we ignore the MNAUTH of our peers
+        // until we are synced, so an honest masternode can be unverified.
+        LogPrint(BCLog::LLMQ_DKG, "CDKGSessionHandler::%s -- ignoring %s from unverified peer=%d\n", __func__, strCommand, pfrom->GetId());
+        return;
+    }
+
     // We don't handle messages in the calling thread as deserialization/processing of these would block everything
     if (strCommand == NetMsgType::QCONTRIB) {
-        pendingContributions.PushPendingMessage(pfrom->GetId(), vRecv);
+        pendingContributions.PushPendingMessage(pfrom->GetId(), senderProTxHash, vRecv);
     } else if (strCommand == NetMsgType::QCOMPLAINT) {
-        pendingComplaints.PushPendingMessage(pfrom->GetId(), vRecv);
+        pendingComplaints.PushPendingMessage(pfrom->GetId(), senderProTxHash, vRecv);
     } else if (strCommand == NetMsgType::QJUSTIFICATION) {
-        pendingJustifications.PushPendingMessage(pfrom->GetId(), vRecv);
+        pendingJustifications.PushPendingMessage(pfrom->GetId(), senderProTxHash, vRecv);
     } else if (strCommand == NetMsgType::QPCOMMITMENT) {
-        pendingPrematureCommitments.PushPendingMessage(pfrom->GetId(), vRecv);
+        pendingPrematureCommitments.PushPendingMessage(pfrom->GetId(), senderProTxHash, vRecv);
     }
 }
 
