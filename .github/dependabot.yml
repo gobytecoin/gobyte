@@ -6,6 +6,10 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # Wait a week before taking a new version, so that a hijacked release can be
+    # noticed first. Security updates are not delayed.
+    cooldown:
+      default-days: 7
     target-branch: "develop"
     # One pull request per week for all actions
     groups:

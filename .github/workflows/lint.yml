@@ -17,18 +17,21 @@ jobs:
     name: Run linters
     runs-on: ${{ inputs.runs-on }}
     container:
-      image: ${{ inputs.container-path }}
+      image: ${{ inputs.container-path }} # zizmor: ignore[unpinned-images] built by build-container.yml
       options: --user root
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 50
 
       - name: Initial setup
+        env:
+          BASE_BRANCH: ${{ github.base_ref || github.ref_name }}
         run: |
           git config --global --add safe.directory "$PWD"
-          git fetch --no-tags -fu origin ${{ github.base_ref || github.ref_name }}:${{ github.base_ref || github.ref_name }}
+          git fetch --no-tags -fu origin "${BASE_BRANCH}:${BASE_BRANCH}"
         shell: bash
 
       - name: Run linters
@@ -37,10 +40,10 @@ jobs:
           export CHECK_DOC=1
 
           # Determine if this is a PR and set commit range accordingly
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            export COMMIT_RANGE="$(git merge-base origin/${{ github.base_ref }} HEAD)..HEAD"
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            export COMMIT_RANGE="$(git merge-base origin/${GITHUB_BASE_REF} HEAD)..HEAD"
             export PULL_REQUEST="true"
-          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" != "refs/heads/develop" ] && [ "${{ github.ref }}" != "refs/heads/master" ]; then
+          elif [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF}" != "refs/heads/develop" ] && [ "${GITHUB_REF}" != "refs/heads/master" ]; then
             # For push events on feature branches, check against develop
             export COMMIT_RANGE="$(git merge-base origin/develop HEAD)..HEAD"
             export PULL_REQUEST="true"
@@ -50,8 +53,8 @@ jobs:
             export PULL_REQUEST="false"
           fi
 
-          echo "Event name: ${{ github.event_name }}"
-          echo "Ref: ${{ github.ref }}"
+          echo "Event name: ${GITHUB_EVENT_NAME}"
+          echo "Ref: ${GITHUB_REF}"
           echo "COMMIT_RANGE=${COMMIT_RANGE}"
           echo "PULL_REQUEST=${PULL_REQUEST}"
           echo "Running git log for commit range:"

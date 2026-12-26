@@ -84,7 +84,8 @@ RUN uv pip install --system --break-system-packages \
     multiprocess \
     mypy==0.981 \
     pyzmq==24.0.1 \
-    vulture==2.6
+    vulture==2.6 \
+    zizmor==1.30.1
 
 # Install packages relied on by tests
 ARG GOBYTE_HASH_VERSION=1.4.0

@@ -40,7 +40,7 @@ jobs:
     outputs:
       key:  ${{ steps.bundle.outputs.key }}
     container:
-      image: ${{ inputs.container-path }}
+      image: ${{ inputs.container-path }} # zizmor: ignore[unpinned-images] built by build-container.yml
       # ThreadSanitizer turns off ASLR for itself, which Docker's default seccomp profile forbids
       # LeakSanitizer stops all threads with ptrace to scan their memory
       options: --user root${{ inputs.build-target == 'linux64_tsan' && ' --security-opt seccomp=unconfined' || '' }}${{ inputs.build-target == 'linux64_asan' && ' --cap-add SYS_PTRACE' || '' }}
@@ -48,17 +48,21 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 50
 
       - name: Initial setup
         id: setup
+        env:
+          BASE_BRANCH: ${{ github.base_ref || github.ref_name }}
+          BUILD_TARGET: ${{ inputs.build-target }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
         run: |
           git config --global --add safe.directory "$PWD"
-          git fetch -fu origin ${{ github.base_ref || github.ref_name }}:${{ github.base_ref || github.ref_name }}
-          BUILD_TARGET="${{ inputs.build-target }}"
+          git fetch -fu origin "${BASE_BRANCH}:${BASE_BRANCH}"
           source ./ci/gobyte/matrix.sh
           echo "HOST=${HOST}" >> $GITHUB_OUTPUT
-          echo "PR_BASE_SHA=${{ github.event.pull_request.base.sha || '' }}" >> $GITHUB_OUTPUT
+          echo "PR_BASE_SHA=${PR_BASE_SHA}" >> $GITHUB_OUTPUT
         shell: bash
 
       - name: Restore SDKs cache
@@ -78,10 +82,15 @@ jobs:
           fail-on-cache-miss: true
 
       - name: Rebuild depends prefix
+        env:
+          DEPENDS_HOST: ${{ inputs.depends-host }}
+          DEP_OPTS: ${{ inputs.depends-dep-opts }}
         run: |
           # Use the HOST and DEP_OPTS from the depends build, not this build-target
           # This ensures the build_id matches the cached packages
-          make -j$(nproc) -C depends HOST="${{ inputs.depends-host }}" ${{ inputs.depends-dep-opts }}
+          # DEP_OPTS may contain shell-quoted values
+          eval "DEP_OPTS_ARGS=(${DEP_OPTS})"
+          make -j$(nproc) -C depends HOST="${DEPENDS_HOST}" "${DEP_OPTS_ARGS[@]}"
         shell: bash
 
       - name: Restore ccache cache
@@ -94,12 +103,13 @@ jobs:
             ccache-${{ hashFiles('contrib/containers/ci/ci.Dockerfile', 'depends/packages/*') }}-${{ inputs.build-target }}-
 
       - name: Build source
+        env:
+          BUILD_TARGET: ${{ inputs.build-target }}
         run: |
           CCACHE_MAXSIZE="300M"
           CACHE_DIR="/cache"
           mkdir /output
           BASE_OUTDIR="/output"
-          BUILD_TARGET="${{ inputs.build-target }}"
           source ./ci/gobyte/matrix.sh
           ./ci/gobyte/build_src.sh
           ccache -X 9
@@ -123,17 +133,19 @@ jobs:
 
       - name: Run clang-tidy
         if: inputs.build-target == 'linux64_tidy'
+        env:
+          BUILD_TARGET: ${{ inputs.build-target }}
         run: |
           CACHE_DIR="/cache"
-          BUILD_TARGET="${{ inputs.build-target }}"
           source ./ci/gobyte/matrix.sh
           ./ci/gobyte/lint-tidy.sh
         shell: bash
 
       - name: Run unit tests
         timeout-minutes: 150
+        env:
+          BUILD_TARGET: ${{ inputs.build-target }}
         run: |
-          BUILD_TARGET="${{ inputs.build-target }}"
           source ./ci/gobyte/matrix.sh
           ./ci/gobyte/test_unittests.sh
         shell: bash
@@ -141,8 +153,9 @@ jobs:
       - name: Bundle artifacts
         id: bundle
         if: inputs.build-target != 'linux64_tidy'
+        env:
+          BUILD_TARGET: ${{ inputs.build-target }}
         run: |
-          export BUILD_TARGET="${{ inputs.build-target }}"
           export BUNDLE_KEY="build-${BUILD_TARGET}-$(git rev-parse --short=8 HEAD)"
           find "build-ci/gobytecore-${BUILD_TARGET}/src/" -name "*.a" -type f -delete
           find "build-ci/gobytecore-${BUILD_TARGET}/src/" -name "*.o" -type f -delete

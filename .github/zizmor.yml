@@ -1,0 +1,12 @@
+# Configuration for zizmor, the GitHub Actions static analyzer run by
+# test/lint/lint-github-actions.py. Prefer fixing findings; otherwise ignore
+# a single finding inline with `# zizmor: ignore[<audit>] <reason>`.
+#
+# Unlike Dash, we don't relax unpinned-uses: every action is pinned to a commit
+# SHA, which Dependabot keeps up to date.
+rules:
+  self-repository:
+    ignore:
+      # build.yml only calls local reusable workflows (`./.github/workflows/...`),
+      # which GitHub loads from the caller's commit, not the runner filesystem.
+      - build.yml
