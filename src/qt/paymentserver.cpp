@@ -210,10 +210,6 @@ void PaymentServer::ipcParseCommandLine(int argc, char* argv[])
         if (arg.startsWith("-"))
             continue;
 
-        // If the gobyte: URI contains a payment request, we are not able to detect the
-        // network as that would require fetching and parsing the payment request.
-        // That means clicking such an URI which contains a testnet payment request
-        // will start a mainnet instance and throw a "wrong network" error.
         if (arg.startsWith(BITCOIN_IPC_PREFIX, Qt::CaseInsensitive)) // gobyte: URI
         {
             savedPaymentRequests.append(arg);
@@ -235,20 +231,8 @@ void PaymentServer::ipcParseCommandLine(int argc, char* argv[])
         }
         else if (QFile::exists(arg)) // Filename
         {
+            // Only kept to show a message, see handleURIOrFile
             savedPaymentRequests.append(arg);
-
-            PaymentRequestPlus request;
-            if (readPaymentRequestFromFile(arg, request))
-            {
-                if (request.getDetails().network() == "main")
-                {
-                    SelectParams(CBaseChainParams::MAIN);
-                }
-                else if (request.getDetails().network() == "test")
-                {
-                    SelectParams(CBaseChainParams::TESTNET);
-                }
-            }
         }
         else
         {
@@ -399,6 +383,14 @@ void PaymentServer::uiReady()
     savedPaymentRequests.clear();
 }
 
+void PaymentServer::showUnsupportedPaymentRequest()
+{
+    // BIP70 payment requests are read with OpenSSL and come from other people. Bitcoin removed them, too.
+    Q_EMIT message(tr("Payment request"),
+        tr("Payment requests (BIP70) are not supported anymore, for security reasons. Ask the recipient for a GoByte address or a link that contains one."),
+        CClientUIInterface::ICON_WARNING);
+}
+
 void PaymentServer::handleURIOrFile(const QString& s)
 {
     if (saveURIs)
@@ -414,29 +406,11 @@ void PaymentServer::handleURIOrFile(const QString& s)
 #else
         QUrlQuery uri((QUrl(s)));
 #endif
-        if (uri.hasQueryItem("r")) // payment request URI
+        if (uri.hasQueryItem("r") && QUrl(s).path().isEmpty()) // payment request URI without an address
         {
-            QByteArray temp;
-            temp.append(uri.queryItemValue("r"));
-            QString decoded = QUrl::fromPercentEncoding(temp);
-            QUrl fetchUrl(decoded, QUrl::StrictMode);
-
-            if (fetchUrl.isValid())
-            {
-                qDebug() << "PaymentServer::handleURIOrFile: fetchRequest(" << fetchUrl << ")";
-                fetchRequest(fetchUrl);
-            }
-            else
-            {
-                qWarning() << "PaymentServer::handleURIOrFile: Invalid URL: " << fetchUrl;
-                Q_EMIT message(tr("URI handling"),
-                    tr("Payment request fetch URL is invalid: %1").arg(fetchUrl.toString()),
-                    CClientUIInterface::ICON_WARNING);
-            }
-
+            showUnsupportedPaymentRequest();
             return;
-        }
-        else // normal URI
+        } else // normal URI, or a payment request that also has an address
         {
             SendCoinsRecipient recipient;
             if (GUIUtil::parseBitcoinURI(s, &recipient))
@@ -459,18 +433,7 @@ void PaymentServer::handleURIOrFile(const QString& s)
 
     if (QFile::exists(s)) // payment request file
     {
-        PaymentRequestPlus request;
-        SendCoinsRecipient recipient;
-        if (!readPaymentRequestFromFile(s, request))
-        {
-            Q_EMIT message(tr("Payment request file handling"),
-                tr("Payment request file cannot be read! This can be caused by an invalid payment request file."),
-                CClientUIInterface::ICON_WARNING);
-        }
-        else if (processPaymentRequest(request, recipient))
-            Q_EMIT receivedPaymentRequest(recipient);
-
-        return;
+        showUnsupportedPaymentRequest();
     }
 }
 
