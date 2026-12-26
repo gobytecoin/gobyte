@@ -33,6 +33,7 @@
 #include <boost/signals2/signal.hpp>
 
 class CBlockIndex;
+class CDeterministicMNList;
 
 /** Fake height value used in Coin to signify they are only in the memory pool (since 0.8) */
 static const uint32_t MEMPOOL_HEIGHT = 0x7FFFFFFF;
@@ -584,10 +585,12 @@ public:
     /** Remove all transactions that refer to a masternode that doesn't exist anymore. They can never be mined, and creating a
      *  block with them would fail. */
     void removeProTxReferences(const uint256& proTxHash) EXCLUSIVE_LOCKS_REQUIRED(cs);
-    void removeProTxSpentCollateralConflicts(const CTransaction &tx) EXCLUSIVE_LOCKS_REQUIRED(cs);
+    void removeProTxSpentCollateralConflicts(const CTransaction &tx, const CDeterministicMNList& mnList) EXCLUSIVE_LOCKS_REQUIRED(cs);
     void removeProTxKeyChangedConflicts(const CTransaction &tx, const uint256& proTxHash, const uint256& newKeyHash) EXCLUSIVE_LOCKS_REQUIRED(cs);
-    void removeProTxConflicts(const CTransaction &tx) EXCLUSIVE_LOCKS_REQUIRED(cs);
-    void removeForBlock(const std::vector<CTransactionRef>& vtx, unsigned int nBlockHeight);
+    /** @param[in] prev_mn_list  Masternode list of the block that tx is mined on top of. It decides which masternodes tx removes. */
+    void removeProTxConflicts(const CTransaction &tx, const CDeterministicMNList& prev_mn_list) EXCLUSIVE_LOCKS_REQUIRED(cs);
+    /** @param[in] pindex_prev  Block that the block with vtx is mined on top of; nullptr for the genesis block. */
+    void removeForBlock(const std::vector<CTransactionRef>& vtx, unsigned int nBlockHeight, const CBlockIndex* pindex_prev);
 
     void clear();
     void _clear() EXCLUSIVE_LOCKS_REQUIRED(cs); //lock free

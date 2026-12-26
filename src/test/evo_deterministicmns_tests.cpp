@@ -535,7 +535,7 @@ BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_reorg, TestChainDIP3Setup)
     // Check mempool as if a new block with tx_reg_ds was connected instead of the old one with tx_reg
     std::vector<CTransactionRef> block_reorg;
     block_reorg.emplace_back(std::make_shared<CTransaction>(tx_reg_ds));
-    testPool.removeForBlock(block_reorg, nHeight + 2);
+    testPool.removeForBlock(block_reorg, nHeight + 2, chainActive.Tip());
     BOOST_CHECK_EQUAL(testPool.size(), 0U);
 }
 
@@ -583,7 +583,7 @@ BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_reorg_collateral, TestChainDIP3Setup)
     testPool.addUnchecked(tx_reg.GetHash(), entry.FromTx(tx_reg));
     BOOST_CHECK_EQUAL(testPool.size(), 2U);
 
-    testPool.removeForBlock({MakeTransactionRef(CMutableTransaction()), MakeTransactionRef(tx_reg_ds)}, chainActive.Height() + 1);
+    testPool.removeForBlock({MakeTransactionRef(CMutableTransaction()), MakeTransactionRef(tx_reg_ds)}, chainActive.Height() + 1, chainActive.Tip());
     BOOST_CHECK_EQUAL(testPool.size(), 1U);
     BOOST_CHECK(testPool.exists(tx_collateral.GetHash()));
 
@@ -709,6 +709,8 @@ BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_replaced_masternode, TestChainDIP3Setu
     BOOST_REQUIRE(deterministicMNManager->GetListAtChainTip().HasMN(proTxHash));
 
     auto tx_replace = register_mn(3, ownerKey2, operatorKey2);
+    CMutableTransaction tx_spend;
+    tx_spend.vin.emplace_back(collateral);
     const std::vector<CMutableTransaction> updates{
         CreateProUpServTx(utxos, proTxHash, operatorKey, 2, CScript(), coinbaseKey),
         CreateProUpRegTx(utxos, proTxHash, ownerKey, newOperatorKey.GetPublicKey(), ownerKey.GetPubKey().GetID(), GenerateRandomAddress(), coinbaseKey),
@@ -742,14 +744,24 @@ BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_replaced_masternode, TestChainDIP3Setu
         testPool.addUnchecked(tx_update.GetHash(), entry.FromTx(tx_update));
         BOOST_CHECK(testPool.existsProviderTxConflict(tx_replace));
 
-        // During a reorganization, the list still has the masternode when its own registration comes back or is mined again.
-        // This doesn't replace the masternode.
+        // During a reorganization, the list still has the masternode when its own registration comes back. This doesn't replace
+        // the masternode.
         BOOST_CHECK(!testPool.existsProviderTxConflict(tx_reg));
-        testPool.removeForBlock({MakeTransactionRef(CMutableTransaction()), MakeTransactionRef(tx_reg)}, chainActive.Height() + 1);
-        BOOST_CHECK_EQUAL(testPool.size(), 1U);
+
+        // If a reorganization mines a registration on the block before this one, the collateral has no masternode yet, although
+        // the list at the tip has one. Nothing is replaced.
+        for (const auto& tx : {tx_reg, tx_replace, tx_spend}) {
+            testPool.removeForBlock({MakeTransactionRef(CMutableTransaction()), MakeTransactionRef(tx)}, chainActive.Height(), chainActive.Tip()->pprev);
+            BOOST_CHECK_EQUAL(testPool.size(), 1U);
+        }
+
+        // Without its collateral, the masternode is gone
+        testPool.removeForBlock({MakeTransactionRef(CMutableTransaction()), MakeTransactionRef(tx_spend)}, chainActive.Height() + 1, chainActive.Tip());
+        BOOST_CHECK_EQUAL(testPool.size(), 0U);
+        testPool.addUnchecked(tx_update.GetHash(), entry.FromTx(tx_update));
 
         // If somebody else mines the replacement, the update has to go
-        testPool.removeForBlock({MakeTransactionRef(CMutableTransaction()), MakeTransactionRef(tx_replace)}, chainActive.Height() + 1);
+        testPool.removeForBlock({MakeTransactionRef(CMutableTransaction()), MakeTransactionRef(tx_replace)}, chainActive.Height() + 1, chainActive.Tip());
         BOOST_CHECK_EQUAL(testPool.size(), 0U);
     }
 }

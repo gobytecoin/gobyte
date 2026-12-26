@@ -872,10 +872,9 @@ void CTxMemPool::removeProTxReferences(const uint256& proTxHash)
     }
 }
 
-void CTxMemPool::removeProTxSpentCollateralConflicts(const CTransaction &tx)
+void CTxMemPool::removeProTxSpentCollateralConflicts(const CTransaction &tx, const CDeterministicMNList& mnList)
 {
     // Remove TXs that refer to a MN for which the collateral was spent
-    auto mnList = deterministicMNManager->GetListAtChainTip();
     for (const auto& in : tx.vin) {
         auto collateralIt = mapProTxCollaterals.find(in.prevout);
         if (collateralIt != mapProTxCollaterals.end()) {
@@ -908,9 +907,9 @@ void CTxMemPool::removeProTxKeyChangedConflicts(const CTransaction &tx, const ui
     }
 }
 
-void CTxMemPool::removeProTxConflicts(const CTransaction &tx) EXCLUSIVE_LOCKS_REQUIRED(cs)
+void CTxMemPool::removeProTxConflicts(const CTransaction &tx, const CDeterministicMNList& prev_mn_list) EXCLUSIVE_LOCKS_REQUIRED(cs)
 {
-    removeProTxSpentCollateralConflicts(tx);
+    removeProTxSpentCollateralConflicts(tx, prev_mn_list);
 
     if (tx.nType == TRANSACTION_PROVIDER_REGISTER) {
         CProRegTx proTx;
@@ -929,10 +928,9 @@ void CTxMemPool::removeProTxConflicts(const CTransaction &tx) EXCLUSIVE_LOCKS_RE
         removeProTxPubKeyConflicts(tx, proTx.pubKeyOperator);
         if (!proTx.collateralOutpoint.hash.IsNull()) {
             removeProTxCollateralConflicts(tx, proTx.collateralOutpoint);
-            // This replaces the masternode that has used the collateral until now. During a reorg, the list can still have the
-            // masternode of this same registration, which is not replaced.
-            auto dmn = deterministicMNManager->GetListAtChainTip().GetMNByCollateral(proTx.collateralOutpoint);
-            if (dmn && dmn->proTxHash != tx.GetHash()) {
+            // This replaces the masternode that has used the collateral until now
+            auto dmn = prev_mn_list.GetMNByCollateral(proTx.collateralOutpoint);
+            if (dmn) {
                 removeProTxReferences(dmn->proTxHash);
             }
         } else {
@@ -974,7 +972,7 @@ void CTxMemPool::removeProTxConflicts(const CTransaction &tx) EXCLUSIVE_LOCKS_RE
 /**
  * Called when a block is connected. Removes from mempool and updates the miner fee estimator.
  */
-void CTxMemPool::removeForBlock(const std::vector<CTransactionRef>& vtx, unsigned int nBlockHeight)
+void CTxMemPool::removeForBlock(const std::vector<CTransactionRef>& vtx, unsigned int nBlockHeight, const CBlockIndex* pindex_prev)
 {
     LOCK(cs);
     std::vector<const CTxMemPoolEntry*> entries;
@@ -988,6 +986,12 @@ void CTxMemPool::removeForBlock(const std::vector<CTransactionRef>& vtx, unsigne
     }
     // Before the txs in the new block have been removed from the mempool, update policy estimates
     if (minerPolicyEstimator) {minerPolicyEstimator->processBlock(nBlockHeight, entries);}
+    // Use the list that the block is applied to and not the one at the chain tip: while a reorg connects its new branch, the
+    // tip list is still the one of the old branch. It is only needed if there are provider transactions in the mempool.
+    CDeterministicMNList prev_mn_list;
+    if (pindex_prev && (!mapProTxRefs.empty() || !mapProTxCollaterals.empty())) {
+        prev_mn_list = deterministicMNManager->GetListForBlock(pindex_prev);
+    }
     for (const auto& tx : vtx)
     {
         txiter it = mapTx.find(tx->GetHash());
@@ -997,7 +1001,7 @@ void CTxMemPool::removeForBlock(const std::vector<CTransactionRef>& vtx, unsigne
             RemoveStaged(stage, true, MemPoolRemovalReason::BLOCK);
         }
         removeConflicts(*tx);
-        removeProTxConflicts(*tx);
+        removeProTxConflicts(*tx, prev_mn_list);
         ClearPrioritisation(tx->GetHash());
     }
     lastRollingFeeUpdate = GetTime();
