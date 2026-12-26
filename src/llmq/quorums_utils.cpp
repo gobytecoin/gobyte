@@ -143,18 +143,30 @@ std::set<uint256> CLLMQUtils::GetQuorumRelayMembers(Consensus::LLMQType llmqType
         //   k: 0..max(1, floor(log2(n-1))-1)
         //   n: size of the quorum/ring
         std::set<uint256> r;
+        if (mns.size() == 1) {
+            // No outbound connections are needed when there is one MN only.
+            // Also note that trying to calculate results via the algorithm below
+            // would result in an endless loop.
+            return r;
+        }
         int gap = 1;
         int gap_max = (int)mns.size() - 1;
         int k = 0;
         while ((gap_max >>= 1) || k <= 1) {
             size_t idx = (i + gap) % mns.size();
+            // It doesn't matter if this node is going to be added to the resulting set or not,
+            // we should always bump the gap and the k (step count) regardless.
+            // Refusing to bump the gap results in an incomplete set in the best case scenario
+            // (idx won't ever change again once we hit `==`). Not bumping k guarantees an endless
+            // loop when the first or the second node we check is the one that should be skipped
+            // (k <= 1 forever).
+            gap <<= 1;
+            k++;
             auto& otherDmn = mns[idx];
             if (otherDmn->proTxHash == proTxHash) {
                 continue;
             }
             r.emplace(otherDmn->proTxHash);
-            gap <<= 1;
-            k++;
         }
         return r;
     };
