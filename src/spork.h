@@ -10,6 +10,7 @@
 #include <net.h>
 #include <utilstrencodings.h>
 
+#include <limits>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -168,7 +169,7 @@ private:
 
     std::set<CKeyID> setSporkPubKeyIDs;
     std::set<CKeyID> setRetiredSporkPubKeyIDs;
-    int nMinSporkKeys;
+    int nMinSporkKeys{std::numeric_limits<int>::max()};
     CKey sporkPrivKey;
 
     /**

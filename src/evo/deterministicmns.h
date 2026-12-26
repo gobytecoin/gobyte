@@ -238,7 +238,7 @@ public:
 
     uint256 proTxHash;
     COutPoint collateralOutpoint;
-    uint16_t nOperatorReward;
+    uint16_t nOperatorReward{0};
     CDeterministicMNStateCPtr pdmnState;
 
 public:

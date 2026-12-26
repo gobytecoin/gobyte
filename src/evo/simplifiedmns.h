@@ -29,7 +29,7 @@ public:
     CService service;
     CBLSLazyPublicKey pubKeyOperator;
     CKeyID keyIDVoting;
-    bool isValid;
+    bool isValid{false};
 
 public:
     CSimplifiedMNListEntry() = default;

@@ -84,6 +84,7 @@ private:
     bool fCoinJoinMultiSession;
 
     CCoinJoinClientOptions() :
+        nCoinJoinSessions(DEFAULT_COINJOIN_SESSIONS),
         nCoinJoinRounds(DEFAULT_COINJOIN_ROUNDS),
         nCoinJoinRandomRounds(COINJOIN_RANDOM_ROUNDS),
         nCoinJoinAmount(DEFAULT_COINJOIN_AMOUNT),
