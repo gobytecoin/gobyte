@@ -184,4 +184,28 @@ BOOST_AUTO_TEST_CASE(processnewblock_signals_ordering)
     BOOST_CHECK(sub->m_expected_tip == chainActive.Tip()->GetBlockHash());
 }
 
+// Resetting the failure flags of a block also resets them for its ancestors. An ancestor that has more work than the tip
+// has to become a candidate for the best chain again, also if the block itself can't be one because only its header is known.
+BOOST_AUTO_TEST_CASE(reset_block_failure_flags_restores_ancestor)
+{
+    const auto block = FinalizeBlock(Block(Params().GenesisBlock().GetHash()));
+    BOOST_REQUIRE(ProcessNewBlock(Params(), block, true, nullptr));
+
+    CValidationState state;
+    const CBlockHeader child_header = FinalizeBlock(Block(block->GetHash()))->GetBlockHeader();
+    BOOST_REQUIRE(ProcessNewBlockHeaders({child_header}, state, Params()));
+
+    {
+        LOCK(cs_main);
+        BOOST_REQUIRE_EQUAL(chainActive.Tip()->GetBlockHash().ToString(), block->GetHash().ToString());
+        BOOST_REQUIRE(InvalidateBlock(state, Params(), LookupBlockIndex(block->GetHash())));
+        BOOST_REQUIRE_EQUAL(chainActive.Height(), 0);
+        BOOST_REQUIRE(ResetBlockFailureFlags(LookupBlockIndex(child_header.GetHash())));
+    }
+    BOOST_REQUIRE(ActivateBestChain(state, Params()));
+
+    LOCK(cs_main);
+    BOOST_CHECK_EQUAL(chainActive.Tip()->GetBlockHash().ToString(), block->GetHash().ToString());
+}
+
 BOOST_AUTO_TEST_SUITE_END()

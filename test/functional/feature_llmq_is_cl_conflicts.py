@@ -69,6 +69,7 @@ class LLMQ_IS_CL_Conflicts(GoByteTestFramework):
         self.test_chainlock_overrides_islock(False)
         self.test_chainlock_overrides_islock(True, False)
         self.test_chainlock_overrides_islock(True, True)
+        self.test_chainlock_overrides_two_islocks()
         self.test_chainlock_overrides_islock_overrides_nonchainlock()
 
     def test_chainlock_overrides_islock(self, test_block_conflict, mine_confllicting=False):
@@ -188,6 +189,39 @@ class LLMQ_IS_CL_Conflicts(GoByteTestFramework):
                 assert rawtx['chainlock']
                 assert rawtx['instantlock']
                 assert not rawtx['instantlock_internal']
+
+    def test_chainlock_overrides_two_islocks(self):
+        # One transaction in a chainlocked block conflicts with two islocks. Both have to be removed.
+        utxos = self.nodes[0].listunspent()[:2]
+        assert_equal(len(utxos), 2)
+
+        def create_tx(inputs):
+            amount = sum(utxo['amount'] for utxo in inputs) - Decimal('0.001')
+            rawtx = self.nodes[0].createrawtransaction(
+                [{'txid': utxo['txid'], 'vout': utxo['vout']} for utxo in inputs], {self.nodes[0].getnewaddress(): amount})
+            return self.nodes[0].signrawtransactionwithwallet(rawtx)['hex']
+
+        block_tx = FromHex(CTransaction(), create_tx(utxos))
+        block_tx.rehash()
+        locked_txids = [self.nodes[0].sendrawtransaction(create_tx([utxo])) for utxo in utxos]
+        self.sync_mempools()
+        for node in self.nodes:
+            for txid in locked_txids:
+                self.wait_for_instantlock(txid, node)
+
+        block = self.create_block(self.nodes[0], [block_tx])
+        cl = self.create_chainlock(self.nodes[0].getblockcount() + 1, block)
+        self.test_node.send_clsig(cl)
+        for node in self.nodes:
+            self.wait_for_best_chainlock(node, block.hash)
+
+        assert_equal(self.nodes[1].submitblock(ToHex(block)), None)
+        for node in self.nodes:
+            self.wait_for_chainlocked_block(node, block.hash)
+            assert_equal(node.getbestblockhash(), block.hash)
+            assert node.getrawtransaction(block_tx.hash, True)['chainlock']
+            for txid in locked_txids:
+                assert_raises_rpc_error(-5, "No such mempool or blockchain transaction", node.getrawtransaction, txid, True)
 
     def test_chainlock_overrides_islock_overrides_nonchainlock(self):
         # create two raw TXs, they will conflict with each other

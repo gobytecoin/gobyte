@@ -230,6 +230,9 @@ bool CQuorumBlockProcessor::ProcessCommitment(int nHeight, const uint256& blockH
     evoDb.Write(std::make_pair(DB_MINED_COMMITMENT, cacheKey), std::make_pair(qc, blockHash));
     evoDb.Write(BuildInversedHeightKey(params.type, nHeight), quorumIndex->nHeight);
 
+    // Only once the state change of this commitment is complete, so that the cache can't be filled from a half-updated view
+    DropQcHashesCache();
+
     {
         LOCK(minableCommitmentsCs);
         mapHasMinedCommitmentCache[qc.llmqType].erase(qc.quorumHash);
@@ -240,6 +243,41 @@ bool CQuorumBlockProcessor::ProcessCommitment(int nHeight, const uint256& blockH
     LogPrint(BCLog::LLMQ, "CQuorumBlockProcessor::%s -- processed commitment from block. type=%d, quorumHash=%s, signers=%s, validMembers=%d, quorumPublicKey=%s\n", __func__,
         qc.llmqType, quorumHash.ToString(), qc.CountSigners(), qc.CountValidMembers(), qc.quorumPublicKey.ToString());
 
+    return true;
+}
+
+void CQuorumBlockProcessor::DropQcHashesCache()
+{
+    LOCK(cs_qcHashesCache);
+    quorumsCached.clear();
+    qcHashesCached.clear();
+}
+
+bool CQuorumBlockProcessor::GetQcHashes(const CBlockIndex* pindexPrev, QcHashMap& ret)
+{
+    // The returned quorums are in reversed order, so the most recent one is at index 0
+    auto quorums = GetMinedAndActiveCommitmentsUntilBlock(pindexPrev);
+
+    LOCK(cs_qcHashesCache);
+    if (quorums != quorumsCached) {
+        QcHashMap qcHashes;
+        for (const auto& p : quorums) {
+            auto& v = qcHashes[p.first];
+            v.reserve(p.second.size());
+            for (const auto& p2 : p.second) {
+                CFinalCommitment qc;
+                uint256 minedBlockHash;
+                if (!GetMinedCommitment(p.first, p2->GetBlockHash(), qc, minedBlockHash)) {
+                    // this should never happen
+                    return false;
+                }
+                v.emplace_back(::SerializeHash(qc));
+            }
+        }
+        quorumsCached = std::move(quorums);
+        qcHashesCached = std::move(qcHashes);
+    }
+    ret = qcHashesCached;
     return true;
 }
 
@@ -261,6 +299,10 @@ bool CQuorumBlockProcessor::UndoBlock(const CBlock& block, const CBlockIndex* pi
 
         evoDb.Erase(std::make_pair(DB_MINED_COMMITMENT, std::make_pair(qc.llmqType, qc.quorumHash)));
         evoDb.Erase(BuildInversedHeightKey((Consensus::LLMQType)qc.llmqType, pindex->nHeight));
+
+        // Only once the state change of this commitment is complete, see ProcessCommitment
+        DropQcHashesCache();
+
         {
             LOCK(minableCommitmentsCs);
             mapHasMinedCommitmentCache[qc.llmqType].erase(qc.quorumHash);
