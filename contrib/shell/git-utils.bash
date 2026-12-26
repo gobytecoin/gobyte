@@ -5,6 +5,6 @@ git_root() {
 }
 
 git_head_version() {
-    recent_tag="$(git describe --abbrev=12 --dirty 2> /dev/null)"
+    recent_tag="$(git describe --always --abbrev=12 --dirty 2> /dev/null)"
     echo "${recent_tag#v}"
 }

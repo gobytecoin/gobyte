@@ -181,7 +181,8 @@ if [ -n "$hosts_unsigned_tarball_missing" ]; then
     # ...so that we can print them out nicely in an error message
     cat << EOF
 ERR: Unsigned tarballs do not exist
-...
+
+Build them first with ./contrib/guix/guix-build and the same HOSTS. These are missing:
 
 EOF
 for host in $hosts_unsigned_tarball_missing; do
