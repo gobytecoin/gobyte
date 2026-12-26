@@ -456,10 +456,16 @@ public:
     template<typename Stream>
     void Unserialize(Stream& s)
     {
-        vec.resize(size);
+        // Read in blocks, so that a bogus size can't allocate much more memory than there is data
+        const size_t nBytes = (size + 7) / 8;
+        std::vector<unsigned char> vBytes;
+        while (vBytes.size() < nBytes) {
+            const size_t nRead = vBytes.size();
+            vBytes.resize(std::min<size_t>(nBytes, nRead + 4096));
+            s.read((char*)vBytes.data() + nRead, vBytes.size() - nRead);
+        }
 
-        std::vector<unsigned char> vBytes((size + 7) / 8);
-        s.read((char*)vBytes.data(), vBytes.size());
+        vec.resize(size);
         for (size_t p = 0; p < size; p++)
             vec[p] = (vBytes[p / 8] & (1 << (p % 8))) != 0;
         if (vBytes.size() * 8 != size) {
@@ -490,8 +496,7 @@ public:
     template<typename Stream>
     void Unserialize(Stream& s)
     {
-        vec.resize(ReadCompactSize(s));
-        CFixedBitSet(vec, vec.size()).Unserialize(s);
+        CFixedBitSet(vec, ReadCompactSize(s)).Unserialize(s);
     }
 };
 
