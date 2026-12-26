@@ -12,7 +12,7 @@ governance and sporks. Proof of work uses the **NeoScrypt** algorithm (Dash uses
 
 - **Released:** the 0.16.x line.
 - **In development:** 17.x on `develop`, based on Dash 0.17.0.3. It drops the leading `0.` of the version, so the
-  first release is 17.0.0, with the tag `v17.0.0`.
+  first release is 17.0.3, with the tag `v17.0.3`.
 - **Roadmap:** follow Dash one major version at a time (17 → 18 → 19 → … → 24). Each step
   backports what changed between the two Dash versions onto `develop`, keeps GoByte's own parts, and
   activates that version's forks on GoByte's chain before the next step begins. Don't start again from
