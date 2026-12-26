@@ -744,10 +744,6 @@ BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_replaced_masternode, TestChainDIP3Setu
         testPool.addUnchecked(tx_update.GetHash(), entry.FromTx(tx_update));
         BOOST_CHECK(testPool.existsProviderTxConflict(tx_replace));
 
-        // During a reorganization, the list still has the masternode when its own registration comes back. This doesn't replace
-        // the masternode.
-        BOOST_CHECK(!testPool.existsProviderTxConflict(tx_reg));
-
         // If a reorganization mines a registration on the block before this one, the collateral has no masternode yet, although
         // the list at the tip has one. Nothing is replaced.
         for (const auto& tx : {tx_reg, tx_replace, tx_spend}) {
@@ -764,6 +760,23 @@ BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_replaced_masternode, TestChainDIP3Setu
         testPool.removeForBlock({MakeTransactionRef(CMutableTransaction()), MakeTransactionRef(tx_replace)}, chainActive.Height() + 1, chainActive.Tip());
         BOOST_CHECK_EQUAL(testPool.size(), 0U);
     }
+
+    // A reorganization removes the blocks with an update and with a replacement of the masternode. The masternode still exists on
+    // the new branch, so both are valid again, but only one of them can come back. At this time, the masternode manager still has
+    // the list of the old branch.
+    mine(updates[0]);
+    CBlockIndex* pindex_update = chainActive.Tip();
+    mine(tx_replace);
+    BOOST_REQUIRE(!deterministicMNManager->GetListAtChainTip().HasMN(proTxHash));
+    BOOST_REQUIRE(deterministicMNManager->GetListAtChainTip().HasMN(tx_replace.GetHash()));
+    CValidationState state;
+    {
+        LOCK(cs_main);
+        BOOST_REQUIRE(InvalidateBlock(state, Params(), pindex_update));
+        BOOST_REQUIRE(deterministicMNManager->GetListForBlock(chainActive.Tip()).HasMN(proTxHash));
+    }
+    BOOST_CHECK(mempool.exists(updates[0].GetHash()));
+    BOOST_CHECK(!mempool.exists(tx_replace.GetHash()));
 }
 
 // A reorg can remove a masternode. Its updates are invalid then and must leave the mempool. Updates of other masternodes stay.

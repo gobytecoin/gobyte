@@ -1273,6 +1273,12 @@ bool CTxMemPool::existsProviderTxConflict(const CTransaction &tx) const {
         return false;
     };
 
+    // Not GetListAtChainTip(): when a reorg brings transactions back to the mempool, that is still the list of the old branch
+    auto getMNList = [] {
+        const CBlockIndex* pindexTip = chainActive.Tip();
+        return pindexTip ? deterministicMNManager->GetListForBlock(pindexTip) : CDeterministicMNList{};
+    };
+
     if (tx.nType == TRANSACTION_PROVIDER_REGISTER) {
         CProRegTx proTx;
         if (!GetTxPayload(tx, proTx)) {
@@ -1291,10 +1297,9 @@ bool CTxMemPool::existsProviderTxConflict(const CTransaction &tx) const {
                 return true;
             }
             // This transaction replaces the masternode that uses the collateral now. An update of the old masternode in the
-            // same block would be invalid, so both together would make it impossible to create a block. During a reorg, the list
-            // can still have the masternode of this same registration, which is not replaced.
-            auto dmn = deterministicMNManager->GetListAtChainTip().GetMNByCollateral(proTx.collateralOutpoint);
-            if (dmn && dmn->proTxHash != tx.GetHash() && mapProTxRefs.count(dmn->proTxHash)) {
+            // same block would be invalid, so both together would make it impossible to create a block.
+            auto dmn = getMNList().GetMNByCollateral(proTx.collateralOutpoint);
+            if (dmn && mapProTxRefs.count(dmn->proTxHash)) {
                 return true;
             }
         }
@@ -1306,7 +1311,7 @@ bool CTxMemPool::existsProviderTxConflict(const CTransaction &tx) const {
             return true; // i.e. can't decode payload == conflict
         }
         // see the comment about replaced masternodes above
-        auto dmn = deterministicMNManager->GetListAtChainTip().GetMN(proTx.proTxHash);
+        auto dmn = getMNList().GetMN(proTx.proTxHash);
         if (dmn && mapProTxCollaterals.count(dmn->collateralOutpoint)) {
             return true;
         }
@@ -1320,7 +1325,7 @@ bool CTxMemPool::existsProviderTxConflict(const CTransaction &tx) const {
         }
 
         // this method should only be called with validated ProTxs
-        auto dmn = deterministicMNManager->GetListAtChainTip().GetMN(proTx.proTxHash);
+        auto dmn = getMNList().GetMN(proTx.proTxHash);
         if (!dmn) {
             LogPrint(BCLog::MEMPOOL, "%s: ERROR: Masternode is not in the list, proTxHash: %s\n", __func__, proTx.proTxHash.ToString());
             return true; // i.e. failed to find validated ProTx == conflict
@@ -1346,7 +1351,7 @@ bool CTxMemPool::existsProviderTxConflict(const CTransaction &tx) const {
         }
 
         // this method should only be called with validated ProTxs
-        auto dmn = deterministicMNManager->GetListAtChainTip().GetMN(proTx.proTxHash);
+        auto dmn = getMNList().GetMN(proTx.proTxHash);
         if (!dmn) {
             LogPrint(BCLog::MEMPOOL, "%s: ERROR: Masternode is not in the list, proTxHash: %s\n", __func__, proTx.proTxHash.ToString());
             return true; // i.e. failed to find validated ProTx == conflict
