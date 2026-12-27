@@ -46,7 +46,11 @@ UniValue coinjoin(const JSONRPCRequest& request)
         }
     }
 
-    auto it = coinJoinClientManagers.find(pwallet->GetName());
+    const auto clientman = coinJoinClientManagers.Get(pwallet->GetName());
+    if (!clientman) {
+        // The wallet was unloaded after this call looked it up
+        throw JSONRPCError(RPC_WALLET_NOT_FOUND, "Requested wallet does not exist or is not loaded");
+    }
 
     if (request.params[0].get_str() == "start") {
         {
@@ -55,21 +59,21 @@ UniValue coinjoin(const JSONRPCRequest& request)
                 throw JSONRPCError(RPC_WALLET_UNLOCK_NEEDED, "Error: Please unlock wallet for mixing with walletpassphrase first.");
         }
 
-        if (!it->second->StartMixing()) {
+        if (!clientman->StartMixing()) {
             throw JSONRPCError(RPC_INTERNAL_ERROR, "Mixing has been started already.");
         }
 
-        bool result = it->second->DoAutomaticDenominating(*g_connman);
-        return "Mixing " + (result ? "started successfully" : ("start failed: " + it->second->GetStatuses() + ", will retry"));
+        bool result = clientman->DoAutomaticDenominating(*g_connman);
+        return "Mixing " + (result ? "started successfully" : ("start failed: " + clientman->GetStatuses() + ", will retry"));
     }
 
     if (request.params[0].get_str() == "stop") {
-        it->second->StopMixing();
+        clientman->StopMixing();
         return "Mixing was stopped";
     }
 
     if (request.params[0].get_str() == "reset") {
-        it->second->ResetPool();
+        clientman->ResetPool();
         return "Mixing was reset";
     }
 
@@ -150,7 +154,12 @@ UniValue getcoinjoininfo(const JSONRPCRequest& request)
         return obj;
     }
 
-    coinJoinClientManagers.at(pwallet->GetName())->GetJsonInfo(obj);
+    const auto clientman = coinJoinClientManagers.Get(pwallet->GetName());
+    if (!clientman) {
+        // The wallet was unloaded after this call looked it up
+        throw JSONRPCError(RPC_WALLET_NOT_FOUND, "Requested wallet does not exist or is not loaded");
+    }
+    clientman->GetJsonInfo(obj);
 
     obj.pushKV("keys_left", pwallet->nKeysLeftSinceAutoBackup);
     obj.pushKV("warnings", pwallet->nKeysLeftSinceAutoBackup < COINJOIN_KEYS_THRESHOLD_WARNING

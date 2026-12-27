@@ -25,7 +25,7 @@
 #include <memory>
 #include <univalue.h>
 
-std::map<const std::string, std::shared_ptr<CCoinJoinClientManager>> coinJoinClientManagers;
+CoinJoinWalletManager coinJoinClientManagers;
 CCoinJoinClientQueueManager coinJoinClientQueueManager;
 
 
@@ -85,11 +85,11 @@ void CCoinJoinClientQueueManager::ProcessMessage(CNode* pfrom, const std::string
 
         // if the queue is ready, submit if we can
         if (dsq.fReady) {
-            for (auto& pair : coinJoinClientManagers) {
-                if (pair.second->TrySubmitDenominate(dmn->pdmnState->addr, connman)) {
-                    LogPrint(BCLog::COINJOIN, "DSQUEUE -- CoinJoin queue (%s) is ready on masternode %s\n", dsq.ToString(), dmn->pdmnState->addr.ToString());
-                    return;
-                }
+            if (coinJoinClientManagers.ForAnyCJClientMan([&](CCoinJoinClientManager& clientman) {
+                    return clientman.TrySubmitDenominate(dmn->pdmnState->addr, connman);
+                })) {
+                LogPrint(BCLog::COINJOIN, "DSQUEUE -- CoinJoin queue (%s) is ready on masternode %s\n", dsq.ToString(), dmn->pdmnState->addr.ToString());
+                return;
             }
         } else {
             int64_t nLastDsq = mmetaman.GetMetaInfo(dmn->proTxHash)->GetLastDsq();
@@ -105,11 +105,9 @@ void CCoinJoinClientQueueManager::ProcessMessage(CNode* pfrom, const std::string
 
             LogPrint(BCLog::COINJOIN, "DSQUEUE -- new CoinJoin queue (%s) from masternode %s\n", dsq.ToString(), dmn->pdmnState->addr.ToString());
 
-            for (const auto& pair : coinJoinClientManagers) {
-                if (pair.second->MarkAlreadyJoinedQueueAsTried(dsq)) {
-                    break;
-                }
-            }
+            coinJoinClientManagers.ForAnyCJClientMan([&dsq](const CCoinJoinClientManager& clientman) {
+                return clientman.MarkAlreadyJoinedQueueAsTried(dsq);
+            });
 
             TRY_LOCK(cs_vecqueue, lockRecv);
             if (!lockRecv) return;
@@ -664,7 +662,7 @@ void CCoinJoinClientSession::CompletedTransaction(PoolMessage nMessageID)
 
     if (nMessageID == MSG_SUCCESS) {
         LogPrint(BCLog::COINJOIN, "CompletedTransaction -- success\n");
-        coinJoinClientManagers.at(mixingWallet->GetName())->UpdatedSuccessBlock();
+        m_clientman.UpdatedSuccessBlock();
         keyHolderStorage.KeepAll();
     } else {
         LogPrint(BCLog::COINJOIN, "CompletedTransaction -- error\n");
@@ -968,7 +966,7 @@ bool CCoinJoinClientManager::DoAutomaticDenominating(CConnman& connman, bool fDr
     LOCK(cs_deqsessions);
     bool fResult = true;
     if ((int)deqSessions.size() < CCoinJoinClientOptions::GetSessions()) {
-        deqSessions.emplace_back(mixingWallet);
+        deqSessions.emplace_back(mixingWallet, *this);
     }
     for (auto& session : deqSessions) {
         if (!CheckAutomaticBackup()) return false;
@@ -1064,7 +1062,7 @@ bool CCoinJoinClientSession::JoinExistingQueue(CAmount nBalanceNeedsAnonymized, 
             continue;
         }
 
-        coinJoinClientManagers.at(mixingWallet->GetName())->AddUsedMasternode(dsq.masternodeOutpoint);
+        m_clientman.AddUsedMasternode(dsq.masternodeOutpoint);
 
         if (connman.IsMasternodeOrDisconnectRequested(dmn->pdmnState->addr)) {
             LogPrint(BCLog::COINJOIN, "CCoinJoinClientSession::JoinExistingQueue -- skipping masternode connection, addr=%s\n", dmn->pdmnState->addr.ToString());
@@ -1107,7 +1105,7 @@ bool CCoinJoinClientSession::StartNewQueue(CAmount nBalanceNeedsAnonymized, CCon
 
     // otherwise, try one randomly
     while (nTries < 10) {
-        auto dmn = coinJoinClientManagers.at(mixingWallet->GetName())->GetRandomNotUsedMasternode();
+        auto dmn = m_clientman.GetRandomNotUsedMasternode();
 
         if (!dmn) {
             LogPrint(BCLog::COINJOIN, "CCoinJoinClientSession::StartNewQueue -- Can't find random masternode!\n");
@@ -1115,7 +1113,7 @@ bool CCoinJoinClientSession::StartNewQueue(CAmount nBalanceNeedsAnonymized, CCon
             return false;
         }
 
-        coinJoinClientManagers.at(mixingWallet->GetName())->AddUsedMasternode(dmn->collateralOutpoint);
+        m_clientman.AddUsedMasternode(dmn->collateralOutpoint);
 
         // skip next mn payments winners
         if (dmn->pdmnState->nLastPaidHeight + nMnCount < mnList.GetHeight() + 8) {
@@ -1484,7 +1482,7 @@ bool CCoinJoinClientSession::MakeCollateralAmounts(const CompactTallyItem& tally
         return false;
     }
 
-    coinJoinClientManagers.at(mixingWallet->GetName())->UpdatedSuccessBlock();
+    m_clientman.UpdatedSuccessBlock();
 
     LogPrint(BCLog::COINJOIN, "CCoinJoinClientSession::%s -- txid: %s\n", __func__, strResult);
 
@@ -1758,7 +1756,7 @@ bool CCoinJoinClientSession::CreateDenominated(CAmount nBalanceToDenominate, con
     }
 
     // use the same nCachedLastSuccessBlock as for DS mixing to prevent race
-    coinJoinClientManagers.at(mixingWallet->GetName())->UpdatedSuccessBlock();
+    m_clientman.UpdatedSuccessBlock();
 
     LogPrint(BCLog::COINJOIN, "CCoinJoinClientSession::%s -- txid: %s\n", __func__, strResult);
 
@@ -1849,10 +1847,46 @@ void CCoinJoinClientManager::GetJsonInfo(UniValue& obj) const
     obj.pushKV("sessions", arrSessions);
 }
 
+void CoinJoinWalletManager::Add(const std::shared_ptr<CWallet>& wallet)
+{
+    auto clientman = std::make_shared<CCoinJoinClientManager>(wallet);
+    LOCK(cs_wallet_manager_map);
+    // Not moved: if the name exists already, the new manager must not be destroyed while the lock is held
+    m_wallet_manager_map.emplace(wallet->GetName(), clientman);
+}
+
+void CoinJoinWalletManager::Remove(const std::string& name)
+{
+    // Destroyed after the lock is released: its sessions give their keys back, which locks cs_wallet
+    std::shared_ptr<CCoinJoinClientManager> clientman;
+    LOCK(cs_wallet_manager_map);
+    auto it = m_wallet_manager_map.find(name);
+    if (it == m_wallet_manager_map.end()) return;
+    clientman.swap(it->second);
+    m_wallet_manager_map.erase(it);
+}
+
+std::shared_ptr<CCoinJoinClientManager> CoinJoinWalletManager::Get(const std::string& name) const
+{
+    LOCK(cs_wallet_manager_map);
+    auto it = m_wallet_manager_map.find(name);
+    return it != m_wallet_manager_map.end() ? it->second : nullptr;
+}
+
+std::vector<std::shared_ptr<CCoinJoinClientManager>> CoinJoinWalletManager::GetAll() const
+{
+    std::vector<std::shared_ptr<CCoinJoinClientManager>> ret;
+    LOCK(cs_wallet_manager_map);
+    ret.reserve(m_wallet_manager_map.size());
+    for (const auto& pair : m_wallet_manager_map) {
+        ret.push_back(pair.second);
+    }
+    return ret;
+}
+
 void DoCoinJoinMaintenance(CConnman& connman)
 {
     coinJoinClientQueueManager.DoMaintenance();
-    for (auto& pair : coinJoinClientManagers) {
-        pair.second->DoMaintenance(connman);
-    }
+    coinJoinClientManagers.ForEachCJClientMan(
+        [&connman](CCoinJoinClientManager& clientman) { clientman.DoMaintenance(connman); });
 }

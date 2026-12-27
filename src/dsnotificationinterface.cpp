@@ -63,9 +63,8 @@ void CDSNotificationInterface::UpdatedBlockTip(const CBlockIndex* pindexNew, con
 
     CCoinJoin::UpdatedBlockTip(pindexNew);
 #ifdef ENABLE_WALLET
-    for (auto& pair : coinJoinClientManagers) {
-        pair.second->UpdatedBlockTip(pindexNew);
-    }
+    coinJoinClientManagers.ForEachCJClientMan(
+        [pindexNew](CCoinJoinClientManager& clientman) { clientman.UpdatedBlockTip(pindexNew); });
 #endif // ENABLE_WALLET
 
     llmq::quorumInstantSendManager->UpdatedBlockTip(pindexNew);

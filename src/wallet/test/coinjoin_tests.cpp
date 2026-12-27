@@ -13,14 +13,19 @@
 #include <validation.h>
 #include <wallet/wallet.h>
 
+#include <atomic>
+#include <chrono>
+#include <future>
 #include <memory>
+#include <thread>
 
 #include <boost/test/unit_test.hpp>
 
 struct CCoinJoinClientSessionTest {
     static bool CreateDenominated(const std::shared_ptr<CWallet>& wallet, CAmount nBalanceToDenominate, const CompactTallyItem& tallyItem)
     {
-        CCoinJoinClientSession session(wallet);
+        CCoinJoinClientManager clientman(wallet);
+        CCoinJoinClientSession session(wallet, clientman);
         LOCK2(cs_main, mempool.cs);
         LOCK(wallet->cs_wallet);
         return session.CreateDenominated(nBalanceToDenominate, tallyItem, /* fCreateMixingCollaterals */ false);
@@ -243,6 +248,40 @@ BOOST_FIXTURE_TEST_CASE(create_denominated_ends_when_a_pass_adds_nothing, CTrans
     CCoinJoinClientOptions::SetEnabled(false);
 }
 
+BOOST_FIXTURE_TEST_CASE(coinjoin_manager_start_stop_tests, CTransactionBuilderTestSetup)
+{
+    const auto cj_man = coinJoinClientManagers.Get("");
+    BOOST_REQUIRE(cj_man != nullptr);
+    BOOST_CHECK_EQUAL(cj_man->IsMixing(), false);
+    BOOST_CHECK_EQUAL(cj_man->StartMixing(), true);
+    BOOST_CHECK_EQUAL(cj_man->IsMixing(), true);
+    BOOST_CHECK_EQUAL(cj_man->StartMixing(), false);
+    cj_man->StopMixing();
+    BOOST_CHECK_EQUAL(cj_man->IsMixing(), false);
+}
+
+// Managers lock cs_wallet, and NewKeyPool() looks up its manager with cs_wallet held. The lock of the map must
+// therefore not be held while a manager is called.
+BOOST_FIXTURE_TEST_CASE(coinjoin_managers_are_called_without_the_lock, CTransactionBuilderTestSetup)
+{
+    std::future<bool> lookup;
+    int nCalls{0};
+    coinJoinClientManagers.ForEachCJClientMan([&](CCoinJoinClientManager& clientman) {
+        ++nCalls;
+        BOOST_CHECK(clientman.StartMixing());
+        LOCK(wallet->cs_wallet);
+        lookup = std::async(std::launch::async, [] { return coinJoinClientManagers.Get("") != nullptr; });
+        BOOST_CHECK(lookup.wait_for(std::chrono::seconds(30)) == std::future_status::ready);
+    });
+    BOOST_CHECK_EQUAL(nCalls, 1);
+    BOOST_CHECK(lookup.get());
+
+    // The other order. A build with DEBUG_LOCKORDER stops here if the two don't match.
+    LOCK(wallet->cs_wallet);
+    BOOST_CHECK(wallet->NewKeyPool());
+    BOOST_CHECK_EQUAL(coinJoinClientManagers.Get("")->IsMixing(), false);
+}
+
 // A thread that still uses the manager of an unloaded wallet must not be left with a wallet that is gone
 BOOST_FIXTURE_TEST_CASE(coinjoin_manager_keeps_its_wallet, BasicTestingSetup)
 {
@@ -251,17 +290,43 @@ BOOST_FIXTURE_TEST_CASE(coinjoin_manager_keeps_its_wallet, BasicTestingSetup)
     wallet->LoadWallet(fFirstRun);
     const std::weak_ptr<CWallet> weak_wallet{wallet};
 
-    auto cj_man = std::make_shared<CCoinJoinClientManager>(wallet);
-    // The session gives its key back to the wallet when it is destroyed
-    auto session = MakeUnique<CCoinJoinClientSession>(wallet);
+    BOOST_CHECK(AddWallet(wallet));
+    auto cj_man = coinJoinClientManagers.Get("unloaded");
+    BOOST_REQUIRE(cj_man != nullptr);
+    BOOST_CHECK(RemoveWallet(wallet));
+    BOOST_CHECK(coinJoinClientManagers.Get("unloaded") == nullptr);
+    BOOST_CHECK(!RemoveWallet(wallet));
+
+    // A session gives its keys back to the wallet when it is destroyed. This one belongs to another manager, so that it can
+    // be the last user of the wallet.
+    CCoinJoinClientManager other_man(std::make_shared<CWallet>(WalletLocation("other"), WalletDatabase::CreateDummy()));
+    auto session = MakeUnique<CCoinJoinClientSession>(wallet, other_man);
     CCoinJoinClientSessionTest::ReserveKey(*session);
 
     wallet.reset();
     BOOST_CHECK(!weak_wallet.expired());
-    session.reset();
-    BOOST_CHECK(!weak_wallet.expired());
     cj_man.reset();
+    BOOST_CHECK(!weak_wallet.expired());
+    session.reset();
     BOOST_CHECK(weak_wallet.expired());
+}
+
+// The scheduler runs the maintenance while RPC or GUI threads load and unload wallets
+BOOST_FIXTURE_TEST_CASE(coinjoin_maintenance_while_wallets_change, TestingSetup)
+{
+    std::atomic<bool> fStop{false};
+    std::thread maintenance([&fStop] {
+        while (!fStop)
+            DoCoinJoinMaintenance(*g_connman);
+    });
+    for (int i = 0; i < 2000; ++i) {
+        const auto wallet = std::make_shared<CWallet>(WalletLocation(strprintf("wallet%d", i % 3)),
+                                                      WalletDatabase::CreateDummy());
+        BOOST_CHECK(AddWallet(wallet));
+        BOOST_CHECK(RemoveWallet(wallet));
+    }
+    fStop = true;
+    maintenance.join();
 }
 
 BOOST_AUTO_TEST_SUITE_END()

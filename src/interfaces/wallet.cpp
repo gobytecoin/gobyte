@@ -131,7 +131,12 @@ class CoinJoinImpl : public CoinJoin::Client
 {
     std::shared_ptr<CCoinJoinClientManager> m_manager;
 public:
-    CoinJoinImpl(CWallet& wallet) : m_manager(coinJoinClientManagers.at(wallet.GetName())) {}
+    explicit CoinJoinImpl(const std::shared_ptr<CWallet>& wallet) :
+        m_manager(coinJoinClientManagers.Get(wallet->GetName()))
+    {
+        // The wallet was unloaded in the meantime. Nothing runs this manager, but the methods below need one.
+        if (!m_manager) m_manager = std::make_shared<CCoinJoinClientManager>(wallet);
+    }
     void resetCachedBlocks() override
     {
         m_manager->nCachedNumBlocks = std::numeric_limits<int>::max();
@@ -175,7 +180,7 @@ class WalletImpl : public Wallet
 public:
     CoinJoinImpl m_coinjoin;
 
-    WalletImpl(const std::shared_ptr<CWallet>& wallet) : m_shared_wallet(wallet), m_wallet(*wallet.get()), m_coinjoin(*wallet.get()) {}
+    WalletImpl(const std::shared_ptr<CWallet>& wallet) : m_shared_wallet(wallet), m_wallet(*wallet.get()), m_coinjoin(wallet) {}
 
     void markDirty() override
     {
