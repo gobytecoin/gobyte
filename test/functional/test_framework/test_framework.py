@@ -939,15 +939,6 @@ class GoByteTestFramework(BitcoinTestFramework):
         wait_until(check_probes, timeout=timeout, sleep=1)
 
     def wait_for_quorum_phase(self, quorum_hash, phase, expected_member_count, check_received_messages, check_received_messages_count, mninfos, timeout=30, sleep=0.1, all_types=False):
-        # A member reports a phase only after it has sent its own messages of that phase, so these flags give the exact
-        # number of messages that every member has to receive
-        sent_flags = {
-            "receivedContributions": "sentContributions",
-            "receivedComplaints": "sentComplaint",
-            "receivedJustifications": "sentJustification",
-            "receivedPrematureCommitments": "sentPrematureCommitment",
-        }
-
         def check_other_types(statuses):
             # Every quorum type runs its DKG at the same block. Mining the next phase while a message of another type is
             # still on its way excludes a member from that quorum.
@@ -967,9 +958,11 @@ class GoByteTestFramework(BitcoinTestFramework):
                 sessions = [s for s in sessions if s["quorumHash"] == quorum_hash]
                 if len(sessions) < len(protxs) or any(s["phase"] != phase for s in sessions):
                     return False
-                if check_received_messages is not None:
-                    sent = sum(s[sent_flags[check_received_messages]] for s in sessions)
-                    if any(s[check_received_messages] < sent for s in sessions):
+                # A member reports a phase before it sends its messages of that phase, so its sent* flags can't tell how
+                # many messages to expect. But all masternodes are online, so every member sends one contribution and
+                # one premature commitment, and has nothing to complain about.
+                if check_received_messages in ("receivedContributions", "receivedPrematureCommitments"):
+                    if any(s[check_received_messages] < len(protxs) for s in sessions):
                         return False
             return True
 
