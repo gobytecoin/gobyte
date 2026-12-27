@@ -241,4 +241,32 @@ BOOST_AUTO_TEST_CASE(ipv4_peer_with_ipv6_addrMe_test)
     BOOST_CHECK(1);
 }
 
+// Regression test: CConnman::SocketHandler() doesn't wait for events while a node can be read. A node with fPauseRecv
+// set isn't read, but stays in the list of receivable nodes. If it counted as work, the network thread would use 100% CPU
+// until the pause ends.
+BOOST_AUTO_TEST_CASE(socket_handler_skips_receive_paused_nodes)
+{
+    auto make_node = [](NodeId id) {
+        return MakeUnique<CNode>(id, NODE_NETWORK, 0, INVALID_SOCKET, CAddress{}, 0, 0, CAddress{}, std::string{}, false);
+    };
+    auto paused = make_node(1);
+    auto active = make_node(2);
+    paused->fPauseRecv = true;
+    active->fPauseRecv = false;
+
+    std::unordered_map<NodeId, CNode*> receivable;
+    // No receivable nodes: nothing to do
+    BOOST_CHECK(!HasUnpausedReceivableNode(receivable));
+    // Only a paused node: must not count as work
+    receivable.emplace(paused->GetId(), paused.get());
+    BOOST_CHECK(!HasUnpausedReceivableNode(receivable));
+    // A node that can be read counts as work
+    receivable.emplace(active->GetId(), active.get());
+    BOOST_CHECK(HasUnpausedReceivableNode(receivable));
+    // A node counts again when its pause ends
+    receivable.erase(active->GetId());
+    paused->fPauseRecv = false;
+    BOOST_CHECK(HasUnpausedReceivableNode(receivable));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
