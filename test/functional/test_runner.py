@@ -169,6 +169,7 @@ BASE_SCRIPTS= [
     'rpc_named_arguments.py',
     'wallet_listsinceblock.py',
     'p2p_getdata.py',
+    'p2p_eviction.py',
     'p2p_message_limits.py',
     'p2p_leak.py',
     'p2p_leak_tx.py',
