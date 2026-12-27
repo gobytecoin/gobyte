@@ -76,6 +76,7 @@ BASE_SCRIPTS= [
     'wallet_dump.py',
     'wallet_listtransactions.py',
     'feature_multikeysporks.py',
+    'feature_governance.py', # NOTE: needs gobyte_hash to pass
     'feature_llmq_signing.py', # NOTE: needs gobyte_hash to pass
     'feature_llmq_signing.py --spork21', # NOTE: needs gobyte_hash to pass
     'feature_llmq_chainlocks.py', # NOTE: needs gobyte_hash to pass
