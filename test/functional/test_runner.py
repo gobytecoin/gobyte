@@ -147,6 +147,7 @@ BASE_SCRIPTS= [
     'rpc_net.py',
     'rpc_setban.py',
     'rpc_estimatefee.py',
+    'rpc_help.py',
     'rpc_misc.py',
     'rpc_signmessagewithprivkey.py',
     'interface_rpc.py',
