@@ -103,7 +103,7 @@ the peer that sent them is penalized. (gobyte#153)
 Security: repeated wrong block messages could stop a node
 ---------------------------------------------------------
 A peer that answered the request for the transactions of a new block (`blocktxn`) wrongly more than once
-could stop a node. Any peer could cause this. The peer is now banned instead. This is a partial backport
+could stop a node. Any peer could cause this. The peer is now disconnected instead. This is a partial backport
 of bitcoin#26898 (CVE-2024-35202) and Dash Core #7398. (gobyte#159)
 
 Security: peers could delay new blocks
@@ -119,6 +119,19 @@ Security: urgent data could use up the memory of a node
 A peer could send TCP urgent data to make a node receive more although its receive buffer was full. This
 affects nodes with `-socketevents=select`, which is the default on Windows and macOS. (bitcoin#36665,
 CVE-2026-117350)
+
+Security: misbehaving peers are not banned anymore
+--------------------------------------------------
+Every misbehaving peer was added to the list of banned addresses, which has no size limit. An attacker with
+many addresses could fill the memory of a node (bitcoin#19219, CVE-2020-14198). Such peers are now
+disconnected and "discouraged" instead:
+
+- They can connect again, but they are the first ones to be disconnected if there isn't enough space. The
+  node makes no connections to them.
+- This lasts until the node is restarted. `-bantime`, `setban remove` and `clearbanned` have no effect on it,
+  and discouraged addresses can't be listed.
+- `listbanned` only returns addresses that were banned with `setban` or in the GUI, and doesn't have the
+  field `ban_reason` anymore. `-bantime` only applies to these bans.
 
 Problems after a reorganization of the chain
 --------------------------------------------

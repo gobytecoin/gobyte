@@ -228,8 +228,8 @@ struct CNodeState {
     bool fCurrentlyConnected;
     //! Accumulated misbehaviour score for this peer.
     int nMisbehavior;
-    //! Whether this peer should be disconnected and banned (unless whitelisted).
-    bool fShouldBan;
+    //! Whether this peer should be disconnected and marked as discouraged (unless whitelisted).
+    bool m_should_discourage;
     //! String name of this peer (debugging/logging purposes).
     const std::string name;
     //! List of asynchronously-determined block rejections to notify this peer about.
@@ -365,7 +365,7 @@ struct CNodeState {
     CNodeState(CAddress addrIn, std::string addrNameIn, bool is_inbound) : address(addrIn), m_is_inbound(is_inbound), name(addrNameIn) {
         fCurrentlyConnected = false;
         nMisbehavior = 0;
-        fShouldBan = false;
+        m_should_discourage = false;
         pindexBestKnownBlock = nullptr;
         hashLastUnknownBlock.SetNull();
         pindexLastCommonBlock = nullptr;
@@ -1064,7 +1064,11 @@ unsigned int LimitOrphanTxSize(unsigned int nMaxOrphansSize)
 
 void static ProcessOrphanTx(CConnman* connman, std::set<uint256>& orphan_work_set) EXCLUSIVE_LOCKS_REQUIRED(cs_main, g_cs_orphans);
 
-// Requires cs_main.
+/**
+ * Increment peer's misbehavior score. If the new value surpasses banscore (specified on startup or by default), mark
+ * node to be discouraged, meaning the peer might be disconnected & added to the discouragement filter.
+ * Requires cs_main.
+ */
 void Misbehaving(NodeId pnode, int howmuch, const std::string& message)
 {
     if (howmuch == 0)
@@ -1079,8 +1083,8 @@ void Misbehaving(NodeId pnode, int howmuch, const std::string& message)
     std::string message_prefixed = message.empty() ? "" : (": " + message);
     if (state->nMisbehavior >= banscore && state->nMisbehavior - howmuch < banscore)
     {
-        LogPrint(BCLog::NET, "%s: %s peer=%d (%d -> %d) BAN THRESHOLD EXCEEDED%s\n", __func__, state->name, pnode, state->nMisbehavior-howmuch, state->nMisbehavior, message_prefixed);
-        state->fShouldBan = true;
+        LogPrint(BCLog::NET, "%s: %s peer=%d (%d -> %d) DISCOURAGE THRESHOLD EXCEEDED%s\n", __func__, state->name, pnode, state->nMisbehavior-howmuch, state->nMisbehavior, message_prefixed);
+        state->m_should_discourage = true;
     } else
         LogPrint(BCLog::NET, "%s: %s peer=%d (%d -> %d)%s\n", __func__, state->name, pnode, state->nMisbehavior-howmuch, state->nMisbehavior, message_prefixed);
 }
@@ -1091,7 +1095,7 @@ bool IsBanned(NodeId pnode)
     CNodeState *state = State(pnode);
     if (state == nullptr)
         return false;
-    if (state->fShouldBan) {
+    if (state->m_should_discourage) {
         return true;
     }
     return false;
@@ -3679,7 +3683,7 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
     return true;
 }
 
-static bool SendRejectsAndCheckIfBanned(CNode* pnode, CConnman* connman)
+static bool SendRejectsAndMaybeDiscourage(CNode* pnode, CConnman* connman)
 {
     AssertLockHeld(cs_main);
     CNodeState &state = *State(pnode->GetId());
@@ -3691,8 +3695,8 @@ static bool SendRejectsAndCheckIfBanned(CNode* pnode, CConnman* connman)
     }
     state.rejects.clear();
 
-    if (state.fShouldBan) {
-        state.fShouldBan = false;
+    if (state.m_should_discourage) {
+        state.m_should_discourage = false;
         if (pnode->fWhitelisted)
             LogPrintf("Warning: not punishing whitelisted peer %s!\n", pnode->GetLogString());
         else if (pnode->m_manual_connection)
@@ -3700,10 +3704,14 @@ static bool SendRejectsAndCheckIfBanned(CNode* pnode, CConnman* connman)
         else {
             pnode->fDisconnect = true;
             if (pnode->addr.IsLocal())
-                LogPrintf("Warning: not banning local peer %s!\n", pnode->GetLogString());
+                // Disconnect but don't discourage this local node
+                LogPrintf("Warning: disconnecting but not discouraging local peer %s!\n", pnode->GetLogString());
             else
             {
-                connman->Ban(pnode->addr, BanReasonNodeMisbehaving);
+                // Disconnect and discourage all nodes sharing the address
+                LogPrint(BCLog::NET, "Disconnecting and discouraging peer %s!\n", pnode->GetLogString());
+                connman->Discourage(pnode->addr);
+                connman->DisconnectNode(static_cast<CNetAddr>(pnode->addr));
             }
         }
         return true;
@@ -3831,7 +3839,7 @@ bool PeerLogicValidation::ProcessMessages(CNode* pfrom, std::atomic<bool>& inter
     }
 
     LOCK(cs_main);
-    SendRejectsAndCheckIfBanned(pfrom, connman);
+    SendRejectsAndMaybeDiscourage(pfrom, connman);
 
     return fMoreWork;
 }
@@ -4029,7 +4037,7 @@ bool PeerLogicValidation::SendMessages(CNode* pto, std::atomic<bool>& interruptM
         if (!lockMain)
             return true;
 
-        if (SendRejectsAndCheckIfBanned(pto, connman))
+        if (SendRejectsAndMaybeDiscourage(pto, connman))
             return true;
         CNodeState &state = *State(pto->GetId());
 
