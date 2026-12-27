@@ -22,10 +22,13 @@ class UrgentDataTest(BitcoinTestFramework):
         self.num_nodes = 1
         self.extra_args = [["-socketevents=select", "-maxreceivebuffer=1", "-maxsendbuffer=1"]]
 
-    def bytes_received(self):
+    def peer_info(self):
         peers = self.nodes[0].getpeerinfo()
         assert len(peers) == 1, "the peer is not connected anymore"
-        return peers[0]["bytesrecv"]
+        return peers[0]
+
+    def bytes_received(self):
+        return self.peer_info()["bytesrecv"]
 
     def run_test(self):
         node = self.nodes[0]
@@ -42,21 +45,25 @@ class UrgentDataTest(BitcoinTestFramework):
         sock.sendall(build(msg_version()) + build(msg_verack()))
         wait_until(lambda: len(node.getpeerinfo()) == 1 and node.getpeerinfo()[0]["version"] != 0, timeout=30)
 
-        self.log.info("Ask for headers and don't read the answers, until the node stops to receive")
+        # The node can receive many requests at once, and stops to receive while it answers them. It is only paused for
+        # good when it can't send anymore either.
+        self.log.info("Ask for headers and don't read the answers, until the node stops to send and to receive")
         getheaders = msg_getheaders()
         getheaders.locator.vHave = [int(node.getblockhash(0), 16)]
         request = build(getheaders) * 10
-        received = self.bytes_received()
+        previous = None
         unchanged = 0
         for _ in range(1000):
             sock.sendall(request)
             time.sleep(0.05)
-            now = self.bytes_received()
-            unchanged = unchanged + 1 if now == received else 0
-            received = now
+            peer = self.peer_info()
+            now = (peer["bytesrecv"], peer["bytessent"])
+            unchanged = unchanged + 1 if now == previous else 0
+            previous = now
             if unchanged == 40:
                 break
-        assert unchanged == 40, "the node still receives"
+        assert unchanged == 40, "the node still sends or receives"
+        received = previous[0]
 
         self.log.info("Urgent data doesn't make the node receive more")
         for _ in range(10):
@@ -65,7 +72,8 @@ class UrgentDataTest(BitcoinTestFramework):
         assert self.bytes_received() == received, "urgent data was received from a paused peer"
 
         self.log.info("The peer can continue once it reads the answers")
-        deadline = time.time() + 60
+        # It first answers the requests it already has: up to 64 KiB, about 700 requests, at 10 per second.
+        deadline = time.time() + 120
         while self.bytes_received() == received:
             assert time.time() < deadline, "the node doesn't receive anymore"
             for _ in range(20):
