@@ -133,6 +133,7 @@ BASE_SCRIPTS= [
     'wallet_multiwallet.py',
     'interface_http.py',
     'rpc_users.py',
+    'wallet_conflicts.py',
     'feature_proxy.py',
     'rpc_signrawtransaction.py',
     'rpc_signrawtransactionwithkey.py',
