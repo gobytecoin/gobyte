@@ -234,10 +234,10 @@ class NodeImpl : public Node
         }
         return false;
     }
-    bool ban(const CNetAddr& net_addr, BanReason reason, int64_t ban_time_offset) override
+    bool ban(const CNetAddr& net_addr, int64_t ban_time_offset) override
     {
         if (g_connman) {
-            g_connman->Ban(net_addr, reason, ban_time_offset);
+            g_connman->Ban(net_addr, ban_time_offset);
             return true;
         }
         return false;

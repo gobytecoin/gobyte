@@ -556,10 +556,10 @@ UniValue setban(const JSONRPCRequest& request)
         if (request.params[3].isTrue())
             absolute = true;
 
-        isSubnet ? g_connman->Ban(subNet, BanReasonManuallyAdded, banTime, absolute) : g_connman->Ban(netAddr, BanReasonManuallyAdded, banTime, absolute);
+        isSubnet ? g_connman->Ban(subNet, banTime, absolute) : g_connman->Ban(netAddr, banTime, absolute);
     } else if (strCommand == "remove") {
         if (!(isSubnet ? g_connman->Unban(subNet) : g_connman->Unban(netAddr)))
-            throw JSONRPCError(RPC_CLIENT_INVALID_IP_OR_SUBNET, "Error: Unban failed. Requested address/subnet was not previously banned.");
+            throw JSONRPCError(RPC_CLIENT_INVALID_IP_OR_SUBNET, "Error: Unban failed. Requested address/subnet was not previously manually banned.");
     }
     return NullUniValue;
 }
@@ -569,7 +569,7 @@ UniValue listbanned(const JSONRPCRequest& request)
     if (request.fHelp || request.params.size() != 0)
         throw std::runtime_error(
             "listbanned\n"
-            "\nList all banned IPs/Subnets.\n"
+            "\nList all manually banned IPs/Subnets.\n"
             "\nExamples:\n" +
             HelpExampleCli("listbanned", "") + HelpExampleRpc("listbanned", ""));
 
@@ -586,7 +586,6 @@ UniValue listbanned(const JSONRPCRequest& request)
         rec.pushKV("address", entry.first.ToString());
         rec.pushKV("banned_until", banEntry.nBanUntil);
         rec.pushKV("ban_created", banEntry.nCreateTime);
-        rec.pushKV("ban_reason", banEntry.banReasonToString());
 
         bannedAddresses.push_back(rec);
     }

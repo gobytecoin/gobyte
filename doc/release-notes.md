@@ -71,6 +71,22 @@ once DIP0003 is active, a transaction with a negative `nVersion` is invalid
 activation height is needed and existing blocks stay valid. Miners and
 masternodes must upgrade. This is a backport of the Dash Core v23.1.9 fix.
 
+Changes regarding misbehaving peers
+-----------------------------------
+Peers that misbehave (e.g. send invalid blocks) are not added to the list of
+banned addresses anymore, because this list has no size limit (CVE-2020-14198).
+They are disconnected and referred to as discouraged:
+
+- Incoming connections are still allowed from them, but they're preferred for
+  eviction. There are no outgoing connections to them.
+- Discouragement doesn't time out after 24 hours or the `-bantime` setting, and
+  is not persisted over restarts.
+- There is no method to list discouraged addresses. The `listbanned` RPC only
+  returns addresses that were banned with `setban`, and no longer has the
+  `ban_reason` field.
+- Discouragement cannot be removed with `setban remove` or `clearbanned`, only by
+  restarting the node.
+
 Opcode updates
 --------------
 Several opcodes have been reactivated/introduced to broaden the functionality
