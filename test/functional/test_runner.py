@@ -95,6 +95,7 @@ BASE_SCRIPTS= [
     'rpc_txoutproof.py',
     'wallet_listreceivedby.py',
     'wallet_abandonconflict.py',
+    'p2p_addr_relay.py',
     'feature_csv_activation.py',
     'rpc_rawtransaction.py',
     'feature_reindex.py',
