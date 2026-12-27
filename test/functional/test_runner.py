@@ -147,6 +147,7 @@ BASE_SCRIPTS= [
     'rpc_deprecated.py',
     'rpc_createmultisig.py',
     'wallet_disable.py',
+    'wallet_create_tx.py',
     'wallet_auto_backup.py',
     'wallet_timelock.py',
     'rpc_net.py',
