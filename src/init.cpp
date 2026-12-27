@@ -859,14 +859,13 @@ void ThreadImport(std::vector<fs::path> vImportFiles)
         LogPrintf("Filling coin cache with masternode UTXOs: done in %dms\n", GetTimeMillis() - nStart);
     }
 
-    const CBlockIndex* pindexTip = WITH_LOCK(cs_main, return chainActive.Tip());
     if (fMasternodeMode) {
         assert(activeMasternodeManager);
-        activeMasternodeManager->Init(pindexTip);
+        activeMasternodeManager->Init(WITH_LOCK(cs_main, return chainActive.Tip()));
     }
     // InitializeCurrentBlockTip can't set up the quorum connections, because mnsync isn't finished at that point and a
     // masternode doesn't know its proTxHash before Init. Without this they would have to wait for the next block.
-    llmq::quorumManager->InitializeQuorumConnections(pindexTip);
+    llmq::quorumManager->InitializeQuorumConnections(WITH_LOCK(cs_main, return chainActive.Tip()));
 
     g_wallet_init_interface.AutoLockMasternodeCollaterals();
 

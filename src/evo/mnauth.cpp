@@ -146,12 +146,23 @@ void CMNAuth::ProcessMessage(CNode* pnode, const std::string& strCommand, CDataS
             // Check this before any old connection is marked as a duplicate below. Otherwise they would all be dropped
             // later, although the new one was refused.
             size_t nVerifiedInbound = 0;
+            NodeId nDuplicate = -1;
             connman.ForEachNode([&](const CNode* pnode2) {
                 if (pnode2->fInbound && !pnode2->fDisconnect && pnode2->GetVerifiedProRegTxHash() == mnauth.proRegTxHash) {
                     nVerifiedInbound++;
+                    if (pnode2->m_masternode_duplicate_inbound) {
+                        nDuplicate = pnode2->GetId();
+                    }
                 }
             });
-            if (nVerifiedInbound >= MAX_VERIFIED_INBOUND_PER_PROTX) {
+            if (nVerifiedInbound >= MAX_VERIFIED_INBOUND_PER_PROTX && nDuplicate != -1) {
+                // It would be dropped later anyway, and it's probably dead
+                LogPrint(BCLog::NET_NETCONN, "CMNAuth::ProcessMessage -- dropping duplicate inbound for a new one, peer=%d\n", nDuplicate);
+                connman.ForNode(nDuplicate, [](CNode* pnode2) {
+                    pnode2->fDisconnect = true;
+                    return true;
+                });
+            } else if (nVerifiedInbound >= MAX_VERIFIED_INBOUND_PER_PROTX) {
                 // Not a misbehavior, a masternode can reconnect before we notice that its old connections are dead
                 LogPrint(BCLog::NET_NETCONN, "CMNAuth::ProcessMessage -- Masternode %s already has %d inbound connections, dropping new one. peer=%d\n",
                     mnauth.proRegTxHash.ToString(), nVerifiedInbound, pnode->GetId());

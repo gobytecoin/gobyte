@@ -277,8 +277,12 @@ void CQuorumManager::UpdatedBlockTip(const CBlockIndex* pindexNew, bool fInitial
 
 void CQuorumManager::InitializeQuorumConnections(const CBlockIndex* pindexTip) const
 {
+    // Only add connections here. Another thread may just have added the ones for a DKG that is newer than pindexTip.
+    const uint256 myProTxHash = WITH_LOCK(activeMasternodeInfoCs, return activeMasternodeInfo.proTxHash);
     for (const auto& p : Params().GetConsensus().llmqs) {
-        EnsureQuorumConnections(p.first, pindexTip);
+        for (const auto& quorum : ScanQuorums(p.first, pindexTip, (size_t)p.second.keepOldConnections)) {
+            CLLMQUtils::EnsureQuorumConnections(p.first, quorum->pindexQuorum, myProTxHash);
+        }
     }
 }
 
