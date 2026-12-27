@@ -50,6 +50,7 @@ BITCOIN_TESTS =\
   test/checkqueue_tests.cpp \
   test/cachemap_tests.cpp \
   test/cachemultimap_tests.cpp \
+  test/coinjoin_inouts_tests.cpp \
   test/coinjoin_queue_tests.cpp \
   test/coins_tests.cpp \
   test/compress_tests.cpp \
