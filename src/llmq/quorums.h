@@ -51,14 +51,14 @@ public:
     };
 
 private:
-    Consensus::LLMQType llmqType;
+    Consensus::LLMQType llmqType{Consensus::LLMQType::LLMQ_NONE};
     uint256 quorumHash;
-    uint16_t nDataMask;
+    uint16_t nDataMask{0};
     uint256 proTxHash;
-    Errors nError;
+    Errors nError{UNDEFINED};
 
     int64_t nTime;
-    bool fProcessed;
+    bool fProcessed{false};
 
     static const int64_t EXPIRATION_TIMEOUT{300};
 
@@ -69,9 +69,7 @@ public:
         quorumHash(quorumHashIn),
         nDataMask(nDataMaskIn),
         proTxHash(proTxHashIn),
-        nError(UNDEFINED),
-        nTime(GetTime()),
-        fProcessed(false) {}
+        nTime(GetTime()) {}
 
     ADD_SERIALIZE_METHODS
 
@@ -148,7 +146,7 @@ class CQuorum
 public:
     const Consensus::LLMQParams& params;
     CFinalCommitment qc;
-    const CBlockIndex* pindexQuorum;
+    const CBlockIndex* pindexQuorum{nullptr};
     uint256 minedBlockHash;
     std::vector<CDeterministicMNCPtr> members;
 

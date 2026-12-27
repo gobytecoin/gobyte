@@ -424,8 +424,8 @@ struct ContributionVerifier : public std::enable_shared_from_this<ContributionVe
 
     ctpl::thread_pool& workerPool;
 
-    size_t batchCount;
-    size_t verifyCount;
+    size_t batchCount{1};
+    size_t verifyCount{0};
 
     std::vector<BatchState> batchStates;
     std::atomic<size_t> verifyDoneCount{0};

@@ -122,7 +122,7 @@ private:
 
 public:
     explicit CInstantSendManager(CDBWrapper& _llmqDb);
-    ~CInstantSendManager();
+    ~CInstantSendManager() override;
 
     void Start();
     void Stop();
@@ -136,7 +136,7 @@ public:
     bool IsConflicted(const CTransaction& tx) const;
     CInstantSendLockPtr GetConflictingLock(const CTransaction& tx) const;
 
-    virtual void HandleNewRecoveredSig(const CRecoveredSig& recoveredSig);
+    void HandleNewRecoveredSig(const CRecoveredSig& recoveredSig) override;
     void HandleNewInputLockRecoveredSig(const CRecoveredSig& recoveredSig, const uint256& txid);
     void HandleNewInstantSendLockRecoveredSig(const CRecoveredSig& recoveredSig);
 

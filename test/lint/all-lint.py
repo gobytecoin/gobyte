@@ -27,7 +27,6 @@ lints = [lint for lint in lints if os_path.basename(lint) != "lint-locale-depend
 lints = [lint for lint in lints if os_path.basename(lint) != "lint-python-dead-code.py"]
 lints = [lint for lint in lints if os_path.basename(lint) != "lint-format-strings.py"]
 lints = [lint for lint in lints if os_path.basename(lint) != "lint-python.py"]
-lints = [lint for lint in lints if os_path.basename(lint) != "lint-cppcheck-gobyte.py"]
 if which("parallel") and which("column"):
     logfile = "parallel_out.log"
     command = ["parallel", "--jobs", "100%", "--will-cite", "--joblog", logfile, ":::"] + lints
