@@ -168,7 +168,9 @@ class WalletTest(BitcoinTestFramework):
         self.nodes[0].generatetoaddress(1, watchonly)
         assert_equal(self.nodes[0].getbalance(minconf=0), 0)  # wallet txs not in the mempool are untrusted
 
-        # Now confirm tx_orig
+        # Now confirm tx_orig. Node 1 needs the new block before it stops: if its tip is still the block before
+        # block_reorg when it starts again, it reconsiders block_reorg and doesn't switch to the new block.
+        self.sync_blocks()
         self.restart_node(1, ['-persistmempool=0'])
         connect_nodes_bi(self.nodes, 0, 1)
         self.sync_blocks()
