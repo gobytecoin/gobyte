@@ -11,6 +11,7 @@ Each with a plain, an encrypted and an HD wallet.
 
 import os
 import shutil
+import sys
 
 from test_framework.test_framework import BitcoinTestFramework, PREVIOUS_RELEASE, RELEASE_VERSIONS
 from test_framework.util import assert_equal, get_datadir_path, wait_until
@@ -28,7 +29,7 @@ class PreviousReleaseWalletTest(BitcoinTestFramework):
 
     def setup_network(self):
         self.skip_if_no_previous_releases()
-        self.add_release_nodes([PREVIOUS_RELEASE, "v0.16.2.2", None] * 3, extra_args=self.extra_args)
+        self.add_release_nodes([PREVIOUS_RELEASE, "v0.16.2.2", None] * 3, extra_args=self.extra_args, stderr=sys.stdout)
 
     def regtest_dir(self, node):
         return os.path.join(get_datadir_path(self.options.tmpdir, node.index), self.chain)

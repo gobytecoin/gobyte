@@ -531,12 +531,13 @@ class BitcoinTestFramework():
         for i in range(self.num_nodes):
             initialize_datadir(self.options.tmpdir, i, self.chain)
 
-    def add_release_nodes(self, releases, extra_args=None):
+    def add_release_nodes(self, releases, extra_args=None, stderr=None):
         """Instantiate TestNode objects of previous releases, or of this version for None"""
         bin_dirs = [release and os.path.join(self.options.previous_releases_path, release, "bin") for release in releases]
         self.add_nodes(
             len(releases),
             extra_args=extra_args,
+            stderr=stderr,
             versions=[release and RELEASE_VERSIONS[release] for release in releases],
             binary=[os.path.join(d, "gobyted") if d else self.options.bitcoind for d in bin_dirs],
             binary_cli=[os.path.join(d, "gobyte-cli") if d else self.options.bitcoincli for d in bin_dirs],
