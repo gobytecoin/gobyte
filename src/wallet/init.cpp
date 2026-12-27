@@ -421,9 +421,10 @@ void WalletInit::Flush() const
     for (const std::shared_ptr<CWallet>& pwallet : GetWallets()) {
         if (CCoinJoinClientOptions::IsEnabled()) {
             // Stop CoinJoin, release keys
-            auto it = coinJoinClientManagers.find(pwallet->GetName());
-            it->second->ResetPool();
-            it->second->StopMixing();
+            if (const auto clientman = coinJoinClientManagers.Get(pwallet->GetName())) {
+                clientman->ResetPool();
+                clientman->StopMixing();
+            }
         }
         pwallet->Flush(false);
     }
@@ -459,10 +460,12 @@ void WalletInit::InitCoinJoinSettings() const
     }
     bool fAutoStart = gArgs.GetBoolArg("-coinjoinautostart", DEFAULT_COINJOIN_AUTOSTART);
     for (auto& pwallet : GetWallets()) {
+        const auto clientman = coinJoinClientManagers.Get(pwallet->GetName());
+        if (!clientman) continue; // unloaded in the meantime
         if (pwallet->IsLocked()) {
-            coinJoinClientManagers.at(pwallet->GetName())->StopMixing();
+            clientman->StopMixing();
         } else if (fAutoStart) {
-            coinJoinClientManagers.at(pwallet->GetName())->StartMixing();
+            clientman->StartMixing();
         }
     }
     LogPrintf("CoinJoin: autostart=%d, multisession=%d," /* Continued */

@@ -9,11 +9,17 @@
 #include <coinjoin/coinjoin-util.h>
 #include <coinjoin/coinjoin.h>
 #include <evo/deterministicmns.h>
+#include <sync.h>
 
 #include <deque>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
 
 class CCoinJoinClientManager;
 class CCoinJoinClientQueueManager;
+class CoinJoinWalletManager;
 
 class CConnman;
 class CNode;
@@ -22,7 +28,7 @@ class UniValue;
 
 
 // The main object for accessing mixing
-extern std::map<const std::string, std::shared_ptr<CCoinJoinClientManager>> coinJoinClientManagers;
+extern CoinJoinWalletManager coinJoinClientManagers;
 
 // The object to track mixing queues
 extern CCoinJoinClientQueueManager coinJoinClientQueueManager;
@@ -72,6 +78,11 @@ public:
 class CCoinJoinClientSession : public CCoinJoinBaseSession
 {
 private:
+    // Has to be the first member: keyHolderStorage gives its keys back to the wallet when it is destroyed
+    const std::shared_ptr<CWallet> mixingWallet;
+    // The manager that this session belongs to
+    CCoinJoinClientManager& m_clientman;
+
     std::vector<COutPoint> vecOutPointLocked;
 
     std::string strLastMessage;
@@ -82,8 +93,6 @@ private:
     CPendingDsaRequest pendingDsaRequest;
 
     CKeyHolderStorage keyHolderStorage; // storage for keys used in PrepareDenominate
-
-    CWallet& mixingWallet;
 
     /// Create denominations
     bool CreateDenominated(CAmount nBalanceToDenominate);
@@ -122,15 +131,16 @@ private:
     friend struct CCoinJoinClientSessionTest;
 
 public:
-    CCoinJoinClientSession(CWallet& pwallet) :
+    CCoinJoinClientSession(const std::shared_ptr<CWallet>& pwallet, CCoinJoinClientManager& clientman) :
+        mixingWallet(pwallet),
+        m_clientman(clientman),
         vecOutPointLocked(),
         strLastMessage(),
         strAutoDenomResult(),
         mixingMasternode(),
         txMyCollateral(),
         pendingDsaRequest(),
-        keyHolderStorage(),
-        mixingWallet(pwallet)
+        keyHolderStorage()
     {
     }
 
@@ -176,6 +186,9 @@ private:
     CCoinJoinClientManager(CCoinJoinClientManager const&) = delete;
     CCoinJoinClientManager& operator=(CCoinJoinClientManager const&) = delete;
 
+    // Keeps the wallet alive for as long as somebody uses this manager
+    const std::shared_ptr<CWallet> mixingWallet;
+
     // Keep track of the used Masternodes
     std::vector<COutPoint> vecMasternodesUsed;
 
@@ -189,8 +202,6 @@ private:
     int nMinBlocksToWait; // how many blocks to wait after one successful mixing tx in non-multisession mode
     std::string strAutoDenomResult;
 
-    CWallet& mixingWallet;
-
     // Keep track of current block height
     int nCachedBlockHeight;
 
@@ -203,7 +214,8 @@ public:
     int nCachedNumBlocks;    // used for the overview screen
     bool fCreateAutoBackups; // builtin support for automatic backups
 
-    CCoinJoinClientManager(CWallet& wallet) :
+    explicit CCoinJoinClientManager(const std::shared_ptr<CWallet>& wallet) :
+        mixingWallet(wallet),
         vecMasternodesUsed(),
         deqSessions(),
         nCachedLastSuccessBlock(0),
@@ -211,8 +223,7 @@ public:
         strAutoDenomResult(),
         nCachedBlockHeight(0),
         nCachedNumBlocks(std::numeric_limits<int>::max()),
-        fCreateAutoBackups(true),
-        mixingWallet(wallet)
+        fCreateAutoBackups(true)
     {
     }
 
@@ -250,6 +261,45 @@ public:
     void GetJsonInfo(UniValue& obj) const;
 };
 
+/** The CoinJoin client managers of all loaded wallets, by the name of the wallet
+ *
+ * cs_wallet_manager_map only protects the map. It is never held while a manager is called or destroyed: managers lock
+ * cs_main and cs_wallet, and CWallet::NewKeyPool() looks up its manager with cs_wallet held. The pointers handed out
+ * keep the manager and its wallet alive, also if the wallet is unloaded in the meantime.
+ */
+class CoinJoinWalletManager
+{
+private:
+    mutable CCriticalSection cs_wallet_manager_map;
+    std::map<const std::string, std::shared_ptr<CCoinJoinClientManager>> m_wallet_manager_map GUARDED_BY(cs_wallet_manager_map);
+
+    std::vector<std::shared_ptr<CCoinJoinClientManager>> GetAll() const;
+
+public:
+    void Add(const std::shared_ptr<CWallet>& wallet);
+    void Remove(const std::string& name);
+
+    /// Returns nullptr if no wallet with this name is loaded (anymore)
+    std::shared_ptr<CCoinJoinClientManager> Get(const std::string& name) const;
+
+    template <typename Callable>
+    void ForEachCJClientMan(Callable&& func) const
+    {
+        for (const auto& clientman : GetAll()) {
+            func(*clientman);
+        }
+    }
+
+    /// Stops at the first manager for which func returns true
+    template <typename Callable>
+    bool ForAnyCJClientMan(Callable&& func) const
+    {
+        for (const auto& clientman : GetAll()) {
+            if (func(*clientman)) return true;
+        }
+        return false;
+    }
+};
 
 void DoCoinJoinMaintenance(CConnman& connman);
 

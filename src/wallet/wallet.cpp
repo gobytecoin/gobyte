@@ -53,7 +53,7 @@ bool AddWallet(const std::shared_ptr<CWallet>& wallet)
     assert(wallet);
     std::vector<std::shared_ptr<CWallet>>::const_iterator i = std::find(vpwallets.begin(), vpwallets.end(), wallet);
     if (i != vpwallets.end()) return false;
-    coinJoinClientManagers.emplace(std::make_pair(wallet->GetName(), std::make_shared<CCoinJoinClientManager>(*wallet)));
+    coinJoinClientManagers.Add(wallet);
     vpwallets.push_back(wallet);
     return true;
 }
@@ -63,12 +63,15 @@ bool RemoveWallet(const std::shared_ptr<CWallet>& wallet)
     assert(wallet);
     // No new notifications. One that is being processed keeps the wallet alive until it is done.
     UnregisterSharedValidationInterface(wallet);
-    LOCK(cs_wallets);
-    std::vector<std::shared_ptr<CWallet>>::iterator i = std::find(vpwallets.begin(), vpwallets.end(), wallet);
-    if (i == vpwallets.end()) return false;
-    vpwallets.erase(i);
-    auto it = coinJoinClientManagers.find(wallet->GetName());
-    coinJoinClientManagers.erase(it);
+    {
+        LOCK(cs_wallets);
+        std::vector<std::shared_ptr<CWallet>>::iterator i = std::find(vpwallets.begin(), vpwallets.end(), wallet);
+        if (i == vpwallets.end()) return false;
+        vpwallets.erase(i);
+    }
+    // Without cs_wallets: this can destroy CoinJoin sessions, which lock cs_wallet to give their keys back
+    // The database is still open, so nobody can have added a wallet with the same name in the meantime.
+    coinJoinClientManagers.Remove(wallet->GetName());
     return true;
 }
 
@@ -4136,7 +4139,9 @@ bool CWallet::NewKeyPool()
             batch.ErasePool(nIndex);
         }
         setExternalKeyPool.clear();
-        coinJoinClientManagers.at(GetName())->StopMixing();
+        if (const auto clientman = coinJoinClientManagers.Get(GetName())) {
+            clientman->StopMixing();
+        }
         nKeysLeftSinceAutoBackup = 0;
 
         m_pool_key_to_index.clear();
