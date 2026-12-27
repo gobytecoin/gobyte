@@ -1688,13 +1688,25 @@ void CConnman::SocketEvents(std::set<SOCKET> &recv_set, std::set<SOCKET> &send_s
     }
 }
 
+bool HasUnpausedReceivableNode(const std::unordered_map<NodeId, CNode*>& receivable_nodes)
+{
+    for (const auto& entry : receivable_nodes) {
+        if (!entry.second->fPauseRecv) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void CConnman::SocketHandler()
 {
     bool fOnlyPoll = false;
     {
         // check if we have work to do and thus should avoid waiting for events
         LOCK2(cs_vNodes, cs_mapNodesWithDataToSend);
-        if (!mapReceivableNodes.empty()) {
+        // A paused node stays in mapReceivableNodes, but isn't read. It must not count as work. Otherwise this thread
+        // would never wait for events and use 100% CPU until the pause ends. See HasUnpausedReceivableNode().
+        if (HasUnpausedReceivableNode(mapReceivableNodes)) {
             fOnlyPoll = true;
         } else if (!mapSendableNodes.empty() && !mapNodesWithDataToSend.empty()) {
             // we must check if at least one of the nodes with pending messages is also sendable, as otherwise a single
