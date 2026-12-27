@@ -114,6 +114,22 @@ Security: peers could delay new blocks
   minutes if this peer didn't answer. The missing parts of a new block are now requested from up to three
   peers. (bitcoin#27626, bitcoin#27743, CVE-2024-52922)
 
+Security: peers could change the clock of a node
+------------------------------------------------
+A node corrects its clock with the time of its peers. A few peers that sent a negative time right after the
+start could move the clock so far that the node refused every new block. (gobyte#169, CVE-2024-52912)
+
+Security: an invalid block could crash a node
+---------------------------------------------
+If a block was rejected early, other threads could still read its data after it was freed. Somebody has to
+mine an invalid block to cause this. (gobyte#163, CVE-2024-52911)
+
+Security: payment requests (BIP70) are switched off
+---------------------------------------------------
+A link or a file from somebody else could make the wallet download and read a payment request, with an old
+version of OpenSSL that has known errors. A very large download could crash the wallet (CVE-2024-52918). The
+wallet shows a message now instead. Links with an address (`gobyte:`) still work. (gobyte#171)
+
 Security: urgent data could use up the memory of a node
 -------------------------------------------------------
 A peer could send TCP urgent data to make a node receive more although its receive buffer was full. This
@@ -132,6 +148,18 @@ disconnected and "discouraged" instead:
   and discouraged addresses can't be listed.
 - `listbanned` only returns addresses that were banned with `setban` or in the GUI, and doesn't have the
   field `ban_reason` anymore. `-bantime` only applies to these bans.
+
+Mining could stop because of masternode transactions
+----------------------------------------------------
+Some transactions in the mempool are valid alone, but not in the same block. The node still selected them, so
+`getblocktemplate` failed and no block could be created. This happened in these cases:
+
+- A masternode was updated, and at the same time a new registration with the same collateral replaced it.
+  (Dash Core #7489, #4154, #3980, gobyte#167)
+- The collateral of a new registration was spent before the registration was mined. (partial Dash Core #7473,
+  gobyte#189)
+- A reorganization of the chain removed or changed a masternode, but its updates stayed in the mempool.
+  (Dash Core #8214, #7638)
 
 Problems after a reorganization of the chain
 --------------------------------------------
@@ -181,6 +209,11 @@ Other changes
 -------------
 - Links that start with `gobyte://` give the right address now. (gobyte#130)
 - Creating denominations for PrivateSend could freeze the wallet and the node. (gobyte#194)
+- `importprivkey` without a label keeps the label of an address that is already in the wallet. (bitcoin#13381)
+- Confirmed coins with a lock time don't disappear from the balance anymore if the clock goes back.
+  (partial bitcoin#24067)
+- Two smaller errors are fixed: in the time check of mixing queues (Dash Core #7236) and in the HTTP server at
+  shutdown (bitcoin#25983).
 - Release files are named after the full version, for example
   `gobytecore-0.16.2.3-x86_64-linux-gnu.tar.gz`. (gobyte#136)
 
