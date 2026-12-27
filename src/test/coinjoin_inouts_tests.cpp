@@ -1,3 +1,4 @@
+// Copyright (c) 2026 The Dash Core developers
 // Copyright (c) 2026 The GoByte Core developers
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
@@ -114,6 +115,31 @@ BOOST_FIXTURE_TEST_CASE(collateral_input_lookup, InstantSendCollateralTestingSet
     BOOST_CHECK(!CCoinJoin::IsCollateralValid(Spend(coinbaseTxns[1], 0)));
     AddToMempool(Spend(locked, 0));
     BOOST_CHECK(!CCoinJoin::IsCollateralValid(Spend(locked, 0)));
+}
+
+BOOST_FIXTURE_TEST_CASE(collateral_has_one_input_and_one_output, CollateralTestingSetup)
+{
+    // Each one pays the collateral fee from mature coinbase outputs and passes every other check
+    const auto make_collateral = [&](size_t inputs, size_t outputs) {
+        CMutableTransaction tx;
+        CAmount value_in{0};
+        for (size_t i = 0; i < inputs; ++i) {
+            tx.vin.emplace_back(COutPoint(coinbaseTxns[i].GetHash(), 0));
+            value_in += coinbaseTxns[i].vout[0].nValue;
+        }
+        const CAmount value_out{value_in - CCoinJoin::GetCollateralAmount()};
+        for (size_t i = 0; i < outputs; ++i) {
+            tx.vout.emplace_back(i == 0 ? value_out - CAmount(outputs - 1) * COIN : COIN, p2pkh);
+        }
+        for (size_t i = 0; i < inputs; ++i) {
+            BOOST_REQUIRE(SignSignature(keystore, coinbaseTxns[i], tx, i, SIGHASH_ALL));
+        }
+        return CTransaction(tx);
+    };
+
+    BOOST_CHECK(CCoinJoin::IsCollateralValid(make_collateral(1, 1)));
+    BOOST_CHECK(!CCoinJoin::IsCollateralValid(make_collateral(2, 1)));
+    BOOST_CHECK(!CCoinJoin::IsCollateralValid(make_collateral(1, 2)));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
