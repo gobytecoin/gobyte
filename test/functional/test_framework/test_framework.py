@@ -64,6 +64,11 @@ TEST_EXIT_SKIPPED = 77
 
 GENESISTIME = 1510727100  # regtest genesis nTime, see src/chainparams.cpp
 
+# Previous releases that tests can use, see test/get_previous_releases.py
+RELEASE_VERSIONS = {"v0.16.2.2": 160202, "v0.16.2.3-rc2": 160203}
+# Replace the release candidate when 0.16.2.3 is released
+PREVIOUS_RELEASE = "v0.16.2.3-rc2"
+
 class BitcoinTestFramework():
     """Base class for a bitcoin test script.
 
@@ -96,6 +101,7 @@ class BitcoinTestFramework():
     def main(self):
         """Main function. This should not be overridden by the subclass test scripts."""
 
+        previous_releases_path = os.getenv("PREVIOUS_RELEASES_DIR") or os.getcwd() + "/releases"
         parser = optparse.OptionParser(usage="%prog [options]")
         parser.add_option("--nocleanup", dest="nocleanup", default=False, action="store_true",
                           help="Leave gobyteds and test.* datadir on exit or error")
@@ -112,6 +118,9 @@ class BitcoinTestFramework():
                           help="Print out all RPC calls as they are made")
         parser.add_option("--portseed", dest="port_seed", default=os.getpid(), type='int',
                           help="The seed to use for assigning port numbers (default: current process id)")
+        parser.add_option("--previous-releases", dest="prev_releases", action="store_true",
+                          default=os.path.isdir(previous_releases_path) and bool(os.listdir(previous_releases_path)),
+                          help="Force test of previous releases (default: %default)")
         parser.add_option("--coveragedir", dest="coveragedir",
                           help="Write tested RPC commands into this directory")
         parser.add_option("--configfile", dest="configfile",
@@ -129,6 +138,7 @@ class BitcoinTestFramework():
                           help="Seed for Python's random module, to repeat the random choices of an earlier run (default: a new seed, which is logged)")
         self.add_options(parser)
         (self.options, self.args) = parser.parse_args()
+        self.options.previous_releases_path = previous_releases_path
 
         if self.options.timeout_scale < 1:
             raise RuntimeError("--timeoutscale can't be less than 1")
@@ -276,7 +286,7 @@ class BitcoinTestFramework():
 
     # Public helper methods. These can be accessed by the subclass test scripts.
 
-    def add_nodes(self, num_nodes, extra_args=None, rpchost=None, timewait=None, binary=None, stderr=None):
+    def add_nodes(self, num_nodes, extra_args=None, rpchost=None, timewait=None, binary=None, stderr=None, binary_cli=None, versions=None):
         """Instantiate TestNode objects"""
         if self.bind_to_localhost_only:
             extra_confs = [["bind=127.0.0.1"]] * num_nodes
@@ -284,14 +294,20 @@ class BitcoinTestFramework():
             extra_confs = [[]] * num_nodes
         if extra_args is None:
             extra_args = [[]] * num_nodes
+        if versions is None:
+            versions = [None] * num_nodes
         if binary is None:
             binary = [self.options.bitcoind] * num_nodes
+        if binary_cli is None:
+            binary_cli = [self.options.bitcoincli] * num_nodes
         assert_equal(len(extra_confs), num_nodes)
         assert_equal(len(extra_args), num_nodes)
+        assert_equal(len(versions), num_nodes)
         assert_equal(len(binary), num_nodes)
+        assert_equal(len(binary_cli), num_nodes)
         old_num_nodes = len(self.nodes)
         for i in range(num_nodes):
-            self.nodes.append(TestNode(old_num_nodes + i, get_datadir_path(self.options.tmpdir, old_num_nodes + i), self.extra_args_from_options, chain=self.chain, rpchost=rpchost, timewait=timewait, bitcoind=binary[i], bitcoin_cli=self.options.bitcoincli, stderr=stderr, mocktime=self.mocktime, coverage_dir=self.options.coveragedir, extra_conf=extra_confs[i], extra_args=extra_args[i], use_cli=self.options.usecli))
+            self.nodes.append(TestNode(old_num_nodes + i, get_datadir_path(self.options.tmpdir, old_num_nodes + i), self.extra_args_from_options, chain=self.chain, rpchost=rpchost, timewait=timewait, bitcoind=binary[i], bitcoin_cli=binary_cli[i], version=versions[i], stderr=stderr, mocktime=self.mocktime, coverage_dir=self.options.coveragedir, extra_conf=extra_confs[i], extra_args=extra_args[i], use_cli=self.options.usecli))
 
     def start_node(self, i, *args, **kwargs):
         """Start a gobyted"""
@@ -514,6 +530,31 @@ class BitcoinTestFramework():
         Useful if a test case wants complete control over initialization."""
         for i in range(self.num_nodes):
             initialize_datadir(self.options.tmpdir, i, self.chain)
+
+    def add_release_nodes(self, releases, extra_args=None, stderr=None):
+        """Instantiate TestNode objects of previous releases, or of this version for None"""
+        bin_dirs = [release and os.path.join(self.options.previous_releases_path, release, "bin") for release in releases]
+        self.add_nodes(
+            len(releases),
+            extra_args=extra_args,
+            stderr=stderr,
+            versions=[release and RELEASE_VERSIONS[release] for release in releases],
+            binary=[os.path.join(d, "gobyted") if d else self.options.bitcoind for d in bin_dirs],
+            binary_cli=[os.path.join(d, "gobyte-cli") if d else self.options.bitcoincli for d in bin_dirs],
+        )
+
+    def skip_if_no_previous_releases(self):
+        """Skip the running test if previous releases are not available."""
+        if not self.has_previous_releases():
+            raise SkipTest("previous releases not available or disabled")
+
+    def has_previous_releases(self):
+        """Checks whether previous releases are present and enabled."""
+        if not os.path.isdir(self.options.previous_releases_path):
+            if self.options.prev_releases:
+                raise AssertionError("Force test of previous releases but releases missing: {}".format(
+                    self.options.previous_releases_path))
+        return self.options.prev_releases
 
 MASTERNODE_COLLATERAL = 1000
 
@@ -865,7 +906,9 @@ class GoByteTestFramework(BitcoinTestFramework):
     def wait_for_sporks_same(self, timeout=30):
         def check_sporks_same():
             sporks = self.nodes[0].spork('show')
-            return all(node.spork('show') == sporks for node in self.nodes[1:])
+            # A previous release may not know all of them
+            return all(value == sporks[name] for node in self.nodes[1:] for name, value in node.spork('show').items()
+                       if node.version is None or name in sporks)
         wait_until(check_sporks_same, timeout=timeout, sleep=0.5)
 
     def wait_for_quorum_connections(self, expected_connections, nodes, mninfos_valid, timeout = 60, wait_proc=None):
