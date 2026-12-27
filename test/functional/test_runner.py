@@ -175,6 +175,7 @@ EXTENDED_SCRIPTS = [
     'p2p-timeouts.py',
     'p2p_urgent_data.py',
     'p2p_net_deadlock.py',
+    'p2p_disconnect_eof.py',
     # vv Tests less than 60s vv
     'rpcbind_test.py',
     # vv Tests less than 30s vv
