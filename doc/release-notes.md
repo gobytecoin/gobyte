@@ -130,6 +130,15 @@ A link or a file from somebody else could make the wallet download and read a pa
 version of OpenSSL that has known errors. A very large download could crash the wallet (CVE-2024-52918). The
 wallet shows a message now instead. Links with an address (`gobyte:`) still work. (gobyte#171)
 
+Connections could stall or slow down a node
+-------------------------------------------
+- Connections could stall if two nodes had a lot of data to send to each other at the same time.
+  (bitcoin#27981)
+- A peer that sent data faster than the node could process it could keep the network thread at 100% CPU,
+  which slowed down all other connections. (Dash Core #7397)
+- On Linux, a node could keep a peer in its list of connections after the peer had closed the connection.
+  (Dash Core #7951)
+
 Security: urgent data could use up the memory of a node
 -------------------------------------------------------
 A peer could send TCP urgent data to make a node receive more although its receive buffer was full. This
