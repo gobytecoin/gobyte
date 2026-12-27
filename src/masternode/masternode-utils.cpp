@@ -57,11 +57,11 @@ void CMasternodeUtils::ProcessMasternodeConnections(CConnman& connman)
                 if (pnode->fInbound) {
                     return;
                 }
+            } else if (pnode->fInbound) {
+                // keep non-verified inbound connections, they can be mixing clients or watching nodes
+                return;
             } else if (GetSystemTimeInSeconds() - pnode->nTimeConnected < 5) {
                 // non-verified, give it some time to verify itself
-                return;
-            } else if (pnode->qwatch) {
-                // keep watching nodes
                 return;
             }
         }
