@@ -209,6 +209,8 @@ Other changes
 -------------
 - Links that start with `gobyte://` give the right address now. (gobyte#130)
 - Creating denominations for PrivateSend could freeze the wallet and the node. (gobyte#194)
+- Masternodes only accept a PrivateSend collateral with one input and one output, which is how every wallet
+  creates it. (partial Dash Core #7136, Dash Core edd522a47e, gobyte#222)
 - `importprivkey` without a label keeps the label of an address that is already in the wallet. (bitcoin#13381)
 - Confirmed coins with a lock time don't disappear from the balance anymore if the clock goes back.
   (partial bitcoin#24067)
