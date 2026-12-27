@@ -83,7 +83,7 @@ class LLMQConnections(GoByteTestFramework):
         count = 0
         for mn in members:
             with open(os.path.join(mn.node.datadir, self.chain, 'debug.log'), encoding='utf-8') as log:
-                count += 'removing masternodes quorum connections for quorum %s' % q in log.read()
+                count += f'removing masternodes quorum connections for quorum {q}' in log.read()
         return count
 
     def check_reconnects(self, expected_connection_count):
