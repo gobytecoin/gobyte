@@ -177,6 +177,7 @@ BASE_SCRIPTS= [
     'p2p_leak_tx.py',
     'p2p_blocksonly.py',
     'p2p_ping.py',
+    'p2p_block_sync.py',
     'p2p_compactblocks.py',
     'p2p_connect_to_devnet.py',
     'feature_sporks.py',
