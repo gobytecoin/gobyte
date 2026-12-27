@@ -16,6 +16,7 @@ UniValue CMasternodeMetaInfo::ToJson() const
 
     auto now = GetAdjustedTime();
 
+    LOCK(cs);
     ret.pushKV("lastDSQ", nLastDsq);
     ret.pushKV("mixingTxCount", nMixingTxCount);
     ret.pushKV("outboundAttemptCount", outboundAttemptCount);

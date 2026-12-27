@@ -70,13 +70,16 @@ class LLMQConnections(GoByteTestFramework):
         removed = False
         for mn in self.mninfo:
             if len(mn.node.quorum("memberof", mn.proTxHash)) > 0:
+                mined = False
                 try:
                     with mn.node.assert_debug_log(['removing masternodes quorum connections']):
                         with mn.node.assert_debug_log(['keeping mn quorum connections']):
                             self.mine_quorum()
+                            mined = True
                     removed = True
                 except AssertionError:
-                    pass # it's ok to not remove connections sometimes
+                    assert(mined) # only the log messages may be missing
+                    # it's ok to not remove connections sometimes
             if removed:
                 break
         assert(removed) # no way we removed none
