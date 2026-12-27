@@ -52,6 +52,7 @@ BITCOIN_TESTS =\
   test/crypto_tests.cpp \
   test/cuckoocache_tests.cpp \
   test/DoS_tests.cpp \
+  test/evo_cbtx_tests.cpp \
   test/evo_deterministicmns_tests.cpp \
   test/evo_simplifiedmns_tests.cpp \
   test/getarg_tests.cpp \
@@ -104,6 +105,7 @@ BITCOIN_TESTS =\
   test/transaction_tests.cpp \
   test/txvalidation_tests.cpp \
   test/txvalidationcache_tests.cpp \
+  test/validation_block_tests.cpp \
   test/validationinterface_tests.cpp \
   test/versionbits_tests.cpp \
   test/uint256_tests.cpp \

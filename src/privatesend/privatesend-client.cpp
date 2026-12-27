@@ -1528,6 +1528,7 @@ bool CPrivateSendClientSession::CreateDenominated(CAmount nBalanceToDenominate, 
     // the same transaction, creating up to nPrivateSendDenomsHardCap per denomination in a single transaction.
 
     while (txBuilder.CouldAddOutput(CPrivateSend::GetSmallestDenomination()) && txBuilder.CountOutputs() < PRIVATESEND_DENOM_OUTPUTS_THRESHOLD) {
+        const int nOutputsBefore = txBuilder.CountOutputs();
         for (auto it = vecStandardDenoms.rbegin(); it != vecStandardDenoms.rend(); ++it) {
             CAmount nDenomValue = *it;
             auto currentDenomIt = mapDenomCount.find(nDenomValue);
@@ -1583,7 +1584,9 @@ bool CPrivateSendClientSession::CreateDenominated(CAmount nBalanceToDenominate, 
                                          __func__, (float) it.first / COIN, it.second, (float) nBalanceToDenominate / COIN, txBuilder.ToString());
         }
 
-        if (finished) break;
+        // If this pass added no output, the next one wouldn't either: nBalanceToDenominate is smaller than every denom
+        // that is still below the goal, and the only chance to add a larger one (fAddFinal) is used up.
+        if (finished || txBuilder.CountOutputs() == nOutputsBefore) break;
     }
 
     // Now that nPrivateSendDenomsGoal worth of each denom have been created or the max number of denoms given the value of the input, do something with the remainder.

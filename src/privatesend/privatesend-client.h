@@ -145,6 +145,8 @@ private:
 
     void SetNull();
 
+    friend struct CPrivateSendClientSessionTest;
+
 public:
     CPrivateSendClientSession() :
         vecOutPointLocked(),
