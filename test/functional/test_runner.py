@@ -150,6 +150,7 @@ BASE_SCRIPTS= [
     'wallet_create_tx.py',
     'wallet_auto_backup.py',
     'wallet_timelock.py',
+    'wallet_reindex.py',
     'rpc_net.py',
     'rpc_setban.py',
     'rpc_estimatefee.py',
