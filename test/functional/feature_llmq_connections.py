@@ -3,6 +3,8 @@
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
+import os
+
 from test_framework.test_framework import GoByteTestFramework
 from test_framework.util import *
 
@@ -67,22 +69,22 @@ class LLMQConnections(GoByteTestFramework):
         self.check_reconnects(4)
 
         self.log.info("check that old masternode connections are dropped")
-        removed = False
-        for mn in self.mninfo:
-            if len(mn.node.quorum("memberof", mn.proTxHash)) > 0:
-                mined = False
-                try:
-                    with mn.node.assert_debug_log(['removing masternodes quorum connections']):
-                        with mn.node.assert_debug_log(['keeping mn quorum connections']):
-                            self.mine_quorum()
-                            mined = True
-                    removed = True
-                except AssertionError:
-                    assert(mined) # only the log messages may be missing
-                    # it's ok to not remove connections sometimes
-            if removed:
-                break
-        assert(removed) # no way we removed none
+        q = self.mine_quorum()
+        members = self.get_quorum_masternodes(q)
+        # llmq_test keeps the connections of the last 3 quorums, see keepOldConnections
+        for _ in range(2):
+            self.mine_quorum()
+        assert not self.removed_connections(members, q)
+        self.mine_quorum()
+        # With all members connected, 10 connections are divided among 5 members, so at least 4 of them have an outbound one
+        wait_until(lambda: self.removed_connections(members, q) >= 4, timeout=30)
+
+    def removed_connections(self, members, q):
+        count = 0
+        for mn in members:
+            with open(os.path.join(mn.node.datadir, self.chain, 'debug.log'), encoding='utf-8') as log:
+                count += 'removing masternodes quorum connections for quorum %s' % q in log.read()
+        return count
 
     def check_reconnects(self, expected_connection_count):
         self.log.info("disable and re-enable networking on all masternodes")
