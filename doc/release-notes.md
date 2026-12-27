@@ -106,6 +106,29 @@ A peer that answered the request for the transactions of a new block (`blocktxn`
 could stop a node. Any peer could cause this. The peer is now banned instead. This is a partial backport
 of bitcoin#26898 (CVE-2024-35202) and Dash Core #7398. (gobyte#159)
 
+Security: peers could delay new blocks
+--------------------------------------
+- A peer could cancel the download of a block from another peer by sending a changed copy of it.
+  (bitcoin#27608, CVE-2024-52921)
+- A new block was only requested from the first peer that announced it, and the node waited for several
+  minutes if this peer didn't answer. The missing parts of a new block are now requested from up to three
+  peers. (bitcoin#27626, bitcoin#27743, CVE-2024-52922)
+
+Security: urgent data could use up the memory of a node
+-------------------------------------------------------
+A peer could send TCP urgent data to make a node receive more although its receive buffer was full. This
+affects nodes with `-socketevents=select`, which is the default on Windows and macOS. (bitcoin#36665,
+CVE-2026-117350)
+
+Problems after a reorganization of the chain
+--------------------------------------------
+- A node stopped if a transaction in a block with a ChainLock conflicted with two InstantSend locks.
+  (Dash Core #4650)
+- After a reorganization, a node could reject a valid block with `bad-cbtx-quorummerkleroot`.
+  (Dash Core #7491)
+- A node could stop, or stay on a chain with less work, after invalid blocks were reconsidered. ChainLocks
+  and the RPC `reconsiderblock` do this. (Dash Core #3965, #4545)
+
 Consensus: negative transaction versions are rejected
 -----------------------------------------------------
 A transaction's `nVersion` and `nType` share one 32-bit field. Earlier releases re-serialized a
@@ -144,6 +167,7 @@ Existing regtest data has to be deleted too. (gobyte#127)
 Other changes
 -------------
 - Links that start with `gobyte://` give the right address now. (gobyte#130)
+- Creating denominations for PrivateSend could freeze the wallet and the node. (gobyte#194)
 - Release files are named after the full version, for example
   `gobytecore-0.16.2.3-x86_64-linux-gnu.tar.gz`. (gobyte#136)
 
