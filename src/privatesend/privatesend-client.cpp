@@ -1738,8 +1738,8 @@ void CPrivateSendClientManager::GetJsonInfo(UniValue& obj) const
     LOCK(cs_deqsessions);
     obj.clear();
     obj.setObject();
-    obj.push_back(Pair("enabled",       fEnablePrivateSend));
-    obj.push_back(Pair("running",       fPrivateSendRunning));
+    obj.push_back(Pair("enabled",       fEnablePrivateSend.load()));
+    obj.push_back(Pair("running",       fPrivateSendRunning.load()));
     obj.push_back(Pair("multisession",  fPrivateSendMultiSession));
     obj.push_back(Pair("max_sessions",  nPrivateSendSessions));
     obj.push_back(Pair("max_rounds",    nPrivateSendRounds));

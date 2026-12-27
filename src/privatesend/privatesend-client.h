@@ -12,6 +12,8 @@
 
 #include <evo/deterministicmns.h>
 
+#include <atomic>
+
 class CPrivateSendClientManager;
 class CConnman;
 class CNode;
@@ -213,8 +215,9 @@ public:
     int nPrivateSendAmount;
     int nPrivateSendDenomsGoal;
     int nPrivateSendDenomsHardCap;
-    bool fEnablePrivateSend;
-    bool fPrivateSendRunning;
+    // The RPC, GUI, message and scheduler threads use both flags
+    std::atomic<bool> fEnablePrivateSend;
+    std::atomic<bool> fPrivateSendRunning;
     bool fPrivateSendMultiSession;
 
     int nCachedNumBlocks;    // used for the overview screen
