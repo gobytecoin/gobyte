@@ -13,15 +13,22 @@
 #include <validation.h>
 #include <wallet/wallet.h>
 
+#include <memory>
+
 #include <boost/test/unit_test.hpp>
 
 struct CCoinJoinClientSessionTest {
-    static bool CreateDenominated(CWallet& wallet, CAmount nBalanceToDenominate, const CompactTallyItem& tallyItem)
+    static bool CreateDenominated(const std::shared_ptr<CWallet>& wallet, CAmount nBalanceToDenominate, const CompactTallyItem& tallyItem)
     {
         CCoinJoinClientSession session(wallet);
         LOCK2(cs_main, mempool.cs);
-        LOCK(wallet.cs_wallet);
+        LOCK(wallet->cs_wallet);
         return session.CreateDenominated(nBalanceToDenominate, tallyItem, /* fCreateMixingCollaterals */ false);
+    }
+
+    static void ReserveKey(CCoinJoinClientSession& session)
+    {
+        session.keyHolderStorage.AddKey(session.mixingWallet.get());
     }
 };
 
@@ -213,7 +220,7 @@ BOOST_FIXTURE_TEST_CASE(create_denominated_ends_when_a_pass_adds_nothing, CTrans
 
     for (const CAmount nTarget : {13 * COIN, 130 * COIN}) {
         const CompactTallyItem tallyItem = GetTallyItem({nTarget + 20 * COIN});
-        BOOST_CHECK(CCoinJoinClientSessionTest::CreateDenominated(*wallet, nTarget, tallyItem));
+        BOOST_CHECK(CCoinJoinClientSessionTest::CreateDenominated(wallet, nTarget, tallyItem));
 
         // The coin was spent, and the new denominations are worth the target, give or take the last output
         const COutPoint& spent = tallyItem.vecInputCoins.at(0).outpoint;
@@ -234,6 +241,27 @@ BOOST_FIXTURE_TEST_CASE(create_denominated_ends_when_a_pass_adds_nothing, CTrans
     }
 
     CCoinJoinClientOptions::SetEnabled(false);
+}
+
+// A thread that still uses the manager of an unloaded wallet must not be left with a wallet that is gone
+BOOST_FIXTURE_TEST_CASE(coinjoin_manager_keeps_its_wallet, BasicTestingSetup)
+{
+    auto wallet = std::make_shared<CWallet>(WalletLocation("unloaded"), WalletDatabase::CreateMock());
+    bool fFirstRun;
+    wallet->LoadWallet(fFirstRun);
+    const std::weak_ptr<CWallet> weak_wallet{wallet};
+
+    auto cj_man = std::make_shared<CCoinJoinClientManager>(wallet);
+    // The session gives its key back to the wallet when it is destroyed
+    auto session = MakeUnique<CCoinJoinClientSession>(wallet);
+    CCoinJoinClientSessionTest::ReserveKey(*session);
+
+    wallet.reset();
+    BOOST_CHECK(!weak_wallet.expired());
+    session.reset();
+    BOOST_CHECK(!weak_wallet.expired());
+    cj_man.reset();
+    BOOST_CHECK(weak_wallet.expired());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -72,6 +72,9 @@ public:
 class CCoinJoinClientSession : public CCoinJoinBaseSession
 {
 private:
+    // Has to be the first member: keyHolderStorage gives its keys back to the wallet when it is destroyed
+    const std::shared_ptr<CWallet> mixingWallet;
+
     std::vector<COutPoint> vecOutPointLocked;
 
     std::string strLastMessage;
@@ -82,8 +85,6 @@ private:
     CPendingDsaRequest pendingDsaRequest;
 
     CKeyHolderStorage keyHolderStorage; // storage for keys used in PrepareDenominate
-
-    CWallet& mixingWallet;
 
     /// Create denominations
     bool CreateDenominated(CAmount nBalanceToDenominate);
@@ -122,15 +123,15 @@ private:
     friend struct CCoinJoinClientSessionTest;
 
 public:
-    CCoinJoinClientSession(CWallet& pwallet) :
+    explicit CCoinJoinClientSession(const std::shared_ptr<CWallet>& pwallet) :
+        mixingWallet(pwallet),
         vecOutPointLocked(),
         strLastMessage(),
         strAutoDenomResult(),
         mixingMasternode(),
         txMyCollateral(),
         pendingDsaRequest(),
-        keyHolderStorage(),
-        mixingWallet(pwallet)
+        keyHolderStorage()
     {
     }
 
@@ -176,6 +177,9 @@ private:
     CCoinJoinClientManager(CCoinJoinClientManager const&) = delete;
     CCoinJoinClientManager& operator=(CCoinJoinClientManager const&) = delete;
 
+    // Keeps the wallet alive for as long as somebody uses this manager
+    const std::shared_ptr<CWallet> mixingWallet;
+
     // Keep track of the used Masternodes
     std::vector<COutPoint> vecMasternodesUsed;
 
@@ -189,8 +193,6 @@ private:
     int nMinBlocksToWait; // how many blocks to wait after one successful mixing tx in non-multisession mode
     std::string strAutoDenomResult;
 
-    CWallet& mixingWallet;
-
     // Keep track of current block height
     int nCachedBlockHeight;
 
@@ -203,7 +205,8 @@ public:
     int nCachedNumBlocks;    // used for the overview screen
     bool fCreateAutoBackups; // builtin support for automatic backups
 
-    CCoinJoinClientManager(CWallet& wallet) :
+    explicit CCoinJoinClientManager(const std::shared_ptr<CWallet>& wallet) :
+        mixingWallet(wallet),
         vecMasternodesUsed(),
         deqSessions(),
         nCachedLastSuccessBlock(0),
@@ -211,8 +214,7 @@ public:
         strAutoDenomResult(),
         nCachedBlockHeight(0),
         nCachedNumBlocks(std::numeric_limits<int>::max()),
-        fCreateAutoBackups(true),
-        mixingWallet(wallet)
+        fCreateAutoBackups(true)
     {
     }
 
