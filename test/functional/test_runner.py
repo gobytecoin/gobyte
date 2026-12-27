@@ -123,6 +123,7 @@ BASE_SCRIPTS= [
     'interface_rest.py',
     'mempool_spend_coinbase.py',
     'mempool_reorg.py',
+    'mempool_sigoplimit.py',
     'mempool_persist.py',
     'mempool_datacarrier.py',
     'wallet_multiwallet.py',
