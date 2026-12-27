@@ -1959,7 +1959,9 @@ size_t CConnman::SocketRecvData(CNode* pnode)
         if (pnode->hSocket == INVALID_SOCKET)
             return 0;
         nBytes = recv(pnode->hSocket, pchBuf, sizeof(pchBuf), MSG_DONTWAIT);
-        if (nBytes < (int)sizeof(pchBuf)) {
+        // Only stop when the socket is drained. With epoll, there is no new event for the end of the connection if it
+        // arrived together with the last data, so it has to be found by reading again.
+        if (nBytes < 0 && WSAGetLastError() == WSAEWOULDBLOCK) {
             pnode->fHasRecvData = false;
         }
     }
