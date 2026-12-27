@@ -113,6 +113,7 @@ BASE_SCRIPTS= [
     'mempool_dust.py',
     'wallet_coinbase_category.py',
     'wallet_reorgsrestore.py',
+    'wallet_gobyte_rpcs.py',
     'p2p_filter.py',
     'p2p_dns_seeds.py',
     'p2p_invalid_islock.py',
