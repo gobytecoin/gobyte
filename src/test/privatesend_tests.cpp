@@ -7,12 +7,23 @@
 
 #include <amount.h>
 #include <consensus/validation.h>
+#include <privatesend/privatesend-client.h>
 #include <privatesend/privatesend-util.h>
 #include <privatesend/privatesend.h>
 #include <validation.h>
 #include <wallet/wallet.h>
 
 #include <boost/test/unit_test.hpp>
+
+struct CPrivateSendClientSessionTest {
+    static bool CreateDenominated(CWallet& wallet, CAmount nBalanceToDenominate, const CompactTallyItem& tallyItem)
+    {
+        CPrivateSendClientSession session;
+        LOCK2(cs_main, mempool.cs);
+        LOCK(wallet.cs_wallet);
+        return session.CreateDenominated(nBalanceToDenominate, tallyItem, /* fCreateMixingCollaterals */ false);
+    }
+};
 
 BOOST_FIXTURE_TEST_SUITE(privatesend_tests, BasicTestingSetup)
 
@@ -193,6 +204,40 @@ BOOST_FIXTURE_TEST_CASE(CTransactionBuilderTest, CTransactionBuilderTestSetup)
         }
         BOOST_CHECK(vecOutputs.size() == 0);
     }
+}
+
+// With these amounts, a pass over all denominations adds no output although some are still below the goal. The loop then
+// has to stop. It used to repeat that pass forever, with cs_main and cs_wallet held.
+BOOST_FIXTURE_TEST_CASE(create_denominated_ends_when_a_pass_adds_nothing, CTransactionBuilderTestSetup)
+{
+    minRelayTxFee = CFeeRate(DEFAULT_MIN_RELAY_TX_FEE);
+    privateSendClient.fEnablePrivateSend = true;
+    privateSendClient.fPrivateSendRunning = true;
+
+    for (const CAmount nTarget : {13 * COIN, 130 * COIN}) {
+        const CompactTallyItem tallyItem = GetTallyItem({nTarget + 20 * COIN});
+        BOOST_CHECK(CPrivateSendClientSessionTest::CreateDenominated(*wallet, nTarget, tallyItem));
+
+        // The coin was spent, and the new denominations are worth the target, give or take the last output
+        const COutPoint& spent = tallyItem.vecOutPoints.at(0);
+        CAmount nDenominated{0};
+        {
+            LOCK2(cs_main, wallet->cs_wallet);
+            BOOST_CHECK(wallet->IsSpent(spent.hash, spent.n));
+            for (const auto& entry : wallet->mapWallet) {
+                const CTransaction& tx = *entry.second.tx;
+                if (tx.vin.at(0).prevout != spent) continue;
+                for (const CTxOut& txout : tx.vout) {
+                    if (CPrivateSend::IsDenominatedAmount(txout.nValue)) nDenominated += txout.nValue;
+                }
+            }
+        }
+        BOOST_CHECK_GT(nDenominated, nTarget - CPrivateSend::GetSmallestDenomination());
+        BOOST_CHECK_LT(nDenominated, nTarget + CPrivateSend::GetStandardDenominations().front());
+    }
+
+    privateSendClient.fPrivateSendRunning = false;
+    privateSendClient.fEnablePrivateSend = false;
 }
 
 BOOST_AUTO_TEST_SUITE_END()
