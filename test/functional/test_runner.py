@@ -140,6 +140,7 @@ BASE_SCRIPTS= [
     'rpc_getmerkleblocks.py',
     'rpc_blockchain.py',
     'rpc_deprecated.py',
+    'rpc_createmultisig.py',
     'wallet_disable.py',
     'wallet_auto_backup.py',
     'wallet_timelock.py',
