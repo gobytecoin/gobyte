@@ -34,6 +34,7 @@
 #include <memory>
 #include <condition_variable>
 #include <unordered_set>
+#include <utility>
 #include <queue>
 
 #ifndef WIN32
@@ -531,7 +532,8 @@ private:
 
     NodeId GetNewNodeId();
 
-    size_t SocketSendData(CNode *pnode);
+    /** (Try to) send data from node's vSendMsg. Returns (bytes_sent, data_left). */
+    std::pair<size_t, bool> SocketSendData(CNode *pnode);
     size_t SocketRecvData(CNode* pnode);
     //!check is the banlist has unwritten changes
     bool BannedSetIsDirty();
