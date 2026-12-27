@@ -33,7 +33,9 @@
 #include <thread>
 #include <memory>
 #include <condition_variable>
+#include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <queue>
 
 #ifndef WIN32
@@ -135,6 +137,14 @@ struct CSerializedNetMsg
 };
 
 class NetEventsInterface;
+
+/**
+ * Returns true if data can be received from at least one of the nodes in receivable_nodes, which all have data waiting
+ * in their socket. A node with fPauseRecv set stays in there, but is not read until the pause ends. It must not count
+ * as work, otherwise CConnman::SocketHandler() never waits for events and uses 100% CPU during the whole pause.
+ */
+bool HasUnpausedReceivableNode(const std::unordered_map<NodeId, CNode*>& receivable_nodes);
+
 class CConnman
 {
 friend class CNode;
@@ -537,7 +547,8 @@ private:
 
     NodeId GetNewNodeId();
 
-    size_t SocketSendData(CNode *pnode);
+    /** (Try to) send data from node's vSendMsg. Returns (bytes_sent, data_left). */
+    std::pair<size_t, bool> SocketSendData(CNode *pnode);
     size_t SocketRecvData(CNode* pnode);
     //!check is the banlist has unwritten changes
     bool BannedSetIsDirty();

@@ -51,6 +51,8 @@
 #include <miniupnpc/upnperrors.h>
 #endif
 
+#include <set>
+#include <tuple>
 #include <unordered_map>
 
 #include <math.h>
@@ -966,7 +968,7 @@ const uint256& CNetMessage::GetMessageHash() const
     return data_hash;
 }
 
-size_t CConnman::SocketSendData(CNode *pnode) EXCLUSIVE_LOCKS_REQUIRED(pnode->cs_vSend)
+std::pair<size_t, bool> CConnman::SocketSendData(CNode *pnode) EXCLUSIVE_LOCKS_REQUIRED(pnode->cs_vSend)
 {
     auto it = pnode->vSendMsg.begin();
     size_t nSentSize = 0;
@@ -1018,7 +1020,7 @@ size_t CConnman::SocketSendData(CNode *pnode) EXCLUSIVE_LOCKS_REQUIRED(pnode->cs
     }
     pnode->vSendMsg.erase(pnode->vSendMsg.begin(), it);
     pnode->nSendMsgSize = pnode->vSendMsg.size();
-    return nSentSize;
+    return {nSentSize, !pnode->vSendMsg.empty()};
 }
 
 struct NodeEvictionCandidate
@@ -1686,13 +1688,25 @@ void CConnman::SocketEvents(std::set<SOCKET> &recv_set, std::set<SOCKET> &send_s
     }
 }
 
+bool HasUnpausedReceivableNode(const std::unordered_map<NodeId, CNode*>& receivable_nodes)
+{
+    for (const auto& entry : receivable_nodes) {
+        if (!entry.second->fPauseRecv) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void CConnman::SocketHandler()
 {
     bool fOnlyPoll = false;
     {
         // check if we have work to do and thus should avoid waiting for events
         LOCK2(cs_vNodes, cs_mapNodesWithDataToSend);
-        if (!mapReceivableNodes.empty()) {
+        // A paused node stays in mapReceivableNodes, but isn't read. It must not count as work. Otherwise this thread
+        // would never wait for events and use 100% CPU until the pause ends. See HasUnpausedReceivableNode().
+        if (HasUnpausedReceivableNode(mapReceivableNodes)) {
             fOnlyPoll = true;
         } else if (!mapSendableNodes.empty() && !mapNodesWithDataToSend.empty()) {
             // we must check if at least one of the nodes with pending messages is also sendable, as otherwise a single
@@ -1736,7 +1750,7 @@ void CConnman::SocketHandler()
     }
 
     std::vector<CNode*> vErrorNodes;
-    std::vector<CNode*> vReceivableNodes;
+    std::set<CNode*> setReceivableNodes;
     std::vector<CNode*> vSendableNodes;
     {
         LOCK(cs_vNodes);
@@ -1776,22 +1790,16 @@ void CConnman::SocketHandler()
 
         // collect nodes that have a receivable socket
         // also clean up mapReceivableNodes from nodes that were receivable in the last iteration but aren't anymore
-        vReceivableNodes.reserve(mapReceivableNodes.size());
         for (auto it = mapReceivableNodes.begin(); it != mapReceivableNodes.end(); ) {
             if (!it->second->fHasRecvData) {
                 it = mapReceivableNodes.erase(it);
             } else {
-                // Implement the following logic:
-                // * If there is data to send, try sending data. As this only
-                //   happens when optimistic write failed, we choose to first drain the
-                //   write buffer in this case before receiving more. This avoids
-                //   needlessly queueing received data, if the remote peer is not themselves
-                //   receiving data. This means properly utilizing TCP flow control signalling.
-                // * Otherwise, if there is space left in the receive buffer (!fPauseRecv), try
-                //   receiving data (which should succeed as the socket signalled as receivable).
-                if (!it->second->fPauseRecv && it->second->nSendMsgSize == 0 && !it->second->fDisconnect) {
+                // If there is space left in the receive buffer (!fPauseRecv), try receiving data (which should succeed
+                // as the socket signalled as receivable). This must not depend on data that waits to be sent: if both
+                // sides had data to send and waited for the other one to read it, the connection would stall.
+                if (!it->second->fPauseRecv && !it->second->fDisconnect) {
                     it->second->AddRef();
-                    vReceivableNodes.emplace_back(it->second);
+                    setReceivableNodes.emplace(it->second);
                 }
                 ++it;
             }
@@ -1817,6 +1825,34 @@ void CConnman::SocketHandler()
         }
     }
 
+    for (CNode* pnode : vSendableNodes) {
+        if (interruptNet) {
+            break;
+        }
+
+        // Send data
+        size_t bytes_sent;
+        bool data_left;
+        {
+            LOCK(pnode->cs_vSend);
+            std::tie(bytes_sent, data_left) = SocketSendData(pnode);
+        }
+        if (bytes_sent) {
+            RecordBytesSent(bytes_sent);
+
+            // If both receiving and sending were possible, we first attempt
+            // sending. If that succeeds, but does not fully drain the send queue, do not
+            // attempt to receive. This avoids needlessly queueing data if the remote peer
+            // is slow at receiving data, by means of TCP flow control. We only do this when
+            // sending actually succeeded to make sure progress is always made; otherwise a
+            // deadlock would be possible when both sides have data to send, but neither is
+            // receiving.
+            if (data_left && setReceivableNodes.erase(pnode)) {
+                pnode->Release();
+            }
+        }
+    }
+
     for (CNode* pnode : vErrorNodes)
     {
         if (interruptNet) {
@@ -1826,7 +1862,7 @@ void CConnman::SocketHandler()
         SocketRecvData(pnode);
     }
 
-    for (CNode* pnode : vReceivableNodes)
+    for (CNode* pnode : setReceivableNodes)
     {
         if (interruptNet) {
             break;
@@ -1838,20 +1874,10 @@ void CConnman::SocketHandler()
         SocketRecvData(pnode);
     }
 
-    for (CNode* pnode : vSendableNodes) {
-        if (interruptNet) {
-            break;
-        }
-
-        LOCK(pnode->cs_vSend);
-        size_t nBytes = SocketSendData(pnode);
-        if (nBytes) {
-            RecordBytesSent(nBytes);
-        }
-    }
-
     ReleaseNodeVector(vErrorNodes);
-    ReleaseNodeVector(vReceivableNodes);
+    for (CNode* pnode : setReceivableNodes) {
+        pnode->Release();
+    }
     ReleaseNodeVector(vSendableNodes);
 
     if (interruptNet) {
