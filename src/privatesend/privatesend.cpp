@@ -343,13 +343,16 @@ void CPrivateSend::InitStandardDenominations()
 // check to make sure the collateral provided by the client is valid
 bool CPrivateSend::IsCollateralValid(const CTransaction& txCollateral)
 {
-    if (txCollateral.vout.empty()) return false;
+    // Every wallet builds its collateral with one input and one output. Requiring that shape bounds
+    // the UTXO lookups made under cs_main for a transaction that any peer can send.
+    if (txCollateral.vin.size() != 1 || txCollateral.vout.size() != 1) return false;
     if (txCollateral.nLockTime != 0) return false;
 
     CAmount nValueIn = 0;
     CAmount nValueOut = 0;
 
     for (const auto& txout : txCollateral.vout) {
+        if (!MoneyRange(txout.nValue)) return false;
         nValueOut += txout.nValue;
 
         if (!txout.scriptPubKey.IsPayToPublicKeyHash() && !txout.scriptPubKey.IsUnspendable()) {
@@ -358,21 +361,17 @@ bool CPrivateSend::IsCollateralValid(const CTransaction& txCollateral)
         }
     }
 
+    LOCK(cs_main);
+    CCoinsViewMemPool viewMemPool(pcoinsTip.get(), mempool);
+
     for (const auto& txin : txCollateral.vin) {
         Coin coin;
-        auto mempoolTx = mempool.get(txin.prevout.hash);
-        if (mempoolTx != nullptr) {
-            if (mempool.isSpent(txin.prevout) || !llmq::quorumInstantSendManager->IsLocked(txin.prevout.hash)) {
-                LogPrint(BCLog::PRIVATESEND, "CPrivateSend::IsCollateralValid -- spent or non-locked mempool input! txin=%s\n", txin.ToString());
-                return false;
-            }
-            nValueIn += mempoolTx->vout[txin.prevout.n].nValue;
-        } else if (GetUTXOCoin(txin.prevout, coin)) {
-            nValueIn += coin.out.nValue;
-        } else {
-            LogPrint(BCLog::PRIVATESEND, "CPrivateSend::IsCollateralValid -- Unknown inputs in collateral transaction, txCollateral=%s", txCollateral.ToString());
+        if (!viewMemPool.GetCoin(txin.prevout, coin) || coin.IsSpent() ||
+            (coin.nHeight == MEMPOOL_HEIGHT && !llmq::quorumInstantSendManager->IsLocked(txin.prevout.hash))) {
+            LogPrint(BCLog::PRIVATESEND, "CPrivateSend::IsCollateralValid -- missing, spent or non-locked mempool input! txin=%s\n", txin.ToString());
             return false;
         }
+        nValueIn += coin.out.nValue;
     }
 
     //collateral transactions are required to pay out a small fee to the miners
@@ -383,13 +382,10 @@ bool CPrivateSend::IsCollateralValid(const CTransaction& txCollateral)
 
     LogPrint(BCLog::PRIVATESEND, "CPrivateSend::IsCollateralValid -- %s", txCollateral.ToString());
 
-    {
-        LOCK(cs_main);
-        CValidationState validationState;
-        if (!AcceptToMemoryPool(mempool, validationState, MakeTransactionRef(txCollateral), nullptr /* pfMissingInputs */, false /* bypass_limits */, maxTxFee /* nAbsurdFee */, true /* fDryRun */)) {
-            LogPrint(BCLog::PRIVATESEND, "CPrivateSend::IsCollateralValid -- didn't pass AcceptToMemoryPool()\n");
-            return false;
-        }
+    CValidationState validationState;
+    if (!AcceptToMemoryPool(mempool, validationState, MakeTransactionRef(txCollateral), nullptr /* pfMissingInputs */, false /* bypass_limits */, maxTxFee /* nAbsurdFee */, true /* fDryRun */)) {
+        LogPrint(BCLog::PRIVATESEND, "CPrivateSend::IsCollateralValid -- didn't pass AcceptToMemoryPool()\n");
+        return false;
     }
 
     return true;
