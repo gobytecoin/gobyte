@@ -108,6 +108,7 @@ BASE_SCRIPTS= [
     'interface_bitcoin_cli.py',
     'mempool_resurrect.py',
     'mempool_expiry.py',
+    'mempool_dust.py',
     'wallet_coinbase_category.py',
     'wallet_reorgsrestore.py',
     'p2p_filter.py',
