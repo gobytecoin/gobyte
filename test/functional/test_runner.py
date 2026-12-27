@@ -93,6 +93,7 @@ BASE_SCRIPTS= [
     'wallet_importmulti.py',
     'mempool_limit.py',
     'rpc_txoutproof.py',
+    'p2p_ibd_stalling.py',
     'wallet_listreceivedby.py',
     'wallet_abandonconflict.py',
     'p2p_addr_relay.py',
