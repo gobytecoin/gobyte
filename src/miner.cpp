@@ -274,12 +274,22 @@ bool BlockAssembler::TestPackage(uint64_t packageSize, unsigned int packageSigOp
 // Perform transaction-level checks before adding to block:
 // - transaction finality (locktime)
 // - safe TXs in regard to ChainLocks
+// - special transactions that are still valid
 bool BlockAssembler::TestPackageTransactions(const CTxMemPool::setEntries& package)
 {
+    AssertLockHeld(cs_main);
     for (const CTxMemPool::txiter it : package) {
         if (!IsFinalTx(it->GetTx(), nHeight, nLockTimeCutoff))
             return false;
         if (!llmq::chainLocksHandler->IsTxSafeForMining(it->GetTx().GetHash())) {
+            return false;
+        }
+        // A special transaction that was valid when it entered the mempool can be invalid now, e.g. after its collateral was
+        // spent. With it, the whole block would be invalid and no block could be created. The package can only be left out as a
+        // whole, because the other transactions may depend on this one.
+        CValidationState state;
+        if (!CheckSpecialTx(it->GetTx(), chainActive.Tip(), state)) {
+            LogPrint(BCLog::MEMPOOL, "%s: special transaction %s left out: %s\n", __func__, it->GetTx().GetHash().ToString(), FormatStateMessage(state));
             return false;
         }
     }

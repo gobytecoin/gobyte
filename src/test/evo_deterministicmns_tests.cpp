@@ -12,6 +12,7 @@
 #include <base58.h>
 #include <netbase.h>
 #include <messagesigner.h>
+#include <miner.h>
 #include <policy/policy.h>
 #include <keystore.h>
 #include <spork.h>
@@ -605,6 +606,88 @@ BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_reorg_collateral, TestChainDIP3Setup)
     BOOST_CHECK(testPool.existsProviderTxConflict(tx_reg));
     testPool.clear();
     BOOST_CHECK(!testPool.existsProviderTxConflict(tx_reg));
+}
+
+// A ProRegTx is invalid after its collateral was spent. It must leave the mempool, and must not stop the creation of blocks if it
+// is still there for any reason.
+BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_spent_collateral, TestChainDIP3Setup)
+{
+    auto utxos = BuildSimpleUtxoMap(coinbaseTxns);
+    const CScript scriptCollateral = GetScriptForDestination(coinbaseKey.GetPubKey().GetID());
+
+    CMutableTransaction tx_collateral;
+    FundTransaction(tx_collateral, utxos, scriptCollateral, 1000 * COIN, coinbaseKey);
+    SignTransaction(tx_collateral, coinbaseKey);
+    CreateAndProcessBlock({tx_collateral}, coinbaseKey);
+    deterministicMNManager->UpdatedBlockTip(chainActive.Tip());
+
+    CKey ownerKey;
+    CBLSSecretKey operatorKey;
+    ownerKey.MakeNewKey(true);
+    operatorKey.MakeNewKey();
+    CProRegTx payload;
+    payload.addr = LookupNumeric("1.1.1.1", 1);
+    payload.keyIDOwner = ownerKey.GetPubKey().GetID();
+    payload.pubKeyOperator = operatorKey.GetPublicKey();
+    payload.keyIDVoting = ownerKey.GetPubKey().GetID();
+    payload.scriptPayout = GenerateRandomAddress();
+    payload.collateralOutpoint = COutPoint(tx_collateral.GetHash(), 0);
+    const CAmount fee = 10000;
+    CMutableTransaction tx_reg;
+    tx_reg.nVersion = 3;
+    tx_reg.nType = TRANSACTION_PROVIDER_REGISTER;
+    FundTransaction(tx_reg, utxos, GenerateRandomAddress(), 1000 * COIN, coinbaseKey);
+    tx_reg.vout[0].nValue -= fee;
+    payload.inputsHash = CalcTxInputsHash(tx_reg);
+    CMessageSigner::SignMessage(payload.MakeSignString(), payload.vchSig, coinbaseKey);
+    SetTxPayload(tx_reg, payload);
+    SignTransaction(tx_reg, coinbaseKey);
+
+    CMutableTransaction tx_spend;
+    tx_spend.vin.emplace_back(payload.collateralOutpoint);
+    tx_spend.vout.emplace_back(1000 * COIN, GenerateRandomAddress());
+    SignTransaction(tx_spend, coinbaseKey);
+    auto block = std::make_shared<CBlock>(CreateBlock({tx_spend}, coinbaseKey));
+
+    TestMemPoolEntryHelper entry;
+    auto add_registration = [&]() {
+        LOCK2(cs_main, mempool.cs);
+        mempool.addUnchecked(tx_reg.GetHash(), entry.Fee(fee).FromTx(tx_reg));
+    };
+    auto template_has_registration = [&]() {
+        auto pblocktemplate = BlockAssembler(Params()).CreateNewBlock(GenerateRandomAddress());
+        for (const auto& tx : pblocktemplate->block.vtx) {
+            if (tx->GetHash() == tx_reg.GetHash()) return true;
+        }
+        return false;
+    };
+
+    add_registration();
+    BOOST_CHECK(template_has_registration());
+
+    const int nHeight = chainActive.Height();
+    ProcessNewBlock(Params(), block, true, nullptr);
+    deterministicMNManager->UpdatedBlockTip(chainActive.Tip());
+    BOOST_REQUIRE_EQUAL(chainActive.Height(), nHeight + 1);
+    BOOST_CHECK(!mempool.exists(tx_reg.GetHash()));
+
+    // Even if it's there, it's only left out
+    add_registration();
+    BOOST_CHECK(!template_has_registration());
+
+    // Somebody spends a collateral that the ProRegTx has created itself. Both are valid.
+    CKey ownerKey2;
+    CBLSSecretKey operatorKey2;
+    auto tx_reg2 = CreateProRegTx(utxos, 2, GenerateRandomAddress(), coinbaseKey, ownerKey2, operatorKey2);
+    CProRegTx payload2;
+    BOOST_REQUIRE(GetTxPayload(tx_reg2, payload2));
+    CMutableTransaction tx_spend2;
+    tx_spend2.vin.emplace_back(COutPoint(tx_reg2.GetHash(), payload2.collateralOutpoint.n));
+    CTxMemPool testPool;
+    LOCK(testPool.cs);
+    testPool.addUnchecked(tx_reg2.GetHash(), entry.FromTx(tx_reg2));
+    testPool.removeProTxConflicts(tx_spend2);
+    BOOST_CHECK(testPool.exists(tx_reg2.GetHash()));
 }
 
 BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_dual_proregtx, TestChainDIP3Setup)
