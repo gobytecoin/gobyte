@@ -911,38 +911,38 @@ class GoByteTestFramework(BitcoinTestFramework):
                        if node.version is None or name in sporks)
         wait_until(check_sporks_same, timeout=timeout, sleep=0.5)
 
-    def wait_for_quorum_connections(self, expected_connections, nodes, mninfos_valid, timeout = 60, wait_proc=None):
+    def wait_for_quorum_connections(self, quorum_hash, expected_connections, nodes, mninfos_valid, timeout = 60, wait_proc=None, all_types=False):
         valid_nodes = [mn.node for mn in mninfos_valid]
         valid_protxs = {mn.proTxHash for mn in mninfos_valid}
 
-        def check_quorum_connections():
-            all_ok = True
-            for node in nodes:
-                s = node.quorum("dkgstatus")
-                if self.llmq_name not in s["session"]:
+        def check_node(node):
+            s = node.quorum("dkgstatus")
+            for llmq_name, session in s["session"].items():
+                # With all_types, the other types that run their DKG at the same block need their connections too, or
+                # their messages are lost. expected_connections is only meant for the requested type.
+                if llmq_name != self.llmq_name and (not all_types or session["quorumHash"] != quorum_hash):
                     continue
-                if "quorumConnections" not in s:
-                    all_ok = False
-                    break
-                s = s["quorumConnections"]
-                if self.llmq_name not in s:
-                    all_ok = False
-                    break
+                if llmq_name not in s.get("quorumConnections", {}):
+                    return False
                 cnt = 0
-                for c in s[self.llmq_name]:
+                for c in s["quorumConnections"][llmq_name]:
                     if c["connected"]:
                         cnt += 1
                     elif c["outbound"] and node in valid_nodes and c["proTxHash"] in valid_protxs:
                         # DKG messages are only relayed over the outbound connections, and only to the
                         # peers connected at the time, so a member must have all of them before it
                         # sends anything
-                        all_ok = False
-                if not all_ok or cnt < expected_connections:
-                    all_ok = False
-                    break
-            if not all_ok and wait_proc is not None:
+                        return False
+                if llmq_name == self.llmq_name and cnt < expected_connections:
+                    return False
+            return True
+
+        def check_quorum_connections():
+            if all(check_node(node) for node in nodes):
+                return True
+            if wait_proc is not None:
                 wait_proc()
-            return all_ok
+            return False
         wait_until(check_quorum_connections, timeout=timeout, sleep=1)
 
     def wait_for_masternode_probes(self, mninfos, timeout = 30, wait_proc=None):
@@ -981,32 +981,48 @@ class GoByteTestFramework(BitcoinTestFramework):
             return True
         wait_until(check_probes, timeout=timeout, sleep=1)
 
-    def wait_for_quorum_phase(self, quorum_hash, phase, expected_member_count, check_received_messages, check_received_messages_count, mninfos, timeout=30, sleep=0.1):
+    def wait_for_quorum_phase(self, quorum_hash, phase, expected_member_count, check_received_messages, check_received_messages_count, mninfos, timeout=30, sleep=0.1, all_types=False):
+        def check_other_types(statuses):
+            # Every quorum type runs its DKG at the same block. Mining the next phase while a message of another type is
+            # still on its way excludes a member from that quorum.
+            members = {}
+            for s in statuses:
+                for llmq_name, connections in s.get("quorumConnections", {}).items():
+                    # Together, the connections of all masternodes name every member of the type
+                    members.setdefault(llmq_name, set()).update(c["proTxHash"] for c in connections)
+            for llmq_name, protxs in members.items():
+                if llmq_name == self.llmq_name:
+                    continue
+                min_size = {"llmq_test_v17": 2}.get(llmq_name, self.llmq_threshold)
+                if len(protxs) < min_size:
+                    # Not enough members, this DKG never starts
+                    continue
+                sessions = [s["session"][llmq_name] for s in statuses if llmq_name in s["session"]]
+                sessions = [s for s in sessions if s["quorumHash"] == quorum_hash]
+                if len(sessions) < len(protxs) or any(s["phase"] != phase for s in sessions):
+                    return False
+                # A member reports a phase before it sends its messages of that phase, so its sent* flags can't tell how
+                # many messages to expect. But all masternodes are online, so every member sends one contribution and
+                # one premature commitment, and has nothing to complain about.
+                if check_received_messages in ("receivedContributions", "receivedPrematureCommitments"):
+                    if any(s[check_received_messages] < len(protxs) for s in sessions):
+                        return False
+            return True
+
         def check_dkg_session():
-            all_ok = True
             member_count = 0
-            for mn in mninfos:
-                s = mn.node.quorum("dkgstatus")["session"]
+            statuses = [mn.node.quorum("dkgstatus") for mn in mninfos]
+            for status in statuses:
+                s = status["session"]
                 if self.llmq_name not in s:
                     continue
                 member_count += 1
                 s = s[self.llmq_name]
-                if s["quorumHash"] != quorum_hash:
-                    all_ok = False
-                    break
-                if "phase" not in s:
-                    all_ok = False
-                    break
-                if s["phase"] != phase:
-                    all_ok = False
-                    break
-                if check_received_messages is not None:
-                    if s[check_received_messages] < check_received_messages_count:
-                        all_ok = False
-                        break
-            if all_ok and member_count != expected_member_count:
-                return False
-            return all_ok
+                if s["quorumHash"] != quorum_hash or s.get("phase") != phase:
+                    return False
+                if check_received_messages is not None and s[check_received_messages] < check_received_messages_count:
+                    return False
+            return member_count == expected_member_count and (not all_types or check_other_types(statuses))
         wait_until(check_dkg_session, timeout=timeout, sleep=sleep)
 
     def wait_for_quorum_commitment(self, quorum_hash, nodes, timeout = 15):
@@ -1060,6 +1076,8 @@ class GoByteTestFramework(BitcoinTestFramework):
                                                    expected_justifications, expected_commitments))
 
         nodes = [self.nodes[0]] + [mn.node for mn in mninfos_online]
+        # The other quorum types only get all their messages if every masternode takes part
+        all_types = len(mninfos_online) == len(mninfos_valid) == len(self.mninfo)
 
         # move forward to next DKG
         skip_count = 24 - (self.nodes[0].getblockcount() % 24)
@@ -1071,8 +1089,8 @@ class GoByteTestFramework(BitcoinTestFramework):
         q = self.nodes[0].getbestblockhash()
 
         self.log.info("Waiting for phase 1 (init)")
-        self.wait_for_quorum_phase(q, 1, expected_members, None, 0, mninfos_online)
-        self.wait_for_quorum_connections(expected_connections, nodes, [mn for mn in mninfos_valid if mn in mninfos_online], wait_proc=lambda: self.bump_mocktime(1, nodes=nodes))
+        self.wait_for_quorum_phase(q, 1, expected_members, None, 0, mninfos_online, all_types=all_types)
+        self.wait_for_quorum_connections(q, expected_connections, nodes, [mn for mn in mninfos_valid if mn in mninfos_online], wait_proc=lambda: self.bump_mocktime(1, nodes=nodes), all_types=all_types)
         if spork23_active:
             self.wait_for_masternode_probes(mninfos_valid, wait_proc=lambda: self.bump_mocktime(1, nodes=nodes))
         self.bump_mocktime(1, nodes=nodes)
@@ -1080,31 +1098,31 @@ class GoByteTestFramework(BitcoinTestFramework):
         sync_blocks(nodes)
 
         self.log.info("Waiting for phase 2 (contribute)")
-        self.wait_for_quorum_phase(q, 2, expected_members, "receivedContributions", expected_contributions, mninfos_online)
+        self.wait_for_quorum_phase(q, 2, expected_members, "receivedContributions", expected_contributions, mninfos_online, all_types=all_types)
         self.bump_mocktime(1, nodes=nodes)
         self.nodes[0].generate(2)
         sync_blocks(nodes)
 
         self.log.info("Waiting for phase 3 (complain)")
-        self.wait_for_quorum_phase(q, 3, expected_members, "receivedComplaints", expected_complaints, mninfos_online)
+        self.wait_for_quorum_phase(q, 3, expected_members, "receivedComplaints", expected_complaints, mninfos_online, all_types=all_types)
         self.bump_mocktime(1, nodes=nodes)
         self.nodes[0].generate(2)
         sync_blocks(nodes)
 
         self.log.info("Waiting for phase 4 (justify)")
-        self.wait_for_quorum_phase(q, 4, expected_members, "receivedJustifications", expected_justifications, mninfos_online)
+        self.wait_for_quorum_phase(q, 4, expected_members, "receivedJustifications", expected_justifications, mninfos_online, all_types=all_types)
         self.bump_mocktime(1, nodes=nodes)
         self.nodes[0].generate(2)
         sync_blocks(nodes)
 
         self.log.info("Waiting for phase 5 (commit)")
-        self.wait_for_quorum_phase(q, 5, expected_members, "receivedPrematureCommitments", expected_commitments, mninfos_online)
+        self.wait_for_quorum_phase(q, 5, expected_members, "receivedPrematureCommitments", expected_commitments, mninfos_online, all_types=all_types)
         self.bump_mocktime(1, nodes=nodes)
         self.nodes[0].generate(2)
         sync_blocks(nodes)
 
         self.log.info("Waiting for phase 6 (mining)")
-        self.wait_for_quorum_phase(q, 6, expected_members, None, 0, mninfos_online)
+        self.wait_for_quorum_phase(q, 6, expected_members, None, 0, mninfos_online, all_types=all_types)
 
         self.log.info("Waiting final commitment")
         self.wait_for_quorum_commitment(q, nodes)
