@@ -192,7 +192,8 @@ class LLMQ_IS_CL_Conflicts(GoByteTestFramework):
 
     def test_chainlock_overrides_two_islocks(self):
         # One transaction in a chainlocked block conflicts with two islocks. Both have to be removed.
-        utxos = self.nodes[0].listunspent()[:2]
+        # The wallet also has coins that are smaller than the fee
+        utxos = self.nodes[0].listunspent(query_options={'minimumAmount': 1})[:2]
         assert_equal(len(utxos), 2)
 
         def create_tx(inputs):
