@@ -3266,13 +3266,19 @@ void CConnman::Stop()
         }
 
     // clean up some globals (to help leak detection)
-    for (CNode *pnode : vNodes) {
+    // The scheduler thread still runs and can walk vNodes, so empty it before deleting the nodes
+    std::vector<CNode*> nodes;
+    {
+        LOCK(cs_vNodes);
+        nodes.swap(vNodes);
+    }
+    for (CNode *pnode : nodes) {
         DeleteNode(pnode);
     }
     for (CNode *pnode : vNodesDisconnected) {
         DeleteNode(pnode);
     }
-    vNodes.clear();
+    LOCK(cs_vNodes);
     mapSocketToNode.clear();
     mapReceivableNodes.clear();
     {

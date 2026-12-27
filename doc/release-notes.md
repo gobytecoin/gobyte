@@ -214,6 +214,7 @@ Other changes
 - `importprivkey` without a label keeps the label of an address that is already in the wallet. (bitcoin#13381)
 - Confirmed coins with a lock time don't disappear from the balance anymore if the clock goes back.
   (partial bitcoin#24067)
+- A node could crash while it was shutting down. This was rare. (partial Dash Core #4563, gobyte#226)
 - Two smaller errors are fixed: in the time check of mixing queues (Dash Core #7236) and in the HTTP server at
   shutdown (bitcoin#25983).
 - Release files are named after the full version, for example
