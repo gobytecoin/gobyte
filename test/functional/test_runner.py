@@ -137,6 +137,7 @@ BASE_SCRIPTS= [
     'feature_proxy.py',
     'rpc_signrawtransaction.py',
     'rpc_signrawtransactionwithkey.py',
+    'wallet_signrawtransactionwithwallet.py',
     'p2p_disconnect_ban.py',
     'feature_addressindex.py',
     'feature_timestampindex.py',
