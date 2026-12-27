@@ -105,6 +105,7 @@ BASE_SCRIPTS= [
     'wallet_keypool_topup.py',
     'interface_zmq_gobyte.py',
     'interface_zmq.py',
+    'feature_stats.py',
     'interface_bitcoin_cli.py',
     'mempool_resurrect.py',
     'mempool_expiry.py',
