@@ -122,6 +122,7 @@ BASE_SCRIPTS= [
     'p2p_nobloomfilter_messages.py',
     'wallet_txn_doublespend.py --mineblock',
     'wallet_txn_clone.py',
+    'wallet_balance.py',
     'rpc_getchaintips.py',
     'interface_rest.py',
     'mempool_spend_coinbase.py',
