@@ -65,6 +65,7 @@ private:
     int nDisplayUnit;
     bool fShowAdvancedCJUI;
     bool m_coinjoin_details{false};
+    QTimer* m_table_timer;
     int cachedNumISLocks;
     int m_max_transactions{0};
     int m_shown_transactions{0};

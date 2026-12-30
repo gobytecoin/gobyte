@@ -113,6 +113,12 @@ OverviewPage::OverviewPage(QWidget* parent) :
     // start with displaying the "out of sync" warnings
     showOutOfSyncWarning(true);
 
+    // Many transactions can change at once, but the table needs only one update
+    m_table_timer = new QTimer(this);
+    m_table_timer->setSingleShot(true);
+    m_table_timer->setInterval(0);
+    connect(m_table_timer, &QTimer::timeout, this, &OverviewPage::updateTransactionTable);
+
     timer = new QTimer(this);
     connect(timer, SIGNAL(timeout()), this, SLOT(coinJoinStatus()));
 }
@@ -664,6 +670,12 @@ void OverviewPage::SetupTransactionList(int nNumItems)
         filter->setShowInactive(false);
         filter->sort(TransactionTableModel::Date, Qt::DescendingOrder);
         ui->listTransactions->setModel(filter.get());
+        // Other texts can need more or less space
+        const auto start_timer = static_cast<void (QTimer::*)()>(&QTimer::start);
+        connect(filter.get(), &QAbstractItemModel::rowsInserted, m_table_timer, start_timer);
+        connect(filter.get(), &QAbstractItemModel::rowsRemoved, m_table_timer, start_timer);
+        connect(filter.get(), &QAbstractItemModel::dataChanged, m_table_timer, start_timer);
+        connect(filter.get(), &QAbstractItemModel::layoutChanged, m_table_timer, start_timer);
 
         // Show the status in words after the address, and the rest in the order of the model
         QHeaderView* header = ui->listTransactions->horizontalHeader();

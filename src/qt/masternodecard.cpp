@@ -171,8 +171,9 @@ void MasternodeCard::updateTexts()
     m_label_enabled->setVisible(!m_out_of_sync);
     m_label_banned->setVisible(!m_out_of_sync && m_banned > 0);
     m_label_syncing->setVisible(m_out_of_sync);
-    // The page with the masternodes only exists if it is switched on in the options
-    m_button_show->setVisible(!m_out_of_sync && QSettings().value("fShowMasternodesTab").toBool());
+    // The page with the masternodes only exists if it was switched on in the options at the start
+    static const bool page_exists = QSettings().value("fShowMasternodesTab").toBool();
+    m_button_show->setVisible(!m_out_of_sync && page_exists && QSettings().value("fShowMasternodesTab").toBool());
 
     setVisible(m_enabled + m_banned > 0);
 }
@@ -187,7 +188,11 @@ void MasternodeCard::updateCounts()
     if (!m_client_model || !m_wallet_model || m_client_model->node().shutdownRequested()) return;
 
     std::vector<COutPoint> outpoints;
-    m_wallet_model->wallet().listProTxCoins(outpoints);
+    if (!m_wallet_model->wallet().tryListProTxCoins(outpoints)) {
+        // Don't block the GUI, for example during a rescan of the wallet
+        scheduleUpdate();
+        return;
+    }
     const std::set<COutPoint> collaterals(outpoints.begin(), outpoints.end());
 
     int enabled{0};
