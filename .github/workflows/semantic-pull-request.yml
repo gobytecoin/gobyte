@@ -1,4 +1,4 @@
-name: "Check PR title format"
+name: "Check PR title and description"
 
 on:
   pull_request:
@@ -8,8 +8,9 @@ on:
       - synchronize
       - reopened
 
-# Only reads the PR title. Pull requests from forks get a read-only token.
+# Only reads the PR title and description. Pull requests from forks get a read-only token.
 permissions:
+  contents: read
   pull-requests: read
 
 jobs:
@@ -55,3 +56,19 @@ jobs:
             utils
             wallet
             zmq
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/workflows
+
+      # Reject @username mentions in the PR description. Mentions are copied
+      # into merge commits and re-notify people on merge/rebase/backport.
+      # Body is passed via env (not shell interpolation) to avoid injection.
+      # Dependabot quotes release notes, which are full of them.
+      - name: Check PR description for @mentions
+        if: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 .github/workflows/check_pr_description_mentions.py
