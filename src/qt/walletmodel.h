@@ -209,6 +209,9 @@ public:
     interfaces::Wallet& wallet() const { return *m_wallet; }
     interfaces::CoinJoin::Client& coinJoin() const { return m_wallet->coinJoin(); }
 
+    /** Balances of the last update, to read them without locks */
+    const interfaces::WalletBalances& getCachedBalances() const { return m_cached_balances; }
+
     QString getWalletName() const;
 
     bool isMultiwallet();

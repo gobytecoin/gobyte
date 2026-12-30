@@ -10,6 +10,7 @@
 #include <chainparams.h>
 #include <qt/test/compattests.h>
 #include <qt/test/rpcnestedtests.h>
+#include <qt/test/themetests.h>
 #include <qt/test/trafficgraphdatatests.h>
 #include <qt/test/uritests.h>
 #include <util.h>
@@ -68,6 +69,7 @@ int main(int argc, char* argv[])
     // QApplication:: and QCoreApplication:: in the tests
     QApplication app(argc, argv);
     app.setApplicationName("GoByte-Qt-test");
+    Q_INIT_RESOURCE(gobyte); // style sheets and images
 
     SSL_library_init();
 
@@ -99,5 +101,10 @@ int main(int argc, char* argv[])
     TrafficGraphDataTests test6;
     if (QTest::qExec(&test6) != 0)
         fInvalid = true;
+
+    ThemeTests test7;
+    if (QTest::qExec(&test7) != 0) {
+        fInvalid = true;
+    }
     return fInvalid;
 }

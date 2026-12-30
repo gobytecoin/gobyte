@@ -16,8 +16,10 @@ Hierarchy:
 
 To replace <theme.css> there are currently the following themes available:
 
-*   Dark (dark.css)
-*   Light (light.css)
+*   GBX Dark (gobyte-dark.css)
+*   GBX Light (gobyte-light.css)
+*   Default Dark (dark.css)
+*   Default Light (light.css)
 *   Traditional (traditional.css)
 
 NOTE: This file is only the base layout which is getting
@@ -31,7 +33,7 @@ in the <theme.css> file.
 /* do not modify! section updated by update-css-files.py
 <colors>
 
-# Used colors in general.css for commit 44de8a93f2
+# Used colors in general.css for commit a57a312e1
 
 #00000000
 #222222
@@ -67,6 +69,11 @@ QLabel,
 QListView,
 QRadioButton,
 QTreeWidget { /* Base Text Size & Color */
+}
+
+WalletFrame { /* Space between the side menu and the pages */
+    padding-left: 12px;
+    padding-right: 12px;
 }
 
 /******************************************************
@@ -615,6 +622,20 @@ QDialog#SignVerifyMessageDialog QPushButton#clearButton_VM:disabled {
 }
 
 /******************************************************
+QPushButton - Special case, buttons that look like a link
+******************************************************/
+
+QPushButton[link="true"],
+QPushButton[link="true"]:hover,
+QPushButton[link="true"]:pressed {
+    background-color: #00000000;
+    color: red;
+    padding-left: 0px;
+    padding-right: 0px;
+    text-decoration: underline;
+}
+
+/******************************************************
 QPushButton - Special case, tabbar replacement buttons
 ******************************************************/
 
@@ -871,25 +892,25 @@ QTextEdit {
 QToolBar / QToolButton
 ******************************************************/
 
-QToolBar {
+QToolBar { /* Side menu */
     background-color: red;
     border: none;
-    width: 100%;
     padding: 0;
     margin: 0;
-    spacing: 0;
-    min-height: 50px;
-    max-height: 50px;
+    spacing: 2px;
 }
 
 QToolBar > QToolButton {
     background-color: #00000000;
     border: none;
-    min-height: 50px;
-    max-height: 50px;
-    width: 100%;
-    padding: 1px;
-    text-align: center;
+    border-radius: 4px;
+    min-height: 42px;
+    max-height: 42px;
+    margin-left: 12px;
+    margin-right: 12px;
+    padding-left: 14px;
+    padding-right: 8px;
+    text-align: left;
 }
 
 QToolBar > QToolButton:hover:!checked {
@@ -902,9 +923,16 @@ QToolBar > QToolButton:disabled {
 }
 
 QToolBar QLabel#lblToolbarLogo {
-    padding: 12px;
+    margin: 20px 12px 8px 12px;
     image: url(':/images/gobyte_logo_toolbar');
-    height: 2.5em;
+    image-position: left;
+    min-height: 40px;
+    max-height: 40px;
+}
+
+QWidget#sideBarBalance {
+    background-color: #00000000;
+    margin-bottom: 10px;
 }
 
 /******************************************************
@@ -1317,232 +1345,42 @@ QWidget#OverviewPage QLabel#labelAlerts {
      padding: 5px;
  }
 
-/******************************************************
-OverviewPage Balances
-******************************************************/
-
-QWidget .QFrame#frame { /* Wallet Balance */
-    min-width: 490px;
+QWidget#OverviewPage QFrame#frameBalance,
+QWidget#OverviewPage QFrame#frameMasternodes,
+QWidget#OverviewPage QFrame#frameCoinJoin,
+QWidget#OverviewPage QFrame#frameTransactions { /* Cards */
+    background-color: red;
+    border: 0px;
+    border-radius: 4px;
 }
 
-QWidget .QFrame#frame > .QLabel {
-    min-width: 60px;
-    min-height: 26px;
-}
-
-QWidget .QFrame#frame .QLabel#label_5 { /* Wallet Label */
-    margin-top: 0;
-    margin-right: 5px;
-}
-
-QWidget .QFrame#frame .QLabel#labelWalletStatus { /* Wallet Sync Status */
-    qproperty-alignment: 'AlignVCenter | AlignLeft';
+QWidget#OverviewPage QLabel#labelWalletStatus,
+QWidget#OverviewPage QLabel#labelCoinJoinSyncStatus,
+QWidget#OverviewPage QLabel#labelTransactionsStatus { /* Sync Status */
+    margin-left: 5px;
     color: #a84832;
 }
 
-QWidget .QFrame#frame .QLabel#labelSpendable { /* Spendable Header */
-    qproperty-alignment: 'AlignVCenter | AlignLeft';
-    margin-left: 15px;
+QWidget#OverviewPage QProgressBar#coinJoinProgress {
+    max-width: 154px;
 }
 
-QWidget .QFrame#frame .QLabel#labelWatchonly { /* Watch-only Header */
-    qproperty-alignment: 'AlignVCenter | AlignLeft';
-    margin-left: 16px;
-}
-
-QWidget .QFrame#frame .QLabel#labelBalanceText { /* Available Balance Label */
-    qproperty-alignment: 'AlignVCenter | AlignRight';
-    min-width: 100px;
-    margin-right: 5px;
-    padding-right: 5px;
-}
-
-QWidget .QFrame#frame .QLabel#labelBalance { /* Available Balance */
-    qproperty-alignment: 'AlignVCenter | AlignLeft';
-    margin-bottom: -1px;
-    margin-left: 0px;
-}
-
-QWidget .QFrame#frame .QLabel#labelWatchAvailable { /* Watch-only Balance */
-    qproperty-alignment: 'AlignVCenter | AlignLeft';
-    margin-bottom: -2px;
-    margin-left: 16px;
-}
-
-QWidget .QFrame#frame .QLabel#labelPendingText { /* Pending Balance Label */
-    qproperty-alignment: 'AlignVCenter | AlignRight';
-    min-width: 100px;
-    margin-right: 5px;
-    padding-right: 5px;
-}
-
-QWidget .QFrame#frame .QLabel#labelUnconfirmed { /* Pending Balance */
-    qproperty-alignment: 'AlignVCenter | AlignLeft';
-    margin-bottom: -2px;
-    margin-left: 0px;
-}
-
-QWidget .QFrame#frame .QLabel#labelWatchPending { /* Watch-only Pending Balance */
-    qproperty-alignment: 'AlignVCenter | AlignLeft';
-    margin-bottom: -2px;
-    margin-left: 16px;
-}
-
-QWidget .QFrame#frame .QLabel#labelImmatureText { /* Immature Balance Label */
-    qproperty-alignment: 'AlignVCenter | AlignRight';
-    min-width: 100px;
-    margin-right: 5px;
-    padding-right: 5px;
-}
-
-QWidget .QFrame#frame .QLabel#labelImmature { /* Immature Balance */
-    qproperty-alignment: 'AlignVCenter | AlignLeft';
-    margin-bottom: -2px;
-    margin-left: 0px;
-}
-
-QWidget .QFrame#frame .QLabel#labelWatchImmature { /* Watch-only Immature Balance */
-    qproperty-alignment: 'AlignVCenter | AlignLeft';
-    margin-bottom: -2px;
-    margin-left: 16px;
-}
-
-QWidget .QFrame#frame .QLabel#labelTotalText { /* Total Balance Label */
-    qproperty-alignment: 'AlignVCenter | AlignRight';
-    min-width: 100px;
-    margin-right: 5px;
-    padding-right: 5px;
-}
-
-QWidget .QFrame#frame .QLabel#labelTotal { /* Total Balance */
-    qproperty-alignment: 'AlignVCenter | AlignLeft';
-    margin-bottom: -2px;
-    margin-left: 0px;
-}
-
-QWidget .QFrame#frame .QLabel#labelWatchTotal { /* Watch-only Total Balance */
-    qproperty-alignment: 'AlignVCenter | AlignLeft';
-    margin-bottom: -2px;
-    margin-left: 16px;
-}
-
-/******************************************************
-OverviewPage CoinJoin
-******************************************************/
-
-QWidget .QFrame#frameCoinJoin { /* CoinJoin Widget */
+QWidget#OverviewPage QTableView#listTransactions {
+    border: 0px;
     background-color: #00000000;
-    max-width: 451px;
-    max-height: 350px;
 }
 
-QWidget .QFrame#frameCoinJoin  > .QLabel {
-    min-width: 100px;
-    min-height: 26px;
+QWidget#OverviewPage QTableView#listTransactions::item {
+    background-color: #00000000;
+    border: 0px;
+    padding-left: 10px;
+    padding-right: 10px;
 }
 
-QWidget .QFrame#frameCoinJoin .QLabel#labelCoinJoinHeader { /* CoinJoin Header */
-    qproperty-alignment: 'AlignVCenter | AlignLeft';
-    margin-right: 5px;
-}
-
-QWidget .QFrame#frameCoinJoin .QLabel#labelCoinJoinSyncStatus { /* CoinJoin Sync Status */
-    qproperty-alignment: 'AlignVCenter | AlignLeft';
-    color: #a84832;
-}
-
-QWidget .QFrame#frameCoinJoin  .QLabel#labelCoinJoinEnabledText { /* CoinJoin Enabled Status Label */
-    qproperty-alignment: 'AlignVCenter | AlignRight';
-    margin-right: 10px;
-}
-
-QWidget .QFrame#frameCoinJoin  .QLabel#labelCoinJoinEnabled { /* CoinJoin Enabled Status */
-
-}
-
-QWidget .QFrame#frameCoinJoin  .QLabel#labelCompletitionText { /* CoinJoin Completion Label */
-    qproperty-alignment: 'AlignVCenter | AlignRight';
-    margin-right: 10px;
-}
-
-QWidget .QFrame#frameCoinJoin  QProgressBar#coinJoinProgress { /* CoinJoin Completion */
-    min-height: 13px;
-    max-height: 13px;
-    border-radius: 5px;
-    margin-top: 7px;
-}
-
-QWidget .QFrame#frameCoinJoin  QProgressBar#coinJoinProgress:chunk {
-    border-radius: 5px;
-}
-
-QWidget .QFrame#frameCoinJoin  .QLabel#labelAnonymizedText { /* CoinJoin Balance Label */
-    qproperty-alignment: 'AlignVCenter | AlignRight';
-    min-width: 160px;
-    margin-right: 5px;
-    padding-right: 5px;
-}
-
-QWidget .QFrame#frameCoinJoin  .QLabel#labelAnonymized { /* CoinJoin Balance */
-    margin-bottom: -2px;
-}
-
-QWidget .QFrame#frameCoinJoin  .QLabel#labelAmountAndRoundsText { /* CoinJoin Amount and Rounds Label */
-    qproperty-alignment: 'AlignVCenter | AlignRight';
-    min-width: 160px;
-    margin-right: 5px;
-    padding-right: 5px;
-}
-
-QWidget .QFrame#frameCoinJoin  .QLabel#labelAmountRounds { /* CoinJoin Amount and Rounds */
-
-}
-
-QWidget .QFrame#frameCoinJoin  .QLabel#labelSubmittedDenomText { /* CoinJoin Submitted Denom Label */
-    qproperty-alignment: 'AlignVCenter | AlignRight';
-    min-width: 160px;
-    margin-right: 5px;
-    padding-right: 5px;
-}
-
-QWidget .QFrame#frameCoinJoin  .QLabel#labelSubmittedDenom { /* CoinJoin Submitted Denom */
-
-}
-
-QWidget .QFrame#frameCoinJoin .QWidget#layoutWidgetLastMessageAndButtons {
-    max-width: 451px;
-}
-
-QWidget .QFrame#frameCoinJoin .QPushButton#toggleCoinJoin { /* Start CoinJoin Mixing */
-    margin-top: 5px;
-}
-
-QWidget .QFrame#frameCoinJoin .QPushButton#toggleCoinJoin:hover {
-
-}
-
-/******************************************************
-OverviewPage RecentTransactions
-******************************************************/
-
-QWidget .QFrame#frame_2 { /* Transactions Widget */
-    min-width: 430;
-}
-
-QWidget .QFrame#frame_2 .QLabel#label_4 { /* Recent Transactions Label */
-    margin-right: 0px;
-    min-height: 30px;
-}
-
-QWidget .QFrame#frame_2 .QLabel#labelTransactionsStatus { /* Recent Transactions Sync Status */
-    qproperty-alignment: 'AlignVCenter | AlignLeft';
-    color: #a84832;
-}
-
-QWidget .QFrame#frame_2 QListView { /* Transaction List */
-    background: #00000000;
-    max-width: 430px;
-    margin-right: 10px;
+QWidget#OverviewPage QTableView#listTransactions QHeaderView::section {
+    background-color: #00000000;
+    padding-left: 10px;
+    padding-right: 10px;
 }
 
 /******************************************************
@@ -1713,7 +1551,7 @@ SendCoinsEntry
 
 QStackedWidget#SendCoinsEntry .QFrame#SendCoins > .QLabel { /* Send Coin Entry Labels */
     background-color: #00000000;
-    min-width: 50px;
+    min-width: 90px;
     min-height: 25px;
     margin-right: 5px;
     padding-right: 5px;

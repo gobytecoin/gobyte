@@ -71,6 +71,10 @@ enum class ThemedColor {
     QR_PIXEL,
     /* Alternative color for black/white icons. White part will be filled with this color by default. */
     ICON_ALTERNATIVE_COLOR,
+    /* Icons in the side menu */
+    SIDEBAR_ICON,
+    /* Icon of the selected page in the side menu */
+    SIDEBAR_ICON_ACTIVE,
 };
 
 /* Enumeration of possible "styles" */

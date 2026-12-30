@@ -570,7 +570,8 @@ void SendCoinsDialog::setBalance(const interfaces::WalletBalances& balances)
         if (m_coin_control->IsUsingCoinJoin()) {
             bal = balances.anonymized_balance;
         } else {
-            bal = balances.balance;
+            // Coins that are locked as masternode collateral can't be sent
+            bal = balances.balance - balances.masternode_collateral;
         }
 
         ui->labelBalance->setText(BitcoinUnits::formatWithUnit(model->getOptionsModel()->getDisplayUnit(), bal));

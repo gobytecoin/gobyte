@@ -353,6 +353,33 @@ QString TransactionTableModel::formatTxStatus(const TransactionRecord *wtx) cons
     return status;
 }
 
+QString TransactionTableModel::formatShortTxStatus(const TransactionRecord& rec) const
+{
+    const TransactionStatus& status = rec.status;
+    switch (status.status) {
+    case TransactionStatus::OpenUntilBlock:
+    case TransactionStatus::OpenUntilDate:
+        return tr("Not final yet");
+    case TransactionStatus::Unconfirmed:
+        return status.lockedByInstantSend ? tr("InstantSend locked") : tr("Unconfirmed");
+    case TransactionStatus::Confirming:
+        if (status.lockedByChainLocks) return tr("Confirmed");
+        if (status.lockedByInstantSend) return tr("InstantSend locked");
+        return tr("Confirming (%1 of %2)").arg(status.depth).arg(TransactionRecord::RecommendedNumConfirmations);
+    case TransactionStatus::Confirmed:
+        return tr("Confirmed");
+    case TransactionStatus::Conflicted:
+        return tr("Conflicted");
+    case TransactionStatus::Abandoned:
+        return tr("Abandoned");
+    case TransactionStatus::Immature:
+        return tr("Maturing (%1 of %2)").arg(status.depth).arg(status.depth + status.matures_in);
+    case TransactionStatus::NotAccepted:
+        return tr("Not accepted");
+    }
+    return QString();
+}
+
 QString TransactionTableModel::formatTxDate(const TransactionRecord *wtx) const
 {
     if(wtx->time)
@@ -693,6 +720,8 @@ QVariant TransactionTableModel::data(const QModelIndex &index, int role) const
         return formatTxAmount(rec, false, BitcoinUnits::separatorNever);
     case StatusRole:
         return rec->status.status;
+    case ShortStatusRole:
+        return formatShortTxStatus(*rec);
     }
     return QVariant();
 }

@@ -75,6 +75,8 @@ public:
         StatusRole,
         /** Unprocessed icon */
         RawDecorationRole,
+        /** Transaction status in a few words */
+        ShortStatusRole,
     };
 
     int rowCount(const QModelIndex &parent) const;
@@ -102,6 +104,7 @@ private:
     QString formatAddressLabel(const std::string &address, const QString& label, bool tooltip) const;
     QVariant addressColor(const TransactionRecord *wtx) const;
     QString formatTxStatus(const TransactionRecord *wtx) const;
+    QString formatShortTxStatus(const TransactionRecord& rec) const;
     QString formatTxDate(const TransactionRecord *wtx) const;
     QString formatTxType(const TransactionRecord *wtx) const;
     QString formatTxToAddress(const TransactionRecord *wtx, bool tooltip) const;

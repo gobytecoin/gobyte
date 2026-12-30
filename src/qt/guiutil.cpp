@@ -43,6 +43,8 @@
 #include <shlwapi.h>
 #endif
 
+#include <algorithm>
+
 #include <boost/scoped_array.hpp>
 
 #include <QAbstractButton>
@@ -91,18 +93,24 @@ static const QString defaultStylesheetDirectory = ":css";
 static QString stylesheetDirectory = defaultStylesheetDirectory;
 // The name of the traditional theme
 static const QString traditionalTheme = "Traditional";
+// The names of the themes in the colors of GoByte
+static const QString gbxDarkTheme = "GBX Dark";
+static const QString gbxLightTheme = "GBX Light";
+// The names of the themes in the original colors of Dash. The theme to set by default is defaultTheme below.
+static const QString defaultDarkTheme = "Default Dark";
+static const QString defaultLightTheme = "Default Light";
 // The theme to set by default if settings are missing or incorrect
-static const QString defaultTheme = "Light";
-// The prefix a theme name should have if we want to apply dark colors and styles to it
-static const QString darkThemePrefix = "Dark";
+static const QString defaultTheme = gbxDarkTheme;
 // The theme to set as a base one for non-traditional themes
 static const QString generalTheme = "general";
 // Mapping theme => css file
 static const std::map<QString, QString> mapThemeToStyle{
     {generalTheme, "general.css"},
-    {"Dark", "dark.css"},
-    {"Light", "light.css"},
-    {"Traditional", "traditional.css"},
+    {gbxDarkTheme, "gobyte-dark.css"},
+    {gbxLightTheme, "gobyte-light.css"},
+    {defaultDarkTheme, "dark.css"},
+    {defaultLightTheme, "light.css"},
+    {traditionalTheme, "traditional.css"},
 };
 
 /** loadFonts stores the SystemDefault font in osDefaultFont to be able to reference it later again */
@@ -154,6 +162,8 @@ static const std::map<ThemedColor, QColor> themedColors = {
     {ThemedColor::BORDER_NETSTATS, QColor(180, 180, 180)},
     {ThemedColor::QR_PIXEL, QColor(85, 85, 85)},
     {ThemedColor::ICON_ALTERNATIVE_COLOR, QColor(167, 167, 167)},
+    {ThemedColor::SIDEBAR_ICON, QColor(242, 242, 244)},
+    {ThemedColor::SIDEBAR_ICON_ACTIVE, QColor(0, 141, 228)},
 };
 
 static const std::map<ThemedColor, QColor> themedDarkColors = {
@@ -171,6 +181,46 @@ static const std::map<ThemedColor, QColor> themedDarkColors = {
     {ThemedColor::BORDER_NETSTATS, QColor(74, 74, 75)},
     {ThemedColor::QR_PIXEL, QColor(199, 199, 199)},
     {ThemedColor::ICON_ALTERNATIVE_COLOR, QColor(74, 74, 75)},
+    {ThemedColor::SIDEBAR_ICON, QColor(199, 199, 199)},
+    {ThemedColor::SIDEBAR_ICON_ACTIVE, QColor(199, 199, 199)},
+};
+
+static const std::map<ThemedColor, QColor> themedGbxDarkColors = {
+    {ThemedColor::DEFAULT, QColor(207, 218, 228)},
+    {ThemedColor::UNCONFIRMED, QColor(157, 176, 193)},
+    {ThemedColor::BLUE, QColor(92, 179, 255)},
+    {ThemedColor::ORANGE, QColor(255, 184, 46)},
+    {ThemedColor::RED, QColor(255, 122, 112)},
+    {ThemedColor::GREEN, QColor(61, 224, 160)},
+    {ThemedColor::BAREADDRESS, QColor(157, 176, 193)},
+    {ThemedColor::TX_STATUS_OPENUNTILDATE, QColor(92, 179, 255)},
+    {ThemedColor::BACKGROUND_WIDGET, QColor(30, 43, 55)},
+    {ThemedColor::BORDER_WIDGET, QColor(48, 65, 80)},
+    {ThemedColor::BACKGROUND_NETSTATS, QColor(30, 43, 55, 230)},
+    {ThemedColor::BORDER_NETSTATS, QColor(48, 65, 80)},
+    {ThemedColor::QR_PIXEL, QColor(255, 255, 255)},
+    {ThemedColor::ICON_ALTERNATIVE_COLOR, QColor(48, 65, 80)},
+    {ThemedColor::SIDEBAR_ICON, QColor(157, 176, 193)},
+    {ThemedColor::SIDEBAR_ICON_ACTIVE, QColor(92, 179, 255)},
+};
+
+static const std::map<ThemedColor, QColor> themedGbxLightColors = {
+    {ThemedColor::DEFAULT, QColor(36, 64, 94)},
+    {ThemedColor::UNCONFIRMED, QColor(95, 114, 136)},
+    {ThemedColor::BLUE, QColor(29, 102, 175)},
+    {ThemedColor::ORANGE, QColor(176, 122, 0)},
+    {ThemedColor::RED, QColor(179, 55, 43)},
+    {ThemedColor::GREEN, QColor(30, 123, 79)},
+    {ThemedColor::BAREADDRESS, QColor(75, 97, 121)},
+    {ThemedColor::TX_STATUS_OPENUNTILDATE, QColor(29, 102, 175)},
+    {ThemedColor::BACKGROUND_WIDGET, QColor(255, 255, 255)},
+    {ThemedColor::BORDER_WIDGET, QColor(203, 217, 232)},
+    {ThemedColor::BACKGROUND_NETSTATS, QColor(255, 255, 255, 230)},
+    {ThemedColor::BORDER_NETSTATS, QColor(203, 217, 232)},
+    {ThemedColor::QR_PIXEL, QColor(12, 37, 64)},
+    {ThemedColor::ICON_ALTERNATIVE_COLOR, QColor(157, 180, 204)},
+    {ThemedColor::SIDEBAR_ICON, QColor(75, 97, 121)},
+    {ThemedColor::SIDEBAR_ICON_ACTIVE, QColor(29, 102, 175)},
 };
 
 static const std::map<ThemedStyle, QString> themedStyles = {
@@ -191,16 +241,38 @@ static const std::map<ThemedStyle, QString> themedDarkStyles = {
     {ThemedStyle::TS_SECONDARY, "color:#aaa;"},
 };
 
+static const std::map<ThemedStyle, QString> themedGbxDarkStyles = {
+    {ThemedStyle::TS_INVALID, "background:#a84832;"},
+    {ThemedStyle::TS_ERROR, "color:#ff7a70;"},
+    {ThemedStyle::TS_SUCCESS, "color:#3de0a0;"},
+    {ThemedStyle::TS_COMMAND, "color:#5cb3ff;"},
+    {ThemedStyle::TS_PRIMARY, "color:#cfdae4;"},
+    {ThemedStyle::TS_SECONDARY, "color:#9db0c1;"},
+};
+
+static const std::map<ThemedStyle, QString> themedGbxLightStyles = {
+    {ThemedStyle::TS_INVALID, "background:#f6cfca;"},
+    {ThemedStyle::TS_ERROR, "color:#b3372b;"},
+    {ThemedStyle::TS_SUCCESS, "color:#1e7b4f;"},
+    {ThemedStyle::TS_COMMAND, "color:#1d66af;"},
+    {ThemedStyle::TS_PRIMARY, "color:#24405e;"},
+    {ThemedStyle::TS_SECONDARY, "color:#4b6179;"},
+};
+
 QColor getThemedQColor(ThemedColor color)
 {
-    QString theme = QSettings().value("theme", "").toString();
-    return theme.startsWith(darkThemePrefix) ? themedDarkColors.at(color) : themedColors.at(color);
+    const QString theme = getActiveTheme();
+    if (theme == gbxDarkTheme) return themedGbxDarkColors.at(color);
+    if (theme == gbxLightTheme) return themedGbxLightColors.at(color);
+    return theme == defaultDarkTheme ? themedDarkColors.at(color) : themedColors.at(color);
 }
 
 QString getThemedStyleQString(ThemedStyle style)
 {
-    QString theme = QSettings().value("theme", "").toString();
-    return theme.startsWith(darkThemePrefix) ? themedDarkStyles.at(style) : themedStyles.at(style);
+    const QString theme = getActiveTheme();
+    if (theme == gbxDarkTheme) return themedGbxDarkStyles.at(style);
+    if (theme == gbxLightTheme) return themedGbxLightStyles.at(style);
+    return theme == defaultDarkTheme ? themedDarkStyles.at(style) : themedStyles.at(style);
 }
 
 QIcon getIcon(const QString& strIcon, const ThemedColor color, const ThemedColor colorAlternative, const QString& strIconPath)
@@ -983,12 +1055,7 @@ const std::vector<QString> listStyleSheets()
 
 const std::vector<QString> listThemes()
 {
-    std::vector<QString> vecThemes;
-    for (const auto& it : mapThemeToStyle) {
-        if (it.first == generalTheme) continue;
-        vecThemes.push_back(it.first);
-    }
-    return vecThemes;
+    return {gbxDarkTheme, gbxLightTheme, defaultDarkTheme, defaultLightTheme, traditionalTheme};
 }
 
 const QString getDefaultTheme()
@@ -998,7 +1065,8 @@ const QString getDefaultTheme()
 
 const bool isValidTheme(const QString& strTheme)
 {
-    return strTheme == defaultTheme || strTheme == darkThemePrefix || strTheme == traditionalTheme;
+    const std::vector<QString> vecThemes = listThemes();
+    return std::find(vecThemes.begin(), vecThemes.end(), strTheme) != vecThemes.end();
 }
 
 void loadStyleSheet(bool fForceUpdate)
@@ -1656,19 +1724,16 @@ bool isSupportedWeight(const QFont::Weight weight)
 
 QString getActiveTheme()
 {
-    QSettings settings;
-    QString theme = settings.value("theme", defaultTheme).toString();
-    if (!isValidTheme(theme)) {
-        return defaultTheme;
-    }
-    return theme;
+    const QString theme = QSettings().value("theme", defaultTheme).toString();
+    // The names of these themes before the GBX themes were added
+    if (theme == "Dark") return defaultDarkTheme;
+    if (theme == "Light") return defaultLightTheme;
+    return isValidTheme(theme) ? theme : defaultTheme;
 }
 
 bool gobyteThemeActive()
 {
-    QSettings settings;
-    QString theme = settings.value("theme", defaultTheme).toString();
-    return theme != traditionalTheme;
+    return getActiveTheme() != traditionalTheme;
 }
 
 void loadTheme(bool fForce)

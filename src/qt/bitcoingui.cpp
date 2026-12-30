@@ -46,9 +46,11 @@
 #include <QDesktopWidget>
 #include <QDragEnterEvent>
 #include <QListWidget>
+#include <QLocale>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPainter>
 #include <QProgressDialog>
 #include <QSettings>
 #include <QShortcut>
@@ -67,6 +69,13 @@ using boost::placeholders::_1;
 using boost::placeholders::_2;
 using boost::placeholders::_3;
 using boost::placeholders::_4;
+
+#ifdef ENABLE_WALLET
+/** Minimum width of the side menu, enough for the logo and the balance */
+static const int SIDEBAR_MIN_WIDTH = 220;
+/** Size of the icons in the side menu, with some space on the right */
+static const QSize SIDEBAR_ICON_SIZE(30, 20);
+#endif // ENABLE_WALLET
 
 const std::string BitcoinGUI::DEFAULT_UIPLATFORM =
 #if defined(Q_OS_MAC)
@@ -198,29 +207,40 @@ BitcoinGUI::BitcoinGUI(interfaces::Node& node, const NetworkStyle* networkStyle,
     frameBlocks->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
     QHBoxLayout* frameBlocksLayout = new QHBoxLayout(frameBlocks);
     frameBlocksLayout->setContentsMargins(3, 0, 3, 0);
-    frameBlocksLayout->setSpacing(3);
+    frameBlocksLayout->setSpacing(6);
     unitDisplayControl = new UnitDisplayStatusBarControl();
     labelWalletEncryptionIcon = new QLabel();
     labelWalletHDStatusIcon = new QLabel();
     labelConnectionsIcon = new GUIUtil::ClickableLabel();
 
     labelBlocksIcon = new GUIUtil::ClickableLabel();
+    // Say in words what the icons mean
+    m_label_encryption = new QLabel();
+    m_label_connections = new QLabel();
+    m_label_synced = new QLabel(tr("Synchronized"));
+    m_label_synced->setObjectName("labelSynced");
+    m_label_height = new QLabel();
     if (enableWallet) {
         frameBlocksLayout->addStretch();
         frameBlocksLayout->addWidget(unitDisplayControl);
         frameBlocksLayout->addStretch();
         frameBlocksLayout->addWidget(labelWalletHDStatusIcon);
         frameBlocksLayout->addWidget(labelWalletEncryptionIcon);
+        frameBlocksLayout->addWidget(m_label_encryption);
     }
     frameBlocksLayout->addStretch();
     frameBlocksLayout->addWidget(labelConnectionsIcon);
+    frameBlocksLayout->addWidget(m_label_connections);
     frameBlocksLayout->addStretch();
     frameBlocksLayout->addWidget(labelBlocksIcon);
+    frameBlocksLayout->addWidget(m_label_synced);
+    frameBlocksLayout->addWidget(m_label_height);
     frameBlocksLayout->addStretch();
 
     // Hide the spinner/synced icon by default to avoid
     // that the spinner starts before we have any connections
     labelBlocksIcon->hide();
+    m_label_synced->hide();
 
     // Progress bar and label for blocks download
     progressBarLabel = new QLabel();
@@ -587,14 +607,35 @@ void BitcoinGUI::createToolBars()
         QToolBar* toolbar = new QToolBar(tr("Tabs toolbar"));
         appToolBar = toolbar;
         toolbar->setContextMenuPolicy(Qt::PreventContextMenu);
-        toolbar->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        toolbar->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        toolbar->setOrientation(Qt::Vertical);
+        toolbar->setIconSize(SIDEBAR_ICON_SIZE); // used for all buttons in the toolbar
+        toolbar->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
         toolbar->setMovable(false); // remove unused icon in upper left corner
+
+        QLabel* logoLabel = new QLabel();
+        logoLabel->setObjectName("lblToolbarLogo");
+        appToolBarLogoAction = toolbar->addWidget(logoLabel);
+
+        // The balance stays in view on all pages
+        QWidget* balanceWidget = new QWidget(this);
+        balanceWidget->setObjectName("sideBarBalance");
+        QLabel* labelBalanceTitle = new QLabel(tr("Available"), balanceWidget);
+        m_label_balance = new QLabel(balanceWidget);
+        m_label_balance->setObjectName("labelSideBarBalance");
+        m_label_balance_info = new QLabel(balanceWidget);
+        m_label_balance_info->setObjectName("labelSideBarBalanceInfo");
+        QVBoxLayout* balanceLayout = new QVBoxLayout(balanceWidget);
+        balanceLayout->setSpacing(2);
+        balanceLayout->setContentsMargins(26, 8, 12, 16);
+        balanceLayout->addWidget(labelBalanceTitle);
+        balanceLayout->addWidget(m_label_balance);
+        balanceLayout->addWidget(m_label_balance_info);
+        toolbar->addWidget(balanceWidget);
 
         tabGroup = new QButtonGroup(this);
 
         overviewButton = new QToolButton(this);
-        overviewButton->setText(tr("&Overview"));
+        overviewButton->setText(tr("&Dashboard"));
         overviewButton->setStatusTip(tr("Show general overview of wallet"));
         tabGroup->addButton(overviewButton);
 
@@ -637,12 +678,28 @@ void BitcoinGUI::createToolBars()
         connect(tabGroup, SIGNAL(buttonToggled(QAbstractButton*, bool)), this, SLOT(highlightTabButton(QAbstractButton*, bool)));
 
         for (auto button : tabGroup->buttons()) {
-            GUIUtil::setFont({button}, GUIUtil::FontWeight::Normal, 16);
+            GUIUtil::setFont({button}, GUIUtil::FontWeight::Normal, 13);
             button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
             button->setToolTip(button->statusTip());
             button->setCheckable(true);
-            toolbar->addWidget(button);
+            QAction* action = toolbar->addWidget(button);
+            if (button == coinJoinCoinsButton) m_coinjoin_button_action = action;
         }
+
+        QWidget* spacer = new QWidget(this);
+        spacer->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+        toolbar->addWidget(spacer);
+
+        m_settings_button = new QToolButton(this);
+        m_settings_button->setText(tr("Settings"));
+        m_settings_button->setStatusTip(optionsAction->statusTip());
+        m_settings_button->setToolTip(optionsAction->statusTip());
+        m_settings_button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        GUIUtil::setFont({m_settings_button}, GUIUtil::FontWeight::Normal, 13);
+        connect(m_settings_button, SIGNAL(clicked()), this, SLOT(optionsClicked()));
+        toolbar->addWidget(m_settings_button);
+
+        updateSideBarIcons();
 
         overviewButton->setChecked(true);
         GUIUtil::updateFonts();
@@ -655,27 +712,21 @@ void BitcoinGUI::createToolBars()
         walletSelectorLayout->addWidget(m_wallet_selector);
         walletSelectorLayout->setSpacing(0);
         walletSelectorLayout->setMargin(0);
-        walletSelectorLayout->setContentsMargins(5, 0, 5, 0);
+        walletSelectorLayout->setContentsMargins(12, 0, 12, 8);
         QWidget* walletSelector = new QWidget(this);
         walletSelector->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
         walletSelector->setObjectName("walletSelector");
         walletSelector->setLayout(walletSelectorLayout);
-        m_wallet_selector_action = appToolBar->insertWidget(appToolBarLogoAction, walletSelector);
+        m_wallet_selector_action = appToolBar->insertWidget(appToolBar->actions().at(1), walletSelector);
         m_wallet_selector_action->setVisible(false);
 #endif
-
-        QLabel* logoLabel = new QLabel();
-        logoLabel->setObjectName("lblToolbarLogo");
-        logoLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-
-        appToolBarLogoAction = toolbar->addWidget(logoLabel);
 
         /** Create additional container for toolbar and walletFrame and make it the central widget.
             This is a workaround mostly for toolbar styling on Mac OS but should work fine for every other OSes too.
         */
-        QVBoxLayout* layout = new QVBoxLayout;
+        QHBoxLayout* layout = new QHBoxLayout;
         layout->addWidget(toolbar);
-        layout->addWidget(walletFrame);
+        layout->addWidget(walletFrame, 1);
         layout->setSpacing(0);
         layout->setContentsMargins(QMargins());
         QWidget* containerWidget = new QWidget();
@@ -750,6 +801,9 @@ void BitcoinGUI::setClientModel(ClientModel* _clientModel)
             setTrayIconVisible(optionsModel->getHideTrayIcon());
 
             connect(optionsModel, SIGNAL(coinJoinEnabledChanged()), this, SLOT(updateCoinJoinVisibility()));
+#ifdef ENABLE_WALLET
+            connect(optionsModel, SIGNAL(displayUnitChanged(int)), this, SLOT(updateSideBarBalance()));
+#endif // ENABLE_WALLET
         }
     } else {
         // Disable possibility to show main window via action
@@ -791,7 +845,10 @@ bool BitcoinGUI::addWallet(WalletModel* walletModel)
         m_wallet_selector_action->setVisible(true);
     }
     rpcConsole->addWallet(walletModel);
-    return walletFrame->addWallet(walletModel);
+    if (!walletFrame->addWallet(walletModel)) return false;
+    connect(walletModel, SIGNAL(balanceChanged(interfaces::WalletBalances)), this, SLOT(updateSideBarBalance()));
+    updateSideBarBalance();
+    return true;
 }
 
 bool BitcoinGUI::removeWallet(WalletModel* walletModel)
@@ -806,14 +863,18 @@ bool BitcoinGUI::removeWallet(WalletModel* walletModel)
         m_wallet_selector_action->setVisible(false);
     }
     rpcConsole->removeWallet(walletModel);
-    return walletFrame->removeWallet(name);
+    const bool success = walletFrame->removeWallet(name);
+    updateSideBarBalance();
+    return success;
 }
 
 bool BitcoinGUI::setCurrentWallet(const QString& name)
 {
     if (!walletFrame)
         return false;
-    return walletFrame->setCurrentWallet(name);
+    const bool success = walletFrame->setCurrentWallet(name);
+    updateSideBarBalance();
+    return success;
 }
 
 bool BitcoinGUI::setCurrentWalletBySelectorIndex(int index)
@@ -1012,7 +1073,7 @@ void BitcoinGUI::openClicked()
 
 void BitcoinGUI::highlightTabButton(QAbstractButton* button, bool checked)
 {
-    GUIUtil::setFont({button}, checked ? GUIUtil::FontWeight::Bold : GUIUtil::FontWeight::Normal, 16);
+    GUIUtil::setFont({button}, checked ? GUIUtil::FontWeight::Bold : GUIUtil::FontWeight::Normal, 13);
     GUIUtil::updateFonts();
 }
 
@@ -1103,6 +1164,7 @@ void BitcoinGUI::updateNetworkState()
     }
 
     labelBlocksIcon->setVisible(count > 0);
+    m_label_connections->setText(fNetworkActive ? tr("Connections: %1").arg(count) : tr("Network off"));
     updateProgressBarVisibility();
 
     bool fNetworkBecameActive = (!fNetworkActivePrev && fNetworkActive) || (nCountPrev == 0 && count > 0);
@@ -1177,6 +1239,7 @@ void BitcoinGUI::updateProgressBarVisibility()
     // which gives an info text about the connecting phase there is no reason to show the progress bar if we don't have connections
     // since it will not get any updates in this case.
     bool fShowProgressBar = m_node.getNetworkActive() && !m_node.masternodeSync().isSynced() && clientModel->getNumConnections() > 0;
+    m_label_synced->setVisible(m_node.masternodeSync().isSynced() && clientModel->getNumConnections() > 0);
     progressBarLabel->setVisible(fShowProgressBarLabel);
     progressBar->setVisible(fShowProgressBar);
 }
@@ -1188,13 +1251,16 @@ void BitcoinGUI::updateCoinJoinVisibility()
 #else
     bool fEnabled = false;
 #endif
-    // CoinJoin button is the third QToolButton, show/hide the underlying QAction
+    // Show/hide the underlying QAction of the CoinJoin button
     // Hiding the QToolButton itself doesn't work for the GUI part
     // but is still needed for shortcuts to work properly.
     if (appToolBar != nullptr) {
-        appToolBar->actions()[4]->setVisible(fEnabled);
+        m_coinjoin_button_action->setVisible(fEnabled);
         coinJoinCoinsButton->setVisible(fEnabled);
-        GUIUtil::updateButtonGroupShortcuts(tabGroup);
+        // Only visible buttons get a shortcut, so wait until the side menu is laid out
+        QTimer::singleShot(0, this, [this]() {
+            GUIUtil::updateButtonGroupShortcuts(tabGroup);
+        });
     }
     coinJoinCoinsMenuAction->setVisible(fEnabled);
     showCoinJoinHelpAction->setVisible(fEnabled);
@@ -1203,6 +1269,7 @@ void BitcoinGUI::updateCoinJoinVisibility()
 
 void BitcoinGUI::updateWidth()
 {
+#ifdef ENABLE_WALLET
     if (walletFrame == nullptr) {
         return;
     }
@@ -1210,20 +1277,22 @@ void BitcoinGUI::updateWidth()
         return;
     }
     int nWidthWidestButton{0};
-    int nButtonsVisible{0};
     for (QAbstractButton* button : tabGroup->buttons()) {
-        if (!button->isEnabled()) {
-            continue;
-        }
-        QFontMetrics fm(button->font());
+        // Measure all texts in bold, the font of the selected button, to keep the width when the page changes
+        QFontMetrics fm(GUIUtil::getFont(GUIUtil::FontWeight::Bold, false, GUIUtil::getScaledFontSize(13)));
         nWidthWidestButton = std::max<int>(nWidthWidestButton, fm.width(button->text()));
-        ++nButtonsVisible;
     }
-    // Add 30 per button as padding and use minimum 980 which is the minimum required to show all tab's contents
-    // Use nButtonsVisible + 1 <- for the gobyte logo
-    int nWidth = std::max<int>(980, (nWidthWidestButton + 30) * (nButtonsVisible + 1));
+    // Add the space for the icon and the padding of the buttons, or the margins of the balance
+    const int nWidthSideBar = std::max({SIDEBAR_MIN_WIDTH, nWidthWidestButton + 90, m_label_balance_info->sizeHint().width() + 60});
+    appToolBar->setFixedWidth(nWidthSideBar);
+    // A toolbar hides the buttons that don't fit, so always keep enough space for all of them
+    appToolBar->setMinimumHeight(appToolBar->sizeHint().height());
+    // Next to the side menu 880 is the minimum required to show all page's contents
+    const int nWidth = nWidthSideBar + std::max<int>(880, walletFrame->minimumSizeHint().width());
     setMinimumWidth(nWidth);
-    resize(nWidth, height());
+    resize(std::max(nWidth, width()), height());
+    updateSideBarBalance();
+#endif // ENABLE_WALLET
 }
 
 void BitcoinGUI::setNumBlocks(int count, const QDateTime& blockDate, const QString& blockHash, double nVerificationProgress, bool header)
@@ -1253,6 +1322,10 @@ void BitcoinGUI::setNumBlocks(int count, const QDateTime& blockDate, const QStri
         return;
 
     updateProgressBarVisibility();
+    if (!header) m_label_height->setText(tr("Block %1").arg(QLocale().toString(count)));
+#ifdef ENABLE_WALLET
+    updateSideBarSyncStatus();
+#endif // ENABLE_WALLET
 
     // Prevent orphan statusbar messages (e.g. hover Quit in main menu, wait until chain-sync starts -> garbled text)
     statusBar()->clearMessage();
@@ -1369,6 +1442,7 @@ void BitcoinGUI::setAdditionalDataSyncProgress(double nSyncProgress)
 #ifdef ENABLE_WALLET
     if (walletFrame)
         walletFrame->showOutOfSyncWarning(false);
+    updateSideBarSyncStatus();
 #endif // ENABLE_WALLET
 
     updateProgressBarVisibility();
@@ -1472,6 +1546,7 @@ void BitcoinGUI::changeEvent(QEvent* e)
         updateNetworkState();
 #ifdef ENABLE_WALLET
         updateWalletStatus();
+        updateSideBarIcons();
 #endif
         if (m_node.masternodeSync().isSynced()) {
             labelBlocksIcon->setPixmap(GUIUtil::getIcon("synced", GUIUtil::ThemedColor::GREEN).pixmap(STATUSBAR_ICONSIZE, STATUSBAR_ICONSIZE));
@@ -1655,6 +1730,7 @@ void BitcoinGUI::setEncryptionStatus(int status)
         labelWalletEncryptionIcon->show();
         labelWalletEncryptionIcon->setPixmap(GUIUtil::getIcon("lock_open", GUIUtil::ThemedColor::RED).pixmap(STATUSBAR_ICONSIZE, STATUSBAR_ICONSIZE));
         labelWalletEncryptionIcon->setToolTip(tr("Wallet is <b>unencrypted</b>"));
+        m_label_encryption->setText(tr("Wallet not encrypted"));
         changePassphraseAction->setEnabled(false);
         unlockWalletAction->setVisible(false);
         lockWalletAction->setVisible(false);
@@ -1664,6 +1740,7 @@ void BitcoinGUI::setEncryptionStatus(int status)
         labelWalletEncryptionIcon->show();
         labelWalletEncryptionIcon->setPixmap(GUIUtil::getIcon("lock_open", GUIUtil::ThemedColor::RED).pixmap(STATUSBAR_ICONSIZE, STATUSBAR_ICONSIZE));
         labelWalletEncryptionIcon->setToolTip(tr("Wallet is <b>encrypted</b> and currently <b>unlocked</b>"));
+        m_label_encryption->setText(tr("Wallet unlocked"));
         changePassphraseAction->setEnabled(true);
         unlockWalletAction->setVisible(false);
         lockWalletAction->setVisible(true);
@@ -1673,6 +1750,7 @@ void BitcoinGUI::setEncryptionStatus(int status)
         labelWalletEncryptionIcon->show();
         labelWalletEncryptionIcon->setPixmap(GUIUtil::getIcon("lock_open", GUIUtil::ThemedColor::ORANGE).pixmap(STATUSBAR_ICONSIZE, STATUSBAR_ICONSIZE));
         labelWalletEncryptionIcon->setToolTip(tr("Wallet is <b>encrypted</b> and currently <b>unlocked</b> for mixing only"));
+        m_label_encryption->setText(tr("Wallet unlocked for mixing"));
         changePassphraseAction->setEnabled(true);
         unlockWalletAction->setVisible(true);
         lockWalletAction->setVisible(true);
@@ -1682,12 +1760,93 @@ void BitcoinGUI::setEncryptionStatus(int status)
         labelWalletEncryptionIcon->show();
         labelWalletEncryptionIcon->setPixmap(GUIUtil::getIcon("lock_closed", GUIUtil::ThemedColor::GREEN).pixmap(STATUSBAR_ICONSIZE, STATUSBAR_ICONSIZE));
         labelWalletEncryptionIcon->setToolTip(tr("Wallet is <b>encrypted</b> and currently <b>locked</b>"));
+        m_label_encryption->setText(tr("Wallet locked"));
         changePassphraseAction->setEnabled(true);
         unlockWalletAction->setVisible(true);
         lockWalletAction->setVisible(false);
         encryptWalletAction->setEnabled(false); // TODO: decrypt currently not supported
         break;
     }
+}
+
+void BitcoinGUI::updateSideBarBalance()
+{
+    if (!walletFrame || !m_label_balance) {
+        return;
+    }
+    WalletView* const walletView = walletFrame->currentWalletView();
+    WalletModel* const walletModel = walletView ? walletView->getWalletModel() : nullptr;
+    if (!walletModel || !walletModel->getOptionsModel()) {
+        m_label_balance->clear();
+        m_label_balance_info->clear();
+        return;
+    }
+    const interfaces::WalletBalances balances = walletModel->getCachedBalances();
+    const QString text = BitcoinUnits::floor(walletModel->getOptionsModel()->getDisplayUnit(), balances.balance - balances.masternode_collateral, false, BitcoinUnits::separatorAlways);
+    if (m_label_balance->text() != text) m_label_balance->setText(text);
+
+    // Use a smaller font if a large amount doesn't fit into the side menu
+    const int nAvailableWidth = appToolBar->width() - 40;
+    int nFontSize = 18;
+    while (nFontSize > 9 && QFontMetrics(GUIUtil::getFont(GUIUtil::FontWeight::Bold, false, GUIUtil::getScaledFontSize(nFontSize))).width(text) > nAvailableWidth) {
+        --nFontSize;
+    }
+    if (nFontSize != m_balance_font_size) {
+        m_balance_font_size = nFontSize;
+        GUIUtil::setFont({m_label_balance}, GUIUtil::FontWeight::Bold, nFontSize);
+        GUIUtil::updateFonts();
+    }
+    updateSideBarSyncStatus();
+}
+
+void BitcoinGUI::updateSideBarSyncStatus()
+{
+    if (!walletFrame || !walletFrame->currentWalletView() || !clientModel) {
+        return;
+    }
+    const QString unit = BitcoinUnits::name(clientModel->getOptionsModel()->getDisplayUnit());
+    const QString text = m_node.masternodeSync().isBlockchainSynced() ? tr("%1, ready to spend").arg(unit) : tr("%1, out of sync").arg(unit);
+    if (m_label_balance_info->text() != text) {
+        m_label_balance_info->setText(text);
+        // The side menu has to be wide enough for the new text
+        updateWidth();
+    }
+}
+
+void BitcoinGUI::updateSideBarIcons()
+{
+    if (!appToolBar) {
+        return;
+    }
+    const auto setMenuIcon = [](QToolButton* button, const QString& name) {
+        if (!button) return;
+        // Draw the icon on the left of a wider pixmap, to keep a distance between icon and text
+        const QSize size = SIDEBAR_ICON_SIZE;
+        const auto getPixmap = [&](GUIUtil::ThemedColor color) {
+            QPixmap pixmap(size * button->devicePixelRatio());
+            pixmap.setDevicePixelRatio(button->devicePixelRatio());
+            pixmap.fill(Qt::transparent);
+            QPainter painter(&pixmap);
+            painter.setRenderHint(QPainter::SmoothPixmapTransform);
+            const QPixmap source = GUIUtil::getIcon(name, color).pixmap(QSize(128, 128));
+            painter.drawPixmap(QRect(0, 0, size.height(), size.height()), source, source.rect());
+            return pixmap;
+        };
+        QIcon icon;
+        // The traditional theme has no colored side menu
+        const bool fColored = GUIUtil::gobyteThemeActive();
+        icon.addPixmap(getPixmap(fColored ? GUIUtil::ThemedColor::SIDEBAR_ICON : GUIUtil::ThemedColor::DEFAULT), QIcon::Normal, QIcon::Off);
+        icon.addPixmap(getPixmap(fColored ? GUIUtil::ThemedColor::SIDEBAR_ICON_ACTIVE : GUIUtil::ThemedColor::BLUE), QIcon::Normal, QIcon::On);
+        button->setIcon(icon);
+        button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    };
+    setMenuIcon(overviewButton, "nav_dashboard");
+    setMenuIcon(sendCoinsButton, "nav_send");
+    setMenuIcon(receiveCoinsButton, "nav_receive");
+    setMenuIcon(historyButton, "nav_transactions");
+    setMenuIcon(coinJoinCoinsButton, "nav_coinjoin");
+    setMenuIcon(masternodeButton, "nav_masternodes");
+    setMenuIcon(m_settings_button, "nav_settings");
 }
 
 void BitcoinGUI::updateWalletStatus()

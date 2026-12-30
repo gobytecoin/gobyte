@@ -73,6 +73,7 @@ QT_MOC_CPP = \
   qt/moc_macdockiconhandler.cpp \
   qt/moc_macnotificationhandler.cpp \
   qt/moc_modaloverlay.cpp \
+  qt/moc_masternodecard.cpp \
   qt/moc_masternodelist.cpp \
   qt/moc_notificator.cpp \
   qt/moc_openuridialog.cpp \
@@ -148,6 +149,7 @@ BITCOIN_QT_H = \
   qt/macnotificationhandler.h \
   qt/macos_appnap.h \
   qt/modaloverlay.h \
+  qt/masternodecard.h \
   qt/masternodelist.h \
   qt/networkstyle.h \
   qt/notificator.h \
@@ -188,6 +190,7 @@ RES_ICONS = \
   qt/res/icons/gobyte.ico \
   qt/res/icons/gobyte_testnet.ico \
   qt/res/icons/gobyte.png \
+  qt/res/icons/tx_mined.png \
   qt/res/icons/warning.png \
   qt/res/icons/address-book.png \
   qt/res/icons/transaction0.png \
@@ -210,6 +213,13 @@ RES_ICONS = \
   qt/res/icons/hd_enabled.png \
   qt/res/icons/lock_closed.png \
   qt/res/icons/lock_open.png \
+  qt/res/icons/nav_coinjoin.png \
+  qt/res/icons/nav_dashboard.png \
+  qt/res/icons/nav_masternodes.png \
+  qt/res/icons/nav_receive.png \
+  qt/res/icons/nav_send.png \
+  qt/res/icons/nav_settings.png \
+  qt/res/icons/nav_transactions.png \
   qt/res/icons/remove.png \
   qt/res/icons/synced.png \
   qt/res/icons/fontbigger.png \
@@ -249,6 +259,7 @@ BITCOIN_QT_WALLET_CPP = \
   qt/coincontroldialog.cpp \
   qt/coincontroltreewidget.cpp \
   qt/editaddressdialog.cpp \
+  qt/masternodecard.cpp \
   qt/masternodelist.cpp \
   qt/openuridialog.cpp \
   qt/overviewpage.cpp \
@@ -281,6 +292,34 @@ BITCOIN_QT_CPP += $(BITCOIN_QT_WALLET_CPP)
 endif
 
 RES_IMAGES = \
+  qt/res/images/arrow_down_gobyte_dark.png \
+  qt/res/images/arrow_down_gobyte_light.png \
+  qt/res/images/arrow_left_gobyte_dark.png \
+  qt/res/images/arrow_left_gobyte_light.png \
+  qt/res/images/arrow_right_gobyte_dark.png \
+  qt/res/images/arrow_right_gobyte_light.png \
+  qt/res/images/arrow_up_gobyte_dark.png \
+  qt/res/images/arrow_up_gobyte_light.png \
+  qt/res/images/checkbox_checked_gobyte_dark.png \
+  qt/res/images/checkbox_checked_gobyte_light.png \
+  qt/res/images/checkbox_checked_hover_gobyte_dark.png \
+  qt/res/images/checkbox_checked_hover_gobyte_light.png \
+  qt/res/images/checkbox_normal_gobyte_dark.png \
+  qt/res/images/checkbox_normal_gobyte_light.png \
+  qt/res/images/checkbox_normal_hover_gobyte_dark.png \
+  qt/res/images/checkbox_normal_hover_gobyte_light.png \
+  qt/res/images/checkbox_partly_checked_gobyte_dark.png \
+  qt/res/images/checkbox_partly_checked_gobyte_light.png \
+  qt/res/images/checkbox_partly_checked_hover_gobyte_dark.png \
+  qt/res/images/checkbox_partly_checked_hover_gobyte_light.png \
+  qt/res/images/radio_checked_gobyte_dark.png \
+  qt/res/images/radio_checked_gobyte_light.png \
+  qt/res/images/radio_checked_hover_gobyte_dark.png \
+  qt/res/images/radio_checked_hover_gobyte_light.png \
+  qt/res/images/radio_normal_gobyte_dark.png \
+  qt/res/images/radio_normal_gobyte_light.png \
+  qt/res/images/radio_normal_hover_gobyte_dark.png \
+  qt/res/images/radio_normal_hover_gobyte_light.png \
   qt/res/images/arrow_down_dark.png \
   qt/res/images/arrow_down_light.png \
   qt/res/images/arrow_left_dark.png \
@@ -334,6 +373,8 @@ RES_IMAGES = \
 RES_CSS = \
   qt/res/css/dark.css \
   qt/res/css/general.css \
+  qt/res/css/gobyte-dark.css \
+  qt/res/css/gobyte-light.css \
   qt/res/css/light.css \
   qt/res/css/traditional.css
 

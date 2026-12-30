@@ -9,98 +9,138 @@
 #include <qt/bitcoinunits.h>
 #include <qt/clientmodel.h>
 #include <qt/guiutil.h>
+#include <qt/masternodecard.h>
 #include <qt/optionsmodel.h>
 #include <qt/transactionfilterproxy.h>
+#include <qt/transactionrecord.h>
 #include <qt/transactiontablemodel.h>
 #include <qt/utilitydialog.h>
 #include <qt/walletmodel.h>
 
 #include <coinjoin/coinjoin-client-options.h>
 
-#include <QAbstractItemDelegate>
-#include <QPainter>
+#include <QEvent>
+#include <QHeaderView>
+#include <QLayout>
 #include <QSettings>
 #include <QTimer>
 
-#define ITEM_HEIGHT 54
-#define NUM_ITEMS_DISABLED 5
-#define NUM_ITEMS_ENABLED_NORMAL 6
+#define ITEM_HEIGHT 36
+// Maximum number of transactions, updateTransactionTable() shows less if there is not enough space
+#define NUM_ITEMS_DISABLED 7
+#define NUM_ITEMS_ENABLED_NORMAL 7
 #define NUM_ITEMS_ENABLED_ADVANCED 8
+#define NUM_ITEMS_MIN 2
+#define MIN_LABEL_WIDTH 130
 
 Q_DECLARE_METATYPE(interfaces::WalletBalances)
 
-class TxViewDelegate : public QAbstractItemDelegate
+/** The latest transactions with short texts, to fit them on the overview page */
+class RecentTransactionsProxy : public TransactionFilterProxy
 {
     Q_OBJECT
+
 public:
-    explicit TxViewDelegate(QObject* parent = nullptr) :
-        QAbstractItemDelegate(parent), unit(BitcoinUnits::GBX)
+    explicit RecentTransactionsProxy(QObject* parent = nullptr) : TransactionFilterProxy(parent) {}
+
+    QVariant data(const QModelIndex& index, int role) const override
     {
-    }
+        if (!index.isValid()) return QVariant();
 
-    inline void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
-    {
-        painter->save();
-
-        QRect mainRect = option.rect;
-        int xspace = 8;
-        int ypad = 8;
-        int halfheight = (mainRect.height() - 2 * ypad) / 2;
-        QRect rectTopHalf(mainRect.left() + xspace, mainRect.top() + ypad, mainRect.width() - xspace, halfheight);
-        QRect rectBottomHalf(mainRect.left() + xspace, mainRect.top() + ypad + halfheight + 5, mainRect.width() - xspace, halfheight);
-        QRect rectBounding;
-        QColor colorForeground;
-        qreal initialFontSize = painter->font().pointSizeF();
-
-        // Grab model indexes for desired data from TransactionTableModel
-        QModelIndex indexDate = index.sibling(index.row(), TransactionTableModel::Date);
-        QModelIndex indexAmount = index.sibling(index.row(), TransactionTableModel::Amount);
-        QModelIndex indexAddress = index.sibling(index.row(), TransactionTableModel::ToAddress);
-
-        // Draw first line (with slightly bigger font than the second line will get)
-        // Content: Date/Time, Optional IS indicator, Amount
-        painter->setFont(GUIUtil::getFont(GUIUtil::FontWeight::Normal, false, GUIUtil::getScaledFontSize(initialFontSize * 1.17)));
-        // Date/Time
-        colorForeground = qvariant_cast<QColor>(indexDate.data(Qt::ForegroundRole));
-        QString strDate = indexDate.data(Qt::DisplayRole).toString();
-        painter->setPen(colorForeground);
-        painter->drawText(rectTopHalf, Qt::AlignLeft | Qt::AlignVCenter, strDate, &rectBounding);
-        // Optional IS indicator
-        QIcon iconInstantSend = qvariant_cast<QIcon>(indexAddress.data(TransactionTableModel::RawDecorationRole));
-        QRect rectInstantSend(rectBounding.right() + 5, rectTopHalf.top(), 16, halfheight);
-        iconInstantSend.paint(painter, rectInstantSend);
-        // Amount
-        colorForeground = qvariant_cast<QColor>(indexAmount.data(Qt::ForegroundRole));
-        // Note: do NOT use Qt::DisplayRole, have format properly here
-        qint64 nAmount = index.data(TransactionTableModel::AmountRole).toLongLong();
-        QString strAmount = BitcoinUnits::floorWithUnit(unit, nAmount, true, BitcoinUnits::separatorAlways);
-        painter->setPen(colorForeground);
-        painter->drawText(rectTopHalf, Qt::AlignRight | Qt::AlignVCenter, strAmount);
-
-        // Draw second line (with the initial font)
-        // Content: Address/label, Optional Watchonly indicator
-        painter->setFont(GUIUtil::getFont(GUIUtil::FontWeight::Normal, false, GUIUtil::getScaledFontSize(initialFontSize)));
-        // Address/Label
-        colorForeground = qvariant_cast<QColor>(indexAddress.data(Qt::ForegroundRole));
-        QString address = indexAddress.data(Qt::DisplayRole).toString();
-        painter->setPen(colorForeground);
-        painter->drawText(rectBottomHalf, Qt::AlignLeft | Qt::AlignVCenter, address, &rectBounding);
-        // Optional Watchonly indicator
-        if (index.data(TransactionTableModel::WatchonlyRole).toBool()) {
-            QIcon iconWatchonly = qvariant_cast<QIcon>(index.data(TransactionTableModel::WatchonlyDecorationRole));
-            QRect rectWatchonly(rectBounding.right() + 5, rectBottomHalf.top(), 16, halfheight);
-            iconWatchonly.paint(painter, rectWatchonly);
+        const int column = index.column();
+        switch (role) {
+        case Qt::DisplayRole:
+            if (column == TransactionTableModel::Status) {
+                return TransactionFilterProxy::data(index, TransactionTableModel::ShortStatusRole);
+            }
+            if (column == TransactionTableModel::Type) {
+                const QString type = shortType(index);
+                if (!type.isEmpty()) return type;
+            }
+            if (column == TransactionTableModel::ToAddress) {
+                const QString label = TransactionFilterProxy::data(index, TransactionTableModel::LabelRole).toString();
+                const QString address = TransactionFilterProxy::data(index, TransactionTableModel::AddressRole).toString();
+                if (!label.isEmpty()) return label;
+                if (!address.isEmpty()) return address;
+            }
+            if (column == TransactionTableModel::Amount) {
+                const CAmount amount = TransactionFilterProxy::data(index, TransactionTableModel::AmountRole).toLongLong();
+                return BitcoinUnits::floor(m_unit, amount, true, BitcoinUnits::separatorAlways);
+            }
+            break;
+        case Qt::DecorationRole:
+            // Only these columns have an icon, the others would get an empty space for it
+            if (column == TransactionTableModel::Status) {
+                // The status text says if the transaction is confirmed, so the icon can show the lock
+                const QVariant lock = TransactionFilterProxy::data(index.sibling(index.row(), TransactionTableModel::ToAddress), TransactionTableModel::RawDecorationRole);
+                if (lock.isValid()) return lock;
+                break;
+            }
+            if (column == TransactionTableModel::Type) return typeIcon(index);
+            if (column == TransactionTableModel::ToAddress && TransactionFilterProxy::data(index, TransactionTableModel::WatchonlyRole).toBool()) {
+                return TransactionFilterProxy::data(index, TransactionTableModel::WatchonlyDecorationRole);
+            }
+            return QVariant();
+        case Qt::ForegroundRole:
+            // Sending is nothing to worry about, so only incoming amounts get a color
+            if (column == TransactionTableModel::Amount && TransactionFilterProxy::data(index, TransactionTableModel::AmountRole).toLongLong() < 0) {
+                return TransactionFilterProxy::data(index.sibling(index.row(), TransactionTableModel::Type), role);
+            }
+            break;
         }
-
-        painter->restore();
+        return TransactionFilterProxy::data(index, role);
     }
 
-    inline QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
+    QVariant headerData(int section, Qt::Orientation orientation, int role) const override
     {
-        return QSize(ITEM_HEIGHT, ITEM_HEIGHT);
+        if (orientation == Qt::Horizontal && role == Qt::DisplayRole && section == TransactionTableModel::Status) {
+            return tr("Status");
+        }
+        return TransactionFilterProxy::headerData(section, orientation, role);
     }
 
-    int unit;
+    int m_unit{BitcoinUnits::GBX};
+
+private:
+    /** The address has its own column, so "Received" says as much as "Received with" */
+    QString shortType(const QModelIndex& index) const
+    {
+        switch (TransactionFilterProxy::data(index, TransactionTableModel::TypeRole).toInt()) {
+        case TransactionRecord::RecvWithAddress:
+        case TransactionRecord::RecvFromOther:
+            return tr("Received");
+        case TransactionRecord::SendToAddress:
+        case TransactionRecord::SendToOther:
+            return tr("Sent");
+        case TransactionRecord::SendToSelf:
+            return tr("To yourself");
+        default:
+            return QString();
+        }
+    }
+
+    QVariant typeIcon(const QModelIndex& index) const
+    {
+        switch (TransactionFilterProxy::data(index, TransactionTableModel::TypeRole).toInt()) {
+        case TransactionRecord::Generated:
+            return GUIUtil::getIcon("tx_mined");
+        case TransactionRecord::RecvWithAddress:
+        case TransactionRecord::RecvFromOther:
+        case TransactionRecord::RecvWithCoinJoin:
+            return GUIUtil::getIcon("nav_receive");
+        case TransactionRecord::SendToAddress:
+        case TransactionRecord::SendToOther:
+        case TransactionRecord::CoinJoinSend:
+            return GUIUtil::getIcon("nav_send");
+        case TransactionRecord::CoinJoinMixing:
+        case TransactionRecord::CoinJoinCollateralPayment:
+        case TransactionRecord::CoinJoinMakeCollaterals:
+        case TransactionRecord::CoinJoinCreateDenominations:
+            return GUIUtil::getIcon("nav_coinjoin");
+        default:
+            return GUIUtil::getIcon("nav_transactions");
+        }
+    }
 };
 #include <qt/overviewpage.moc>
 
@@ -110,26 +150,20 @@ OverviewPage::OverviewPage(QWidget* parent) :
     ui(new Ui::OverviewPage),
     clientModel(0),
     walletModel(0),
-    cachedNumISLocks(-1),
-    txdelegate(new TxViewDelegate(this))
+    cachedNumISLocks(-1)
 {
     ui->setupUi(this);
+
+    GUIUtil::setFont({ui->labelTitle}, GUIUtil::FontWeight::Bold, 20);
 
     GUIUtil::setFont({ui->label_4,
                          ui->label_5,
                          ui->labelCoinJoinHeader},
-        GUIUtil::FontWeight::Bold, 16);
+        GUIUtil::FontWeight::Bold, 14);
 
     GUIUtil::setFont({ui->labelTotalText,
                          ui->labelWatchTotal,
                          ui->labelTotal},
-        GUIUtil::FontWeight::Bold, 14);
-
-    GUIUtil::setFont({ui->labelBalanceText,
-                         ui->labelPendingText,
-                         ui->labelImmatureText,
-                         ui->labelWatchonly,
-                         ui->labelSpendable},
         GUIUtil::FontWeight::Bold);
 
     GUIUtil::updateFonts();
@@ -137,18 +171,22 @@ OverviewPage::OverviewPage(QWidget* parent) :
     m_balances.balance = -1;
 
     // Recent transactions
-    ui->listTransactions->setItemDelegate(txdelegate);
-    // Note: minimum height of listTransactions will be set later in updateAdvancedCJUI() to reflect actual settings
+    // Note: height of listTransactions will be set later in updateAdvancedCJUI() to reflect actual settings
+    ui->listTransactions->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    ui->listTransactions->verticalHeader()->setDefaultSectionSize(ITEM_HEIGHT);
+    ui->listTransactions->viewport()->installEventFilter(this);
     ui->listTransactions->setAttribute(Qt::WA_MacShowFocusRect, false);
 
     connect(ui->listTransactions, SIGNAL(clicked(QModelIndex)), this, SLOT(handleTransactionClicked(QModelIndex)));
+    connect(ui->showAllTransactions, &QPushButton::clicked, this, &OverviewPage::showAllTransactionsClicked);
+    connect(ui->frameMasternodes, &MasternodeCard::showMasternodesClicked, this, &OverviewPage::showMasternodesClicked);
 
     // init "out of sync" warning labels
     ui->labelWalletStatus->setText("(" + tr("out of sync") + ")");
     ui->labelCoinJoinSyncStatus->setText("(" + tr("out of sync") + ")");
     ui->labelTransactionsStatus->setText("(" + tr("out of sync") + ")");
 
-    ui->labelAnonymizedText->setText(tr("%1 Balance").arg("CoinJoin"));
+    ui->labelAnonymizedText->setText(tr("%1 Balance").arg("CoinJoin") + ":");
 
     // hide PS frame (helps to preserve saved size)
     // we'll setup and make it visible in coinJoinStatus() later
@@ -182,7 +220,8 @@ void OverviewPage::setBalance(const interfaces::WalletBalances& balances)
 {
     int unit = walletModel->getOptionsModel()->getDisplayUnit();
     m_balances = balances;
-    ui->labelBalance->setText(BitcoinUnits::floorHtmlWithUnit(unit, balances.balance, false, BitcoinUnits::separatorAlways));
+    ui->labelBalance->setText(BitcoinUnits::floorHtmlWithUnit(unit, balances.balance - balances.masternode_collateral, false, BitcoinUnits::separatorAlways));
+    ui->labelCollateral->setText(BitcoinUnits::floorHtmlWithUnit(unit, balances.masternode_collateral, false, BitcoinUnits::separatorAlways));
     ui->labelUnconfirmed->setText(BitcoinUnits::floorHtmlWithUnit(unit, balances.unconfirmed_balance, false, BitcoinUnits::separatorAlways));
     ui->labelImmature->setText(BitcoinUnits::floorHtmlWithUnit(unit, balances.immature_balance, false, BitcoinUnits::separatorAlways));
     ui->labelAnonymized->setText(BitcoinUnits::floorHtmlWithUnit(unit, balances.anonymized_balance, false, BitcoinUnits::separatorAlways));
@@ -203,13 +242,18 @@ void OverviewPage::setBalance(const interfaces::WalletBalances& balances)
     ui->labelImmatureText->setVisible(showImmature || showWatchOnlyImmature);
     ui->labelWatchImmature->setVisible(showWatchOnlyImmature); // show watch-only immature balance
 
+    // only owners of a masternode need to know about collaterals
+    const bool show_collateral = fDebugUI || balances.masternode_collateral != 0;
+    ui->labelCollateral->setVisible(show_collateral);
+    ui->labelCollateralText->setVisible(show_collateral);
+
     updateCoinJoinProgress();
 
     if (walletModel) {
         int numISLocks = walletModel->getNumISLocks();
         if (cachedNumISLocks != numISLocks) {
             cachedNumISLocks = numISLocks;
-            ui->listTransactions->update();
+            ui->listTransactions->viewport()->update();
         }
     }
 }
@@ -219,24 +263,19 @@ void OverviewPage::updateWatchOnlyLabels(bool showWatchOnly)
 {
     ui->labelSpendable->setVisible(showWatchOnly);      // show spendable label (only when watch-only is active)
     ui->labelWatchonly->setVisible(showWatchOnly);      // show watch-only label
-    ui->lineWatchBalance->setVisible(showWatchOnly);    // show watch-only balance separator line
     ui->labelWatchAvailable->setVisible(showWatchOnly); // show watch-only available balance
     ui->labelWatchPending->setVisible(showWatchOnly);   // show watch-only pending balance
     ui->labelWatchTotal->setVisible(showWatchOnly);     // show watch-only total balance
 
     if (!showWatchOnly) {
         ui->labelWatchImmature->hide();
-    } else {
-        ui->labelBalance->setIndent(20);
-        ui->labelUnconfirmed->setIndent(20);
-        ui->labelImmature->setIndent(20);
-        ui->labelTotal->setIndent(20);
     }
 }
 
 void OverviewPage::setClientModel(ClientModel* model)
 {
     this->clientModel = model;
+    ui->frameMasternodes->setClientModel(model);
     if (model) {
         // Show warning if this is a prerelease version
         connect(model, SIGNAL(alertsChanged(QString)), this, SLOT(updateAlerts(QString)));
@@ -247,6 +286,7 @@ void OverviewPage::setClientModel(ClientModel* model)
 void OverviewPage::setWalletModel(WalletModel* model)
 {
     this->walletModel = model;
+    ui->frameMasternodes->setWalletModel(model);
     if (model && model->getOptionsModel()) {
         // update the display unit, to not use the default ("GBX")
         updateDisplayUnit();
@@ -289,10 +329,10 @@ void OverviewPage::updateDisplayUnit()
             setBalance(m_balances);
         }
 
-        // Update txdelegate->unit with the current unit
-        txdelegate->unit = nDisplayUnit;
+        // Update the amounts of the transactions with the current unit
+        if (filter) filter->m_unit = nDisplayUnit;
 
-        ui->listTransactions->update();
+        ui->listTransactions->viewport()->update();
     }
 }
 
@@ -307,6 +347,7 @@ void OverviewPage::showOutOfSyncWarning(bool fShow)
     ui->labelWalletStatus->setVisible(fShow);
     ui->labelCoinJoinSyncStatus->setVisible(fShow);
     ui->labelTransactionsStatus->setVisible(fShow);
+    ui->frameMasternodes->setOutOfSync(fShow);
 }
 
 void OverviewPage::updateCoinJoinProgress()
@@ -434,6 +475,7 @@ void OverviewPage::coinJoinStatus(bool fForce)
     // Disable any PS UI for masternode or when autobackup is disabled or failed for whatever reason
     if (fMasternodeMode || nWalletBackups <= 0) {
         DisableCoinJoinCompletely();
+        SetupTransactionList(NUM_ITEMS_DISABLED);
         if (nWalletBackups <= 0) {
             ui->labelCoinJoinEnabled->setToolTip(tr("Automatic backups are disabled, no mixing available!"));
         }
@@ -654,21 +696,72 @@ void OverviewPage::SetupTransactionList(int nNumItems)
 
     // Set up transaction list
     if (filter == nullptr) {
-        filter.reset(new TransactionFilterProxy());
+        filter.reset(new RecentTransactionsProxy());
+        filter->m_unit = nDisplayUnit;
         filter->setSourceModel(walletModel->getTransactionTableModel());
         filter->setDynamicSortFilter(true);
         filter->setSortRole(Qt::EditRole);
         filter->setShowInactive(false);
         filter->sort(TransactionTableModel::Date, Qt::DescendingOrder);
         ui->listTransactions->setModel(filter.get());
+
+        // Show the status in words after the address, and the rest in the order of the model
+        QHeaderView* header = ui->listTransactions->horizontalHeader();
+        header->hideSection(TransactionTableModel::Watchonly);
+        header->moveSection(header->visualIndex(TransactionTableModel::Status), header->visualIndex(TransactionTableModel::ToAddress));
+        header->setSectionsClickable(false);
+        header->setStretchLastSection(false);
+        header->setSectionResizeMode(QHeaderView::ResizeToContents);
+        header->setSectionResizeMode(TransactionTableModel::ToAddress, QHeaderView::Stretch);
     }
 
-    if (filter->rowCount() == nNumItems) {
+    if (m_max_transactions == nNumItems) {
         return;
     }
+    m_max_transactions = nNumItems;
 
+    m_shown_transactions = nNumItems;
     filter->setLimit(nNumItems);
-    ui->listTransactions->setMinimumHeight(nNumItems * ITEM_HEIGHT);
+    QMetaObject::invokeMethod(this, "updateTransactionTable", Qt::QueuedConnection);
+}
+
+void OverviewPage::updateTransactionTable()
+{
+    if (filter == nullptr) {
+        return;
+    }
+    // The table can shrink in a small window, but never shows a part of a row
+    const int nHeaderHeight = ui->listTransactions->height() - ui->listTransactions->viewport()->height();
+    ui->listTransactions->setMinimumHeight(nHeaderHeight + NUM_ITEMS_MIN * ITEM_HEIGHT);
+    const int nMaxHeight = nHeaderHeight + m_max_transactions * ITEM_HEIGHT;
+    ui->listTransactions->setMaximumHeight(nMaxHeight);
+    // Limit the card too, otherwise it would grow without its content
+    const QLayout* cardLayout = ui->frameTransactions->layout();
+    const QMargins margins = cardLayout->contentsMargins();
+    ui->frameTransactions->setMaximumHeight(margins.top() + ui->horizontalLayout_2->sizeHint().height() + cardLayout->spacing() + nMaxHeight + margins.bottom());
+    const int nRows = std::max(NUM_ITEMS_MIN, std::min(m_max_transactions, ui->listTransactions->viewport()->height() / ITEM_HEIGHT));
+    if (nRows != m_shown_transactions) {
+        m_shown_transactions = nRows;
+        filter->setLimit(nRows);
+    }
+
+    // The sign of the amount says if a transaction was received or sent. So if there is
+    // not enough space for all columns, leave out the type to keep the label readable.
+    const QAbstractItemView* view = ui->listTransactions; // sizeHintForColumn() is protected in QTableView
+    int nWidth = std::max(MIN_LABEL_WIDTH, ui->listTransactions->horizontalHeader()->sectionSizeHint(TransactionTableModel::ToAddress));
+    for (int nColumn : {TransactionTableModel::Status, TransactionTableModel::Date, TransactionTableModel::Type, TransactionTableModel::Amount}) {
+        nWidth += std::max(view->sizeHintForColumn(nColumn), ui->listTransactions->horizontalHeader()->sectionSizeHint(nColumn));
+    }
+    ui->listTransactions->setColumnHidden(TransactionTableModel::Type, nWidth > ui->listTransactions->viewport()->width());
+}
+
+bool OverviewPage::eventFilter(QObject* object, QEvent* event)
+{
+    if (object == ui->listTransactions->viewport() && event->type() == QEvent::Resize) {
+        // Wait until the table has finished its own layout
+        QMetaObject::invokeMethod(this, "updateTransactionTable", Qt::QueuedConnection);
+    }
+    return QWidget::eventFilter(object, event);
 }
 
 void OverviewPage::DisableCoinJoinCompletely()

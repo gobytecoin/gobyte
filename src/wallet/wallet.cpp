@@ -2646,6 +2646,26 @@ CAmount CWallet::GetBalance(const isminefilter& filter, const int min_depth, con
     return nTotal;
 }
 
+CAmount CWallet::GetLockedCollateralBalance() const
+{
+    LOCK2(cs_main, cs_wallet);
+    if (setLockedCoins.empty()) return 0;
+
+    CAmount nTotal = 0;
+    const auto mnList = deterministicMNManager->GetListAtChainTip();
+    for (const auto& outpoint : setLockedCoins) {
+        const auto it = mapWallet.find(outpoint.hash);
+        if (it == mapWallet.end()) continue;
+        const CWalletTx& wtx = it->second;
+        if (outpoint.n >= wtx.tx->vout.size()) continue;
+        if (!deterministicMNManager->IsProTxWithCollateral(wtx.tx, outpoint.n) && !mnList.HasMNByCollateral(outpoint)) continue;
+        // Count only what GetBalance() counts too, so that the result is always a part of it
+        if (!wtx.IsTrusted() || (wtx.IsCoinBase() && wtx.GetBlocksToMaturity() > 0) || IsSpent(outpoint.hash, outpoint.n)) continue;
+        nTotal += GetCredit(wtx.tx->vout[outpoint.n], ISMINE_SPENDABLE);
+    }
+    return nTotal;
+}
+
 CAmount CWallet::GetAnonymizableBalance(bool fSkipDenominated, bool fSkipUnconfirmed) const
 {
     if (!CCoinJoinClientOptions::IsEnabled()) return 0;
