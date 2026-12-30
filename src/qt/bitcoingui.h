@@ -119,6 +119,7 @@ private:
     QToolButton* historyButton;
     QToolButton* masternodeButton;
     QToolButton* m_settings_button{nullptr};
+    QToolButton* m_addresses_button{nullptr};
     QLabel* m_label_balance{nullptr};
     QLabel* m_label_balance_info{nullptr};
     QAction* m_coinjoin_button_action{nullptr};
@@ -299,6 +300,8 @@ private Q_SLOTS:
     void gotoMasternodePage();
     /** Switch to receive coins page */
     void gotoReceiveCoinsPage();
+    /** Switch to the page with the own addresses and the address book */
+    void gotoAddressesPage();
     /** Switch to send coins page */
     void gotoSendCoinsPage(QString addr = "");
     /** Switch to CoinJoin coins page */

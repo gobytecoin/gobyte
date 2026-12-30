@@ -18,7 +18,7 @@ class SendCoinsDialog;
 class SendCoinsRecipient;
 class TransactionView;
 class WalletModel;
-class AddressBookPage;
+class AddressesPage;
 
 QT_BEGIN_NAMESPACE
 class QLabel;
@@ -65,8 +65,7 @@ private:
     ReceiveCoinsDialog* receiveCoinsPage;
     SendCoinsDialog* sendCoinsPage;
     SendCoinsDialog* coinJoinCoinsPage;
-    AddressBookPage* usedSendingAddressesPage;
-    AddressBookPage* usedReceivingAddressesPage;
+    AddressesPage* addressesPage;
     MasternodeList* masternodeListPage;
 
     TransactionView* transactionView;
@@ -83,6 +82,8 @@ public Q_SLOTS:
     void gotoMasternodePage();
     /** Switch to receive coins page */
     void gotoReceiveCoinsPage();
+    /** Switch to the page with the own addresses and the address book */
+    void gotoAddressesPage();
     /** Switch to send coins page */
     void gotoSendCoinsPage(QString addr = "");
     /** Switch to CoinJoin coins page */
@@ -127,6 +128,8 @@ public Q_SLOTS:
     /** Update selected GBX amount from transactionview */
     void trxAmount(QString amount);
 Q_SIGNALS:
+    /** The page with the addresses should be shown */
+    void showAddresses();
     /** Signal that we want to show the main window */
     void showNormalIfMinimized();
     /**  Fired when a message should be reported to the user */

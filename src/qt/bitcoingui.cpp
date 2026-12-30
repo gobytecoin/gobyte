@@ -668,6 +668,13 @@ void BitcoinGUI::createToolBars()
             connect(masternodeButton, SIGNAL(clicked()), this, SLOT(gotoMasternodePage()));
         }
 
+        // The last one in the group, to keep the shortcuts of the other buttons
+        m_addresses_button = new QToolButton(this);
+        m_addresses_button->setText(tr("&Addresses"));
+        m_addresses_button->setStatusTip(tr("Show your addresses and the address book"));
+        tabGroup->addButton(m_addresses_button);
+        connect(m_addresses_button, SIGNAL(clicked()), this, SLOT(gotoAddressesPage()));
+
         connect(overviewButton, SIGNAL(clicked()), this, SLOT(gotoOverviewPage()));
         connect(sendCoinsButton, SIGNAL(clicked()), this, SLOT(gotoSendCoinsPage()));
         connect(coinJoinCoinsButton, SIGNAL(clicked()), this, SLOT(gotoCoinJoinCoinsPage()));
@@ -682,6 +689,11 @@ void BitcoinGUI::createToolBars()
             button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
             button->setToolTip(button->statusTip());
             button->setCheckable(true);
+            if (button == m_addresses_button) {
+                // In the menu it comes after the transactions
+                toolbar->insertWidget(m_coinjoin_button_action, button);
+                continue;
+            }
             QAction* action = toolbar->addWidget(button);
             if (button == coinJoinCoinsButton) m_coinjoin_button_action = action;
         }
@@ -901,6 +913,7 @@ void BitcoinGUI::setWalletActionsEnabled(bool enabled)
         coinJoinCoinsButton->setEnabled(enabled && clientModel->coinJoinOptions().isEnabled());
         receiveCoinsButton->setEnabled(enabled);
         historyButton->setEnabled(enabled);
+        m_addresses_button->setEnabled(enabled);
         if (masternodeButton != nullptr) {
             QSettings settings;
             masternodeButton->setEnabled(enabled && settings.value("fShowMasternodesTab").toBool());
@@ -1102,6 +1115,12 @@ void BitcoinGUI::gotoReceiveCoinsPage()
 {
     receiveCoinsButton->setChecked(true);
     if (walletFrame) walletFrame->gotoReceiveCoinsPage();
+}
+
+void BitcoinGUI::gotoAddressesPage()
+{
+    m_addresses_button->setChecked(true);
+    if (walletFrame) walletFrame->gotoAddressesPage();
 }
 
 void BitcoinGUI::gotoSendCoinsPage(QString addr)
@@ -1844,6 +1863,7 @@ void BitcoinGUI::updateSideBarIcons()
     setMenuIcon(sendCoinsButton, "nav_send");
     setMenuIcon(receiveCoinsButton, "nav_receive");
     setMenuIcon(historyButton, "nav_transactions");
+    setMenuIcon(m_addresses_button, "nav_addresses");
     setMenuIcon(coinJoinCoinsButton, "nav_coinjoin");
     setMenuIcon(masternodeButton, "nav_masternodes");
     setMenuIcon(m_settings_button, "nav_settings");

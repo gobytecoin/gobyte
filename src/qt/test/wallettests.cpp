@@ -7,6 +7,9 @@
 #include <coinjoin/coinjoin-client.h>
 #include <interfaces/node.h>
 #include <key_io.h>
+#include <qt/addressbookpage.h>
+#include <qt/addressespage.h>
+#include <qt/addresstablemodel.h>
 #include <qt/bitcoinamountfield.h>
 #include <qt/callback.h>
 #include <qt/clientmodel.h>
@@ -42,6 +45,7 @@
 #include <QListView>
 #include <QPushButton>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QSlider>
 #include <QTableView>
 #include <QTextEdit>
@@ -215,6 +219,42 @@ void TestGUI()
     }
     QCOMPARE(mined, 105);
 
+    // The page with the addresses keeps the own addresses and the address book apart
+    AddressTableModel* addressTableModel = walletModel.getAddressTableModel();
+    CKey otherKey;
+    otherKey.MakeNewKey(true);
+    const QString otherAddress = QString::fromStdString(EncodeDestination(otherKey.GetPubKey().GetID()));
+    AddressesPage addressesPage;
+    addressesPage.setModel(addressTableModel);
+    QList<AddressBookPage*> addressBooks = addressesPage.findChildren<AddressBookPage*>();
+    QCOMPARE(addressBooks.size(), 2);
+    // Only entries of the address book can be deleted, so this one is for sending
+    if (!addressBooks[0]->findChild<QPushButton*>("deleteAddress")->isHidden()) addressBooks.swap(0, 1);
+    QVERIFY(addressBooks[0]->findChild<QPushButton*>("deleteAddress")->isHidden());
+    const auto rows = [](AddressBookPage* page) { return page->findChild<QTableView*>("tableView")->model()->rowCount(); };
+    const int receivingRows = rows(addressBooks[0]);
+    const int sendingRows = rows(addressBooks[1]);
+    QCOMPARE(addressTableModel->addRow(AddressTableModel::Send, "TEST_SENDING", otherAddress), otherAddress);
+    QTRY_COMPARE(rows(addressBooks[1]), sendingRows + 1);
+    QCOMPARE(rows(addressBooks[0]), receivingRows);
+
+    // The buttons are the same as in the windows before, and nothing closes a part of the page
+    for (AddressBookPage* page : addressBooks) {
+        for (const QString& name : {"newAddress", "copyAddress", "showAddressQRCode", "editAddress", "exportButton"}) {
+            QVERIFY2(!page->findChild<QPushButton*>(name)->isHidden(), qPrintable(name));
+        }
+        QVERIFY(page->findChild<QPushButton*>("closeButton")->isHidden());
+    }
+    QVERIFY(!addressBooks[1]->findChild<QPushButton*>("deleteAddress")->isHidden());
+    addressesPage.showTab(AddressBookPage::SendingTab);
+    addressBooks[1]->reject();
+    QVERIFY(!addressBooks[1]->isHidden());
+
+    // New receiving addresses are created on the receive page
+    QSignalSpy requestSpy(&addressesPage, SIGNAL(requestReceivingAddress()));
+    addressBooks[0]->findChild<QPushButton*>("newAddress")->click();
+    QCOMPARE(requestSpy.count(), 1);
+
     // Recipients are numbered again if one of them is removed
     QVBoxLayout* entries = sendCoinsDialog.findChild<QVBoxLayout*>("entries");
     SendCoinsEntry* secondEntry = sendCoinsDialog.addEntry();
@@ -335,7 +375,7 @@ void TestGUI()
     // A theme only changes the look. It must not hide or disable anything, or clear what was entered.
     sendCoinsDialog.setAddress(QString::fromStdString(EncodeDestination(CKeyID())));
     labelInput->setText("TEST_LABEL_2");
-    const std::vector<QWidget*> pages{&overviewPage, &sendCoinsDialog, &receiveCoinsDialog, &transactionView};
+    const std::vector<QWidget*> pages{&overviewPage, &sendCoinsDialog, &receiveCoinsDialog, &transactionView, &addressesPage};
     QStringList state;
     for (const QString& theme : GUIUtil::listThemes()) {
         QSettings().setValue("theme", theme);
