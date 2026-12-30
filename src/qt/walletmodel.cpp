@@ -88,14 +88,16 @@ void WalletModel::pollBalanceChanged()
         return;
     }
 
+    // Locking or unlocking a collateral changes the balances without a new transaction or block
+    checkBalanceChanged(new_balances);
+
     if (fForceCheckBalanceChanged || numBlocks != cachedNumBlocks || node().coinJoinOptions().getRounds() != cachedCoinJoinRounds) {
         fForceCheckBalanceChanged = false;
 
-        // Balance and number of transactions might have changed
+        // Number of transactions might have changed
         cachedNumBlocks = numBlocks;
         cachedCoinJoinRounds = node().coinJoinOptions().getRounds();
 
-        checkBalanceChanged(new_balances);
         if (transactionTableModel)
             transactionTableModel->updateConfirmations();
     }

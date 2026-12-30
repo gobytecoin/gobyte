@@ -155,6 +155,9 @@ public:
     //! List protx coins.
     virtual void listProTxCoins(std::vector<COutPoint>& vOutpts) = 0;
 
+    //! List protx coins if possible without blocking.
+    virtual bool tryListProTxCoins(std::vector<COutPoint>& vOutpts) = 0;
+
     //! Create transaction.
     virtual std::unique_ptr<PendingWalletTx> createTransaction(const std::vector<CRecipient>& recipients,
         const CCoinControl& coin_control,

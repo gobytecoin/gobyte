@@ -294,6 +294,15 @@ public:
         LOCK2(cs_main, m_wallet.cs_wallet);
         return m_wallet.ListProTxCoins(outputs);
     }
+    bool tryListProTxCoins(std::vector<COutPoint>& outputs) override
+    {
+        TRY_LOCK(cs_main, locked_chain);
+        if (!locked_chain) return false;
+        TRY_LOCK(m_wallet.cs_wallet, locked_wallet);
+        if (!locked_wallet) return false;
+        m_wallet.ListProTxCoins(outputs);
+        return true;
+    }
     std::unique_ptr<PendingWalletTx> createTransaction(const std::vector<CRecipient>& recipients,
         const CCoinControl& coin_control,
         bool sign,
@@ -387,6 +396,8 @@ public:
     bool isFullyMixed(const COutPoint& outpoint) override { return m_wallet.IsFullyMixed(outpoint); }
     WalletBalances getBalances() override
     {
+        // All balances must belong to the same state of the wallet, some are parts of others
+        LOCK2(::cs_main, m_wallet.cs_wallet);
         WalletBalances result;
         result.balance = m_wallet.GetBalance();
         result.unconfirmed_balance = m_wallet.GetUnconfirmedBalance();
