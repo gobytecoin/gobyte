@@ -214,11 +214,11 @@ Multiple packaged in `depends` were updated. Current versions are:
 Packages dbus, libX11, libXext, protobuf, xextproto, xtrans and zlib are no
 longer used.
 
-On Linux, `gobyte-qt` now needs more libraries of the system: libxkbcommon-x11,
-libxcb-icccm, libxcb-image, libxcb-keysyms, libxcb-render-util, libxcb-xinerama
-and libxcb-xkb. Most desktops already have them. On Debian and Ubuntu:
-`apt install libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1
-libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1`.
+On Linux, `gobyte-qt` now needs more libraries of the system, because Qt doesn't
+have its own copies of them anymore. Most desktops already have them. On Debian
+and Ubuntu: `apt install libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0
+libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-sync1
+libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1`.
 
 Minimum supported macOS version was bumped to 14.10.
 
