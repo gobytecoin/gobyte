@@ -2674,6 +2674,10 @@ void CConnman::ThreadOpenMasternodeConnections()
                             // we probably connected to it before it became a masternode
                             // or maybe we are still waiting for mnauth
                             (void)ForNode(addr2, [&](CNode* pnode) {
+                                if (pnode->GetVerifiedProRegTxHash() == proRegTxHash) {
+                                    // it was verified after we collected connectedProRegTxHashes
+                                    return true;
+                                }
                                 if (pnode->nTimeFirstMessageReceived != 0 && GetSystemTimeInSeconds() - pnode->nTimeFirstMessageReceived > 5) {
                                     // clearly not expecting mnauth to take that long even if it wasn't the first message
                                     // we received (as it should normally), disconnect
