@@ -11,7 +11,6 @@
 #include <qt/forms/ui_addressbookpage.h>
 
 #include <qt/addresstablemodel.h>
-#include <qt/bitcoingui.h>
 #include <qt/csvmodelwriter.h>
 #include <qt/editaddressdialog.h>
 #include <qt/guiutil.h>
@@ -82,6 +81,11 @@ AddressBookPage::AddressBookPage(Mode _mode, Tabs _tab, QWidget* parent) :
         ui->tableView->setFocus();
         ui->closeButton->setText(tr("C&hoose"));
         ui->exportButton->hide();
+        ui->editAddress->hide();
+        break;
+    case Embedded:
+        ui->closeButton->hide();
+        ui->verticalLayout->setContentsMargins(0, 0, 0, 0);
         break;
     case ForEditing:
         switch (tab) {
@@ -103,7 +107,7 @@ AddressBookPage::AddressBookPage(Mode _mode, Tabs _tab, QWidget* parent) :
     case ReceivingTab:
         ui->labelExplanation->setText(tr("These are your GoByte addresses for receiving payments. It is recommended to use a new receiving address for each transaction."));
         ui->deleteAddress->setVisible(false);
-        ui->newAddress->setVisible(false);
+        ui->newAddress->setVisible(mode == Embedded);
         break;
     }
 
@@ -159,10 +163,20 @@ void AddressBookPage::setModel(AddressTableModel* _model)
 
     ui->tableView->setModel(proxyModel);
     ui->tableView->sortByColumn(0, Qt::AscendingOrder);
+    ui->tableView->horizontalHeader()->setHighlightSections(false);
+    ui->tableView->verticalHeader()->setDefaultSectionSize(32);
 
     // Set column widths
     ui->tableView->horizontalHeader()->setSectionResizeMode(AddressTableModel::Label, QHeaderView::Stretch);
     ui->tableView->horizontalHeader()->setSectionResizeMode(AddressTableModel::Address, QHeaderView::ResizeToContents);
+
+    // An address must never be cut off, but the header doesn't notice all changes of a sorted model
+    const auto fitAddresses = [this]() {
+        ui->tableView->horizontalHeader()->setSectionResizeMode(AddressTableModel::Address, QHeaderView::ResizeToContents);
+        ui->tableView->resizeColumnToContents(AddressTableModel::Address);
+    };
+    connect(proxyModel, &QAbstractItemModel::rowsInserted, this, fitAddresses, Qt::QueuedConnection);
+    connect(proxyModel, &QAbstractItemModel::layoutChanged, this, fitAddresses, Qt::QueuedConnection);
 
     connect(ui->tableView->selectionModel(), SIGNAL(selectionChanged(QItemSelection, QItemSelection)),
         this, SLOT(selectionChanged()));
@@ -208,6 +222,7 @@ void AddressBookPage::on_newAddress_clicked()
         return;
 
     if (tab == ReceivingTab) {
+        Q_EMIT requestReceivingAddress();
         return;
     }
 
@@ -268,16 +283,26 @@ void AddressBookPage::selectionChanged()
             break;
         }
         ui->copyAddress->setEnabled(true);
+        ui->editAddress->setEnabled(true);
         ui->showAddressQRCode->setEnabled(true);
     } else {
         ui->deleteAddress->setEnabled(false);
         ui->copyAddress->setEnabled(false);
+        ui->editAddress->setEnabled(false);
         ui->showAddressQRCode->setEnabled(false);
     }
 }
 
+void AddressBookPage::on_editAddress_clicked()
+{
+    onEditAction();
+}
+
 void AddressBookPage::done(int retval)
 {
+    // A part of a page can't be closed, for example with the escape key
+    if (mode == Embedded) return;
+
     QTableView* table = ui->tableView;
     if (!table->selectionModel() || !table->model())
         return;

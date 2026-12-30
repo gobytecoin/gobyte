@@ -33,7 +33,7 @@ in the <theme.css> file.
 /* do not modify! section updated by update-css-files.py
 <colors>
 
-# Used colors in general.css for commit 622c86b1d
+# Used colors in general.css for commit d3c42281f
 
 #00000000
 #222222
@@ -74,6 +74,11 @@ QTreeWidget { /* Base Text Size & Color */
 WalletFrame { /* Space between the side menu and the pages */
     padding-left: 12px;
     padding-right: 12px;
+}
+
+QFrame[card="true"] QDialog#AddressBookPage {
+    background-color: #00000000;
+    padding: 0px;
 }
 
 QFrame[card="true"] { /* A part of a page with its own background */
@@ -643,6 +648,19 @@ QPushButton[link="true"]:pressed {
     padding-left: 0px;
     padding-right: 0px;
     text-decoration: underline;
+}
+
+/******************************************************
+QPushButton - Special case, buttons to switch between the parts of a page
+******************************************************/
+
+QPushButton[segment="true"],
+QPushButton[segment="true"]:hover,
+QPushButton[segment="true"]:pressed,
+QPushButton[segment="true"]:checked {
+    background-color: red;
+    color: red;
+    border-radius: 4px;
 }
 
 /******************************************************

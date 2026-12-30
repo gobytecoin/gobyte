@@ -5,6 +5,7 @@
 #include <qt/walletview.h>
 
 #include <qt/addressbookpage.h>
+#include <qt/addressespage.h>
 #include <qt/askpassphrasedialog.h>
 #include <qt/bitcoingui.h>
 #include <qt/clientmodel.h>
@@ -93,14 +94,14 @@ WalletView::WalletView(QWidget* parent) :
     sendCoinsPage = new SendCoinsDialog();
     coinJoinCoinsPage = new SendCoinsDialog(true);
 
-    usedSendingAddressesPage = new AddressBookPage(AddressBookPage::ForEditing, AddressBookPage::SendingTab, this);
-    usedReceivingAddressesPage = new AddressBookPage(AddressBookPage::ForEditing, AddressBookPage::ReceivingTab, this);
+    addressesPage = new AddressesPage();
 
     addWidget(overviewPage);
     addWidget(transactionsPage);
     addWidget(receiveCoinsPage);
     addWidget(sendCoinsPage);
     addWidget(coinJoinCoinsPage);
+    addWidget(addressesPage);
 
     QSettings settings;
     if (settings.value("fShowMasternodesTab").toBool()) {
@@ -152,6 +153,10 @@ void WalletView::setBitcoinGUI(BitcoinGUI *gui)
         connect(sendCoinsPage, SIGNAL(coinsSent(uint256)), gui, SLOT(gotoHistoryPage()));
         connect(coinJoinCoinsPage, SIGNAL(coinsSent(uint256)), gui, SLOT(gotoHistoryPage()));
 
+        // New receiving addresses are created on the receive page
+        connect(addressesPage, SIGNAL(requestReceivingAddress()), gui, SLOT(gotoReceiveCoinsPage()));
+        connect(this, SIGNAL(showAddresses()), gui, SLOT(gotoAddressesPage()));
+
         // Receive and report messages
         connect(this, SIGNAL(message(QString,QString,unsigned int)), gui, SLOT(message(QString,QString,unsigned int)));
 
@@ -193,8 +198,7 @@ void WalletView::setWalletModel(WalletModel *_walletModel)
     receiveCoinsPage->setModel(_walletModel);
     sendCoinsPage->setModel(_walletModel);
     coinJoinCoinsPage->setModel(_walletModel);
-    usedReceivingAddressesPage->setModel(_walletModel ? _walletModel->getAddressTableModel() : nullptr);
-    usedSendingAddressesPage->setModel(_walletModel ? _walletModel->getAddressTableModel() : nullptr);
+    addressesPage->setModel(_walletModel ? _walletModel->getAddressTableModel() : nullptr);
 
     if (_walletModel)
     {
@@ -270,6 +274,11 @@ void WalletView::gotoMasternodePage()
 void WalletView::gotoReceiveCoinsPage()
 {
     setCurrentWidget(receiveCoinsPage);
+}
+
+void WalletView::gotoAddressesPage()
+{
+    setCurrentWidget(addressesPage);
 }
 
 void WalletView::gotoSendCoinsPage(QString addr)
@@ -392,7 +401,8 @@ void WalletView::usedSendingAddresses()
     if(!walletModel)
         return;
 
-    GUIUtil::bringToFront(usedSendingAddressesPage);
+    addressesPage->showTab(AddressBookPage::SendingTab);
+    Q_EMIT showAddresses();
 }
 
 void WalletView::usedReceivingAddresses()
@@ -400,7 +410,8 @@ void WalletView::usedReceivingAddresses()
     if(!walletModel)
         return;
 
-    GUIUtil::bringToFront(usedReceivingAddressesPage);
+    addressesPage->showTab(AddressBookPage::ReceivingTab);
+    Q_EMIT showAddresses();
 }
 
 void WalletView::showProgress(const QString &title, int nProgress)

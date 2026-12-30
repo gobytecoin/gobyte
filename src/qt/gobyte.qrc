@@ -27,6 +27,7 @@
         <file alias="hd_enabled">res/icons/hd_enabled.png</file>
         <file alias="fontbigger">res/icons/fontbigger.png</file>
         <file alias="fontsmaller">res/icons/fontsmaller.png</file>
+        <file alias="nav_addresses">res/icons/nav_addresses.png</file>
         <file alias="nav_coinjoin">res/icons/nav_coinjoin.png</file>
         <file alias="nav_dashboard">res/icons/nav_dashboard.png</file>
         <file alias="nav_masternodes">res/icons/nav_masternodes.png</file>

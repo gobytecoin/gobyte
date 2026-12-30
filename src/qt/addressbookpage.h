@@ -34,7 +34,8 @@ public:
 
     enum Mode {
         ForSelection, /**< Open address book to pick address */
-        ForEditing  /**< Open address book for editing */
+        ForEditing,   /**< Open address book for editing */
+        Embedded      /**< Address book as a part of a page, for editing */
     };
 
     explicit AddressBookPage(Mode mode, Tabs tab, QWidget* parent);
@@ -72,6 +73,7 @@ private Q_SLOTS:
     void on_showAddressQRCode_clicked();
     /** Export button clicked */
     void on_exportButton_clicked();
+    void on_editAddress_clicked();
 
     /** Set button states based on selected tab and selection */
     void selectionChanged();
@@ -81,6 +83,8 @@ private Q_SLOTS:
     void selectNewAddress(const QModelIndex &parent, int begin, int /*end*/);
 
 Q_SIGNALS:
+    /** A new receiving address is wanted, they are created on the receive page */
+    void requestReceivingAddress();
     void sendCoins(QString addr);
 };
 

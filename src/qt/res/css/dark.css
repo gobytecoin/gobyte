@@ -18,7 +18,7 @@ Loaded in GUIUtil::loadStyleSheet() in guitil.cpp.
 /* do not modify! section updated by update-css-files.py
 <colors>
 
-# Used colors in dark.css for commit 622c86b1d
+# Used colors in dark.css for commit d3c42281f
 
 #00000000
 #333
@@ -67,6 +67,10 @@ QLabel:disabled,
 QListView:disabled,
 QRadioButton:disabled {
     color: #585858;
+}
+
+QFrame[card="true"] QDialog#AddressBookPage {
+    background-color: #00000000;
 }
 
 QFrame[card="true"] {
@@ -477,6 +481,22 @@ QPushButton - Special case, buttons that look like a link
 
 QPushButton[link="true"],
 QPushButton[link="true"]:hover {
+    color: #c7c7c7;
+}
+
+/******************************************************
+QPushButton - Special case, buttons to switch between the parts of a page
+******************************************************/
+
+QPushButton[segment="true"],
+QPushButton[segment="true"]:hover,
+QPushButton[segment="true"]:pressed {
+    background-color: #323233;
+    color: #818181;
+}
+
+QPushButton[segment="true"]:checked {
+    background-color: #00599a;
     color: #c7c7c7;
 }
 
