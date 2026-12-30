@@ -1,0 +1,1137 @@
+/**
+Copyright (c) 2020 The Dash Core developers
+Copyright (c) 2026 The GoByte Core developers
+Distributed under the MIT/X11 software license, see the accompanying
+file COPYING or http://www.opensource.org/licenses/mit-license.php.
+
+---------------------------------------------------------------------
+
+This file contains color changes for the gobyte theme "GBX Light".
+
+NOTE: This file gets appended to the general.css while its
+getting loaded in GUIUtil::loadStyleSheet(). Thus changes made in
+general.css may become overwritten by changes in this file.
+
+Loaded in GUIUtil::loadStyleSheet() in guitil.cpp.
+**/
+
+/* do not modify! section updated by update-css-files.py
+<colors>
+
+# Used colors in gobyte-light.css for commit a57a312e1
+
+#00000000
+#0c2540
+#17548f
+#1d66af
+#1e7b4f
+#24405e
+#4b6179
+#8195aa
+#8a6100
+#9db4cc
+#c5d8ec
+#cbd9e8
+#dbe7f4
+#e4ecf5
+#eff4fa
+#f5f8fc
+#ffffff
+#ccdbe7f4
+
+</colors>
+*/
+
+/******************************************************
+Common stuff
+******************************************************/
+
+QDialog,
+QMainWindow,
+QMessageBox
+WalletFrame {
+    background-color: #eff4fa;
+}
+
+QWidget { /* override text selection background color for all text widgets */
+    selection-color: #ffffff;
+    selection-background-color: #1d66af;
+}
+
+QCheckBox,
+QLabel,
+QListView,
+QRadioButton,
+QTreeWidget { /* Base Text Size & Color */
+    color: #24405e;
+}
+
+QCheckBox:disabled,
+QLabel:disabled,
+QListView:disabled,
+QRadioButton:disabled {
+    color: #8195aa;
+}
+
+/******************************************************
+User-input widget style
+******************************************************/
+
+BitcoinAmountField,
+QAbstractSpinBox,
+QComboBox,
+QPlainTextEdit,
+QLineEdit {
+    background-color: #ffffff;
+    border-color: #9db4cc;
+    color: #0c2540;
+}
+
+BitcoinAmountField:hover:!focus,
+QAbstractSpinBox:hover:!focus,
+QComboBox:hover:!focus,
+QPlainTextEdit:hover:!focus,
+QLineEdit:hover:!focus {
+    background-color: #ffffff;
+    border-color: #8195aa;
+}
+
+
+BitcoinAmountField:focus,
+QAbstractSpinBox:focus,
+QComboBox:checked,
+QComboBox:focus,
+QPlainTextEdit:focus,
+QLineEdit:focus {
+    background-color: #ffffff;
+    border-color: #1d66af;
+}
+
+BitcoinAmountField:disabled,
+QAbstractSpinBox:disabled,
+QComboBox:disabled,
+QPlainTextEdit:disabled,
+QLineEdit:disabled {
+    background-color: #e4ecf5;
+    border-color: #9db4cc;
+    color: #8195aa;
+}
+
+QAbstractSpinBox,
+QComboBox,
+QPlainTextEdit,
+QLineEdit,
+QPushButton {
+    border-radius: 4px;
+}
+
+/******************************************************
+QAbstractSpinBox
+******************************************************/
+
+QAbstractSpinBox::up-arrow {
+    image: url(':/images/arrow_up_gobyte_light');
+}
+QAbstractSpinBox::up-arrow:hover {
+    image: url(':/images/arrow_light_up_normal');
+}
+QAbstractSpinBox::up-arrow:pressed {
+    image: url(':/images/arrow_up_gobyte_light');
+}
+QAbstractSpinBox::up-arrow:disabled {
+    image: url(':/images/arrow_light_up_hover');
+}
+QAbstractSpinBox::down-arrow {
+    image: url(':/images/arrow_down_gobyte_light');
+}
+QAbstractSpinBox::down-arrow:hover {
+    image: url(':/images/arrow_light_down_normal');
+}
+QAbstractSpinBox::down-arrow:pressed {
+    image: url(':/images/arrow_down_gobyte_light');
+}
+QAbstractSpinBox::down-arrow:disabled {
+    image: url(':/images/arrow_light_down_hover');
+}
+
+/******************************************************
+QCalendarWidget
+******************************************************/
+
+QCalendarWidget,
+#qt_calendar_calendarview,
+#qt_calendar_navigationbar,
+#qt_calendar_prevmonth,
+#qt_calendar_nextmonth,
+#qt_calendar_monthbutton,
+#qt_calendar_yearbutton {
+    background-color: #ffffff;
+}
+
+#qt_calendar_calendarview,
+#qt_calendar_navigationbar,
+#qt_calendar_prevmonth,
+#qt_calendar_nextmonth,
+#qt_calendar_monthbutton,
+#qt_calendar_yearbutton {
+    border-color: #cbd9e8;
+}
+
+#qt_calendar_prevmonth:hover,
+#qt_calendar_nextmonth:hover,
+#qt_calendar_monthbutton:hover,
+#qt_calendar_yearbutton:hover {
+    background-color: #ffffff;
+}
+
+#qt_calendar_prevmonth {
+    qproperty-icon: url(':/images/arrow_left_gobyte_light');
+}
+#qt_calendar_nextmonth {
+    qproperty-icon: url(':/images/arrow_right_gobyte_light');
+}
+
+QCalendarWidget QToolButton {
+    color: #24405e;
+}
+
+QCalendarWidget QWidget {
+    alternate-background-color: #c5d8ec;
+}
+
+QCalendarWidget QAbstractItemView:enabled {
+    color: #24405e;
+    selection-background-color: #dbe7f4;
+    selection-color: #24405e;
+}
+
+QCalendarWidget QAbstractItemView:disabled {
+    color: #4b6179;
+}
+
+/******************************************************
+QCheckBox
+******************************************************/
+
+QCheckBox::indicator:unchecked,
+QCheckBox::indicator:unchecked:pressed {
+    image: url(':/images/checkbox_normal_gobyte_light');
+}
+QCheckBox::indicator:checked,
+QCheckBox::indicator:checked:pressed {
+    image: url(':/images/checkbox_checked_gobyte_light');
+}
+QCheckBox::indicator:indeterminate,
+QCheckBox::indicator:indeterminate:pressed {
+    image: url(':/images/checkbox_partly_checked_gobyte_light');
+}
+QCheckBox::indicator:hover:!pressed:unchecked {
+    image: url(':/images/checkbox_normal_hover_gobyte_light');
+}
+QCheckBox::indicator:unchecked:disabled {
+    image: url(':/images/checkbox_normal_disabled_dark');
+}
+QCheckBox::indicator:checked:!pressed:hover {
+    image: url(':/images/checkbox_checked_hover_gobyte_light');
+}
+QCheckBox::indicator:checked:disabled {
+    image: url(':/images/checkbox_checked_disabled_dark');
+}
+QCheckBox::indicator:indeterminate:hover {
+    image: url(':/images/checkbox_partly_checked_hover_gobyte_light');
+}
+QCheckBox::indicator:indeterminate:disabled {
+    image: url(':/images/checkbox_partly_checked_disabled_dark');
+}
+
+/******************************************************
+QComboBox
+******************************************************/
+
+QComboBox QListView {
+    background-color: #ffffff;
+}
+
+QComboBox::item {
+    color: #24405e;
+}
+
+QComboBox::item:alternate {
+    background-color: #dbe7f4;
+}
+
+QComboBox::item:selected {
+    background-color: #c5d8ec;
+    color: #24405e;
+}
+
+QComboBox::down-arrow {
+    image: url(':/images/arrow_down_gobyte_light') 0 0 0 0 stretch stretch;
+}
+QComboBox::down-arrow:hover {
+    image: url(':/images/arrow_light_down_normal') 0 0 0 0 stretch stretch;
+}
+QComboBox::down-arrow:pressed {
+    image: url(':/images/arrow_down_gobyte_light') 0 0 0 0 stretch stretch;
+}
+QComboBox::down-arrow:disabled {
+    image: url(':/images/arrow_light_down_hover') 0 0 0 0 stretch stretch;
+}
+
+/******************************************************
+QGroupBox
+******************************************************/
+
+QGroupBox {
+    background-color: #ffffff;
+    color: #24405e;
+    font-size: 16px;
+}
+
+/******************************************************
+QHeaderView
+******************************************************/
+
+QHeaderView::section { /* Table Header Sections */
+    background-color: #e4ecf5;
+    color: #4b6179;
+}
+
+QHeaderView::section:hover { /* Table Header Sections */
+    background-color: #dbe7f4;
+    color: #0c2540;
+}
+
+QHeaderView::down-arrow {
+    image: url(':/images/arrow_down_gobyte_light');
+}
+
+QHeaderView::up-arrow {
+    image: url(':/images/arrow_up_gobyte_light');
+}
+
+/******************************************************
+QLineEdit / QValidatedLineEdit / QPlainTextEdit
+******************************************************/
+
+/***** No gobyte-light.css specific coloring here yet *****/
+
+/******************************************************
+QMenu
+******************************************************/
+
+QMenu {
+    background-color: #ffffff;
+    border-color: #cbd9e8;
+}
+
+QMenu::item {
+    color: #24405e;
+}
+QMenu::item:selected:!disabled {
+    background-color: #c5d8ec;
+    color: #24405e;
+}
+QMenu::item:disabled {
+    color: #8195aa;
+}
+
+QMenu::separator {
+    background-color: #c5d8ec;
+}
+
+/******************************************************
+QMenuBar
+******************************************************/
+
+QMenuBar {
+    background-color: #ffffff;
+    color: #24405e;
+    border-bottom: 1px solid;
+    border-color: #cbd9e8;
+}
+
+QMenu::item {
+    color: #24405e;
+}
+
+QMenuBar::item:selected {
+    background-color: #c5d8ec;
+    color: #24405e;
+}
+
+/******************************************************
+QProgressBar
+******************************************************/
+
+QProgressBar {
+    background-color: #cbd9e8;
+    color: #00000000;
+}
+
+QProgressBar::chunk {
+    background-color: #1d66af;
+}
+
+/******************************************************
+QProgressDialog
+******************************************************/
+
+.QProgressDialog {
+    background-color: #dbe7f4;
+    color: #24405e;
+}
+
+/******************************************************
+QPushButton
+******************************************************/
+
+QPushButton {
+    background-color: #1d66af;
+    color: #ffffff;
+}
+
+QPushButton:hover {
+    background-color: #17548f;
+}
+
+QPushButton:focus {
+    border: none;
+    outline: none;
+}
+
+QPushButton:pressed {
+    background-color: #1d66af;
+}
+
+QPushButton:disabled {
+    background-color: #e4ecf5;
+    border-color: #9db4cc;
+    color: #8195aa;
+}
+
+/******************************************************
+QPushButton - Special case, light buttons
+******************************************************/
+
+QWidget#AddressBookPage QPushButton#newAddress,
+QWidget#AddressBookPage QPushButton#copyAddress,
+QWidget#AddressBookPage QPushButton#showAddressQRCode,
+QWidget#AddressBookPage QPushButton#deleteAddress,
+QDialog#OpenURIDialog QPushButton#selectFileButton,
+QDialog#OptionsDialog QPushButton#resetButton,
+QDialog#SendCoinsDialog .QPushButton#addButton,
+QDialog#SendCoinsDialog .QPushButton#clearButton,
+QWidget#ReceiveCoinsDialog .QFrame#frame QPushButton#removeRequestButton,
+QWidget#ReceiveCoinsDialog .QFrame#frame2 QPushButton#clearButton,
+QWidget#ReceiveCoinsDialog .QFrame#frame QPushButton#showRequestButton,
+QDialog#SignVerifyMessageDialog QPushButton#clearButton_SM,
+QDialog#SignVerifyMessageDialog QPushButton#clearButton_VM {
+    background-color: #dbe7f4;
+    color: #1d66af;
+}
+
+QWidget#AddressBookPage QPushButton#newAddress:hover,
+QWidget#AddressBookPage QPushButton#copyAddress:hover,
+QWidget#AddressBookPage QPushButton#showAddressQRCode:hover,
+QWidget#AddressBookPage QPushButton#deleteAddress:hover,
+QDialog#OpenURIDialog QPushButton#selectFileButton:hover,
+QDialog#OptionsDialog QPushButton#resetButton:hover,
+QDialog#SendCoinsDialog .QPushButton#addButton:hover,
+QDialog#SendCoinsDialog .QPushButton#clearButton:hover,
+QWidget#ReceiveCoinsDialog .QFrame#frame QPushButton#removeRequestButton:hover,
+QWidget#ReceiveCoinsDialog .QFrame#frame2 QPushButton#clearButton:hover,
+QWidget#ReceiveCoinsDialog .QFrame#frame QPushButton#showRequestButton:hover,
+QDialog#SignVerifyMessageDialog QPushButton#clearButton_SM:hover,
+QDialog#SignVerifyMessageDialog QPushButton#clearButton_VM:hover {
+    background-color: #c5d8ec;
+    color: #0c2540;
+}
+
+QWidget#AddressBookPage QPushButton#newAddress:pressed,
+QWidget#AddressBookPage QPushButton#copyAddress:pressed,
+QWidget#AddressBookPage QPushButton#showAddressQRCode:pressed,
+QWidget#AddressBookPage QPushButton#deleteAddress:pressed,
+QDialog#OpenURIDialog QPushButton#selectFileButton:pressed,
+QDialog#OptionsDialog QPushButton#resetButton:pressed,
+QDialog#SendCoinsDialog .QPushButton#addButton:pressed,
+QDialog#SendCoinsDialog .QPushButton#clearButton:pressed,
+QWidget#ReceiveCoinsDialog .QFrame#frame QPushButton#removeRequestButton:pressed,
+QWidget#ReceiveCoinsDialog .QFrame#frame2 QPushButton#clearButton:pressed,
+QWidget#ReceiveCoinsDialog .QFrame#frame QPushButton#showRequestButton:pressed,
+QDialog#SignVerifyMessageDialog QPushButton#clearButton_SM:pressed,
+QDialog#SignVerifyMessageDialog QPushButton#clearButton_VM:pressed {
+    background-color: #dbe7f4;
+    color: #1d66af;
+}
+
+QWidget#AddressBookPage QPushButton#newAddress:disabled,
+QWidget#AddressBookPage QPushButton#copyAddress:disabled,
+QWidget#AddressBookPage QPushButton#showAddressQRCode:disabled,
+QWidget#AddressBookPage QPushButton#deleteAddress:disabled,
+QDialog#OpenURIDialog QPushButton#selectFileButton:disabled,
+QDialog#OptionsDialog QPushButton#resetButton:disabled,
+QDialog#SendCoinsDialog .QPushButton#addButton:disabled,
+QDialog#SendCoinsDialog .QPushButton#clearButton:disabled,
+QWidget#ReceiveCoinsDialog .QFrame#frame QPushButton#removeRequestButton:disabled,
+QWidget#ReceiveCoinsDialog .QFrame#frame2 QPushButton#clearButton:disabled,
+QWidget#ReceiveCoinsDialog .QFrame#frame QPushButton#showRequestButton:disabled,
+QDialog#SignVerifyMessageDialog QPushButton#clearButton_SM:disabled,
+QDialog#SignVerifyMessageDialog QPushButton#clearButton_VM:disabled {
+    background-color: #e4ecf5;
+    border-color: #9db4cc;
+    color: #8195aa;
+}
+
+/******************************************************
+QPushButton - Special case, buttons that look like a link
+******************************************************/
+
+QPushButton[link="true"] {
+    color: #1d66af;
+}
+
+QPushButton[link="true"]:hover {
+    color: #0c2540;
+}
+
+/******************************************************
+QPushButton - Special case, tabbar replacement buttons
+******************************************************/
+
+/* Debug window buttons */
+#btnInfo,
+#btnConsole,
+#btnNetTraffic,
+#btnPeers,
+#btnRepair,
+/* Options dialog buttons */
+#btnMain,
+#btnWallet,
+#btnCoinJoin,
+#btnNetwork,
+#btnDisplay,
+#btnAppearance,
+/* Sign/Verify dialog buttons */
+#btnSignMessage,
+#btnVerifyMessage {
+    border-color: #cbd9e8;
+    color: #4b6179;
+}
+
+/* Debug window buttons */
+#btnInfo:hover:checked,
+#btnConsole:hover:checked,
+#btnNetTraffic:hover:checked,
+#btnPeers:hover:checked,
+#btnRepair:hover:checked,
+/* Options dialog buttons */
+#btnMain:hover:checked,
+#btnWallet:hover:checked,
+#btnCoinJoin:hover:checked,
+#btnNetwork:hover:checked,
+#btnDisplay:hover:checked,
+#btnAppearance:hover:checked,
+/* Sign/Verify dialog buttons */
+#btnSignMessage:hover:checked,
+#btnVerifyMessage:hover:checked {
+    border-color: #1d66af;
+    color: #0c2540;
+}
+
+/* Debug window buttons */
+#btnInfo:hover:!checked,
+#btnConsole:hover:!checked,
+#btnNetTraffic:hover:!checked,
+#btnPeers:hover:!checked,
+#btnRepair:hover:!checked,
+/* Options dialog buttons */
+#btnMain:hover:!checked,
+#btnWallet:hover:!checked,
+#btnCoinJoin:hover:!checked,
+#btnNetwork:hover:!checked,
+#btnDisplay:hover:!checked,
+#btnAppearance:hover:!checked,
+/* Sign/Verify dialog buttons */
+#btnSignMessage:hover:!checked,
+#btnVerifyMessage:hover:!checked {
+    border-color: #9db4cc;
+    color: #24405e;
+}
+
+/* Debug window buttons */
+#btnInfo:checked,
+#btnConsole:checked,
+#btnNetTraffic:checked,
+#btnPeers:checked,
+#btnRepair:checked,
+/* Options dialog buttons */
+#btnMain:checked,
+#btnWallet:checked,
+#btnCoinJoin:checked,
+#btnNetwork:checked,
+#btnDisplay:checked,
+#btnAppearance:checked,
+/* Sign/Verify dialog buttons */
+#btnSignMessage:checked,
+#btnVerifyMessage:checked {
+    border-color: #1d66af;
+    color: #0c2540;
+}
+
+/******************************************************
+QRadioButton
+******************************************************/
+
+QRadioButton::indicator:unchecked,
+QRadioButton::indicator:unchecked:pressed {
+    image: url(':/images/radio_normal_gobyte_light');
+}
+QRadioButton::indicator:checked,
+QRadioButton::indicator:checked:pressed {
+    image: url(':/images/radio_checked_gobyte_light');
+}
+QRadioButton::indicator:hover:!pressed:unchecked {
+    image: url(':/images/radio_normal_hover_gobyte_light');
+}
+QRadioButton::indicator:checked:hover:!pressed {
+    image: url(':/images/radio_checked_hover_gobyte_light');
+}
+QRadioButton::indicator:checked:disabled {
+    image: url(':/images/radio_checked_disabled_dark');
+}
+QRadioButton::indicator:unchecked:disabled {
+    image: url(':/images/radio_normal_disabled_dark');
+}
+
+/******************************************************
+QScrollArea
+******************************************************/
+
+/***** No gobyte-light.css specific coloring here yet *****/
+
+/******************************************************
+QScrollBar
+******************************************************/
+
+/* Do NOT apply any styles to QScrollBar here,
+* it's OS dependent and should be handled via platform specific code at the
+* end of the file.
+*/
+
+/******************************************************
+QSlider
+******************************************************/
+
+QSlider::handle:horizontal {
+	background-color: #1d66af;
+}
+QSlider::handle:horizontal:hover {
+	background-color: #17548f;
+}
+QSlider::sub-page:horizontal {
+	background-color: #cbd9e8;
+}
+QSlider::add-page:horizontal {
+	background-color: #cbd9e8;
+}
+
+/******************************************************
+QStatusBar
+******************************************************/
+
+QStatusBar {
+    background-color: #eff4fa;
+    color: #24405e;
+    border-top: 1px solid #cbd9e8;
+}
+
+QStatusBar QLabel {
+    color: #4b6179;
+}
+
+QStatusBar QLabel#labelSynced {
+    color: #1e7b4f;
+}
+
+/******************************************************
+QTableView
+******************************************************/
+
+.QTableView { /* Table - has to be selected as a class otherwise it throws off QCalendarWidget */
+    background-color: #ffffff;
+    border-color: #cbd9e8;
+}
+
+QTableView::item { /* Table Item */
+    background-color: #ffffff;
+    border-color: #cbd9e8;
+}
+
+QTableView::item:selected { /* Table Item Selected */
+    background-color: #ffffff;
+    color: #24405e;
+}
+
+/******************************************************
+QTableWidget
+******************************************************/
+
+.QTableWidget {
+    background-color: #ffffff;
+    border-color: #cbd9e8;
+    color: #24405e;
+}
+
+/******************************************************
+QTabWidget
+******************************************************/
+
+/***** No gobyte-light.css specific coloring here yet *****/
+
+/******************************************************
+QTextEdit
+******************************************************/
+
+QTextEdit {
+    background-color: #ffffff;
+    border-color: #cbd9e8;
+    color: #24405e;
+}
+
+/******************************************************
+QToolBar / QToolButton
+******************************************************/
+
+QToolBar {
+    background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
+        stop: 0 #ffffff,
+        stop: 1 #dbe7f4);
+}
+
+QToolBar > QToolButton {
+    background-color: #00000000;
+    color: #24405e;
+}
+
+QToolBar > QToolButton:hover:!checked {
+    background-color: #ffffff;
+    color: #0c2540;
+}
+
+QToolBar > QToolButton:checked {
+    background-color: #dbe7f4;
+    color: #0c2540;
+}
+
+QToolBar > QToolButton:disabled {
+    color: #8195aa;
+}
+
+QLabel#labelSideBarBalance {
+    color: #1d66af;
+}
+
+QLabel#labelSideBarBalanceInfo {
+    color: #4b6179;
+}
+
+QToolBar QLabel#lblToolbarLogo {
+    image: url(':/images/gobyte_logo_toolbar_blue');
+}
+
+/******************************************************
+QToolTip
+******************************************************/
+
+QToolTip {
+    background-color: #ffffff;
+    border-color: #cbd9e8;
+    color: #24405e;
+}
+
+/******************************************************
+QTreeWidget
+******************************************************/
+
+QTreeWidget {
+    alternate-background-color: #ffffff;
+    background-color: #ffffff;
+    border-color: #cbd9e8;
+}
+QTreeWidget::branch::closed:has-children {
+    image: url(':/images/arrow_right_gobyte_light');
+}
+QTreeWidget::branch::closed:has-children:hover {
+    image: url(':/images/arrow_light_right_normal');
+}
+QTreeWidget::branch::open {
+    image: url(':/images/arrow_down_gobyte_light');
+}
+QTreeWidget::branch::open:hover {
+    image: url(':/images/arrow_light_down_normal');
+}
+QTreeWidget::indicator:unchecked,
+QTreeWidget::indicator:unchecked:pressed {
+    image: url(':/images/checkbox_normal_gobyte_light');
+}
+QTreeWidget::indicator:checked,
+QTreeWidget::indicator:checked:pressed {
+    image: url(':/images/checkbox_checked_gobyte_light');
+}
+QTreeWidget::indicator:indeterminate,
+QTreeWidget::indicator:indeterminate:pressed {
+    image: url(':/images/checkbox_partly_checked_gobyte_light');
+}
+QTreeWidget::indicator:hover:!pressed:unchecked {
+    image: url(':/images/checkbox_normal_hover_gobyte_light');
+}
+QTreeWidget::indicator:unchecked:disabled {
+    image: url(':/images/checkbox_normal_disabled_dark');
+}
+QTreeWidget::indicator:checked:!pressed:hover {
+    image: url(':/images/checkbox_checked_hover_gobyte_light');
+}
+QTreeWidget::indicator:checked:disabled {
+    image: url(':/images/checkbox_checked_disabled_dark');
+}
+QTreeWidget::indicator:indeterminate:!pressed:hover {
+    image: url(':/images/checkbox_partly_checked_hover_gobyte_light');
+}
+QTreeWidget::indicator:indeterminate:disabled {
+    image: url(':/images/checkbox_partly_checked_disabled_dark');
+}
+
+/******************************************************
+QWidget
+******************************************************/
+
+/***** No gobyte-light.css specific coloring here yet *****/
+
+
+/******************************************************
+*******************************************************
+STYLING OF SPECIFIC CUSTOM UI PARTS
+
+Below each section should be for a specific UI class/file
+not only Qt standard elements
+*******************************************************
+******************************************************/
+
+/******************************************************
+AboutDialog
+******************************************************/
+
+/***** No gobyte-light.css specific coloring here yet *****/
+
+/******************************************************
+AddressBookPage
+******************************************************/
+
+AddressBookPage QTableView {
+    color: #24405e;
+}
+
+/******************************************************
+AppearanceSetup
+******************************************************/
+
+QDialog#AppearanceSetup > QFrame {
+    border-color: #cbd9e8;
+}
+
+/******************************************************
+AppearanceWidget
+******************************************************/
+
+/***** No gobyte-light.css specific coloring here yet *****/
+
+/******************************************************
+AskPassphraseDialog
+******************************************************/
+
+/***** No gobyte-light.css specific coloring here yet *****/
+
+/******************************************************
+CoinControlDialog
+******************************************************/
+
+QDialog#CoinControlDialog .CoinControlTreeWidget#treeWidget::item {
+    border-color: #cbd9e8;
+}
+
+QDialog#CoinControlDialog .CoinControlTreeWidget#treeWidget::item:selected,
+QDialog#CoinControlDialog .CoinControlTreeWidget#treeWidget::item:checked,
+QDialog#CoinControlDialog .CoinControlTreeWidget#treeWidget::branch:selected,
+QDialog#CoinControlDialog .CoinControlTreeWidget#treeWidget::branch:checked  {
+    background-color: #ffffff;
+    color: #24405e;
+}
+
+/******************************************************
+EditAddressDialog
+******************************************************/
+
+/***** No gobyte-light.css specific coloring here yet *****/
+
+/******************************************************
+HelpMessageDialog
+******************************************************/
+
+HelpMessageDialog QWidget#scrollAreaWidgetContents {
+    background-color: #ffffff;
+    border-color: #cbd9e8;
+}
+
+/******************************************************
+MasternodeList
+******************************************************/
+
+/***** No gobyte-light.css specific coloring here yet *****/
+
+/******************************************************
+ModalOverlay
+******************************************************/
+
+QWidget#bgWidget { /* The frame overlaying the overview-page */
+    background-color: #ccdbe7f4;
+    color: #8195aa;
+}
+
+QWidget#contentWidget { /* The actual content with the text/buttons/etc... */
+    background-color: #dbe7f4;
+    border-color: #9db4cc;
+}
+
+/******************************************************
+OpenURIDialog
+******************************************************/
+
+/***** No gobyte-light.css specific coloring here yet *****/
+
+/******************************************************
+OptionsDialog
+******************************************************/
+
+QDialog#OptionsDialog #line,
+QDialog#OptionsDialog #frame {
+    border-color: #cbd9e8;
+}
+
+/******************************************************
+OverviewPage
+******************************************************/
+
+QWidget#OverviewPage QFrame#frameBalance,
+QWidget#OverviewPage QFrame#frameMasternodes,
+QWidget#OverviewPage QFrame#frameCoinJoin,
+QWidget#OverviewPage QFrame#frameTransactions {
+    background-color: #ffffff;
+}
+
+QWidget#OverviewPage QLabel#labelTitle,
+QWidget#OverviewPage QLabel#label_5,
+QWidget#OverviewPage QLabel#label_4,
+QWidget#OverviewPage QLabel#labelCoinJoinHeader {
+    color: #0c2540;
+}
+
+QWidget#OverviewPage QLabel#labelWalletStatus,
+QWidget#OverviewPage QLabel#labelCoinJoinSyncStatus,
+QWidget#OverviewPage QLabel#labelTransactionsStatus {
+    color: #8a6100;
+}
+
+QWidget#OverviewPage QTableView#listTransactions {
+    alternate-background-color: #f5f8fc;
+}
+
+/******************************************************
+ReceiveCoinsDialog
+******************************************************/
+
+ReceiveCoinsDialog QTableView {
+    color: #24405e;
+}
+
+/******************************************************
+RPCConsole
+******************************************************/
+
+QWidget#RPCConsole { /* RPC Console Dialog Box */
+    background-color: #eff4fa;
+}
+
+RPCConsole QTableView {
+    color: #24405e;
+}
+
+#rpcAutoCompleter {
+    background-color: #ffffff;
+    border-color: #cbd9e8;
+}
+
+#rpcAutoCompleter::item {
+    color: #24405e;
+}
+
+#rpcAutoCompleter::item:selected {
+    background-color: #dbe7f4;
+    color: #24405e;
+}
+
+/******************************************************
+SendCoinsDialog
+******************************************************/
+
+QDialog#SendCoinsDialog .QFrame#frameCoinControl,
+QDialog#SendCoinsDialog #scrollArea {
+    border-color: #ffffff;
+}
+
+/******************************************************
+SendCoinsEntry
+******************************************************/
+
+/***** No gobyte-light.css specific coloring here yet *****/
+
+/******************************************************
+SignVerifyMessageDialog
+******************************************************/
+
+/***** No gobyte-light.css specific coloring here yet *****/
+
+/******************************************************
+ShutdownWindow
+******************************************************/
+
+QWidget#ShutdownWindow {
+    background-color: #eff4fa;
+}
+
+/******************************************************
+TransactionView
+******************************************************/
+
+/***** No gobyte-light.css specific coloring here yet *****/
+
+
+/******************************************************
+*******************************************************
+STYLING OF OS SPECIFIC UI PARTS
+
+NOTE: GUIUtil::loadStyleSheet treats css code between <os="<os_list>"> and </os>
+different. It will only become added for operating systems provided in the list
+of the sections start tag.
+
+There may be multiple entries per section. Possible entries:
+
+- macosx
+- windows
+- other
+
+<os_list> must be a combination of the three options above separated by
+comma like in "windows,macosx".
+
+Its ok to have multiple <os="...">...</os> sections in a file with
+arbitrary OS combinations. They will all become added to the end of the
+file though. Means even putting an <os> section in the top of the file
+would become appended to the end of the file during loading which should
+be kept in mind when adding sections to avoid unexpected overwriting.
+*******************************************************
+******************************************************/
+
+<os="windows,other">
+
+/******************************************************
+QScrollBar
+******************************************************/
+
+QScrollBar::add-page,
+QScrollBar::sub-page {
+    background-color: #ffffff;
+}
+QScrollBar::handle:vertical,
+QScrollBar::handle:horizontal {
+    background-color: #dbe7f4;
+}
+QScrollBar:handle:horizontal:hover,
+QScrollBar:handle:vertical:hover {
+    background-color: #c5d8ec;
+}
+QScrollBar:handle:horizontal:pressed,
+QScrollBar:handle:vertical:pressed {
+    background-color: #dbe7f4;
+}
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical,
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal {
+    background-color: #c5d8ec;
+}
+QScrollBar::add-line:vertical:hover,
+QScrollBar::sub-line:vertical:hover,
+QScrollBar::add-line:horizontal:hover,
+QScrollBar::sub-line:horizontal:hover {
+    background-color: #dbe7f4;
+}
+QScrollBar::add-line:vertical:pressed,
+QScrollBar::sub-line:vertical:pressed,
+QScrollBar::add-line:horizontal:pressed,
+QScrollBar::sub-line:horizontal:pressed {
+    background-color: #ffffff;
+}
+
+QScrollBar:up-arrow {
+    image: url(':/images/arrow_up_gobyte_light');
+}
+QScrollBar:up-arrow:hover {
+    image: url(':/images/arrow_light_up_normal');
+}
+QScrollBar:up-arrow:pressed {
+    image: url(':/images/arrow_up_gobyte_light');
+}
+QScrollBar:up-arrow:disabled {
+    image: url(':/images/arrow_light_up_hover');
+}
+
+QScrollBar:down-arrow {
+    image: url(':/images/arrow_down_gobyte_light');
+}
+QScrollBar:down-arrow:hover {
+    image: url(':/images/arrow_light_down_normal');
+}
+QScrollBar:down-arrow:pressed {
+    image: url(':/images/arrow_down_gobyte_light');
+}
+QScrollBar:down-arrow:disabled {
+    image: url(':/images/arrow_light_down_hover');
+}
+
+QScrollBar:left-arrow {
+    image: url(':/images/arrow_left_gobyte_light');
+}
+QScrollBar:left-arrow:hover {
+    image: url(':/images/arrow_light_left_normal');
+}
+QScrollBar:left-arrow:pressed {
+    image: url(':/images/arrow_left_gobyte_light');
+}
+QScrollBar:left-arrow:disabled {
+    image: url(':/images/arrow_light_left_hover');
+}
+
+QScrollBar:right-arrow {
+    image: url(':/images/arrow_right_gobyte_light');
+}
+QScrollBar:right-arrow:hover {
+    image: url(':/images/arrow_light_right_normal');
+}
+QScrollBar:right-arrow:pressed {
+    image: url(':/images/arrow_right_gobyte_light');
+}
+QScrollBar:right-arrow:disabled {
+    image: url(':/images/arrow_light_right_hover');
+}
+
+</os>

@@ -281,6 +281,34 @@ BITCOIN_QT_CPP += $(BITCOIN_QT_WALLET_CPP)
 endif
 
 RES_IMAGES = \
+  qt/res/images/arrow_down_gobyte_dark.png \
+  qt/res/images/arrow_down_gobyte_light.png \
+  qt/res/images/arrow_left_gobyte_dark.png \
+  qt/res/images/arrow_left_gobyte_light.png \
+  qt/res/images/arrow_right_gobyte_dark.png \
+  qt/res/images/arrow_right_gobyte_light.png \
+  qt/res/images/arrow_up_gobyte_dark.png \
+  qt/res/images/arrow_up_gobyte_light.png \
+  qt/res/images/checkbox_checked_gobyte_dark.png \
+  qt/res/images/checkbox_checked_gobyte_light.png \
+  qt/res/images/checkbox_checked_hover_gobyte_dark.png \
+  qt/res/images/checkbox_checked_hover_gobyte_light.png \
+  qt/res/images/checkbox_normal_gobyte_dark.png \
+  qt/res/images/checkbox_normal_gobyte_light.png \
+  qt/res/images/checkbox_normal_hover_gobyte_dark.png \
+  qt/res/images/checkbox_normal_hover_gobyte_light.png \
+  qt/res/images/checkbox_partly_checked_gobyte_dark.png \
+  qt/res/images/checkbox_partly_checked_gobyte_light.png \
+  qt/res/images/checkbox_partly_checked_hover_gobyte_dark.png \
+  qt/res/images/checkbox_partly_checked_hover_gobyte_light.png \
+  qt/res/images/radio_checked_gobyte_dark.png \
+  qt/res/images/radio_checked_gobyte_light.png \
+  qt/res/images/radio_checked_hover_gobyte_dark.png \
+  qt/res/images/radio_checked_hover_gobyte_light.png \
+  qt/res/images/radio_normal_gobyte_dark.png \
+  qt/res/images/radio_normal_gobyte_light.png \
+  qt/res/images/radio_normal_hover_gobyte_dark.png \
+  qt/res/images/radio_normal_hover_gobyte_light.png \
   qt/res/images/arrow_down_dark.png \
   qt/res/images/arrow_down_light.png \
   qt/res/images/arrow_left_dark.png \
@@ -334,6 +362,8 @@ RES_IMAGES = \
 RES_CSS = \
   qt/res/css/dark.css \
   qt/res/css/general.css \
+  qt/res/css/gobyte-dark.css \
+  qt/res/css/gobyte-light.css \
   qt/res/css/light.css \
   qt/res/css/traditional.css
 

@@ -733,10 +733,8 @@ void OptionsModel::checkAndMigrate()
     }
 
     // Make sure there is a valid theme set in the options.
-    QString strActiveTheme = settings.value("theme", GUIUtil::getDefaultTheme()).toString();
-    if (!GUIUtil::isValidTheme(strActiveTheme)) {
-        settings.setValue("theme", GUIUtil::getDefaultTheme());
-    }
+    // This also renames the themes "Dark" and "Light" of older versions to "Default Dark" and "Default Light".
+    settings.setValue("theme", GUIUtil::getActiveTheme());
 
     // begin PrivateSend -> CoinJoin migration
     if (settings.contains("nPrivateSendRounds") && !settings.contains("nCoinJoinRounds")) {
