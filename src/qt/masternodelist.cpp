@@ -67,13 +67,13 @@ MasternodeList::MasternodeList(QWidget* parent) :
                      }, GUIUtil::FontWeight::Bold, 14);
     GUIUtil::setFont({ui->label_filter_2}, GUIUtil::FontWeight::Normal, 15);
 
-    int columnNameWidth = 110;
-    int columnAddressWidth = 190;
+    int columnNameWidth = 100;
+    int columnAddressWidth = 220;
     int columnStatusWidth = 130;
     int columnPoSeScoreWidth = 110;
     int columnRegisteredWidth = 110;
     int columnLastPaidWidth = 100;
-    int columnNextPaymentWidth = 130;
+    int columnNextPaymentWidth = 140;
     int columnPayeeWidth = 130;
     int columnOperatorRewardWidth = 130;
     int columnCollateralWidth = 130;

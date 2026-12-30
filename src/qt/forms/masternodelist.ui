@@ -287,9 +287,9 @@
      <property name="card" stdset="0">
       <bool>true</bool>
      </property>
-     <layout class="QHBoxLayout" name="detailsLayout" stretch="1,0,0,0">
+     <layout class="QVBoxLayout" name="detailsLayout">
       <property name="spacing">
-       <number>10</number>
+       <number>8</number>
       </property>
       <property name="leftMargin">
        <number>24</number>
@@ -304,70 +304,83 @@
        <number>16</number>
       </property>
       <item>
-       <layout class="QVBoxLayout" name="detailsTextLayout">
+       <widget class="QLabel" name="labelDetailsTitle">
+        <property name="heading" stdset="0">
+         <string>card</string>
+        </property>
+        <property name="text">
+         <string />
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="labelDetailsText">
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+        <property name="textInteractionFlags">
+         <set>Qt::TextSelectableByMouse</set>
+        </property>
+        <property name="text">
+         <string />
+        </property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="detailsButtonsLayout">
         <property name="spacing">
-         <number>6</number>
+         <number>10</number>
         </property>
         <item>
-         <widget class="QLabel" name="labelDetailsTitle">
-          <property name="heading" stdset="0">
-           <string>card</string>
+         <widget class="QPushButton" name="buttonCopyProTxHash">
+          <property name="secondary" stdset="0">
+           <bool>true</bool>
           </property>
           <property name="text">
-           <string />
+           <string>Copy ProTx Hash</string>
+          </property>
+          <property name="autoDefault">
+           <bool>false</bool>
           </property>
          </widget>
         </item>
         <item>
-         <widget class="QLabel" name="labelDetailsText">
-          <property name="wordWrap">
+         <widget class="QPushButton" name="buttonCopyCollateral">
+          <property name="secondary" stdset="0">
            <bool>true</bool>
           </property>
-          <property name="textInteractionFlags">
-           <set>Qt::TextSelectableByMouse</set>
-          </property>
           <property name="text">
-           <string />
+           <string>Copy Collateral Outpoint</string>
+          </property>
+          <property name="autoDefault">
+           <bool>false</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="detailsSpacer">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>20</width>
+            <height>0</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+        <item>
+         <widget class="QPushButton" name="buttonDetails">
+          <property name="text">
+           <string>Details</string>
+          </property>
+          <property name="autoDefault">
+           <bool>false</bool>
           </property>
          </widget>
         </item>
        </layout>
-      </item>
-      <item>
-       <widget class="QPushButton" name="buttonCopyProTxHash">
-        <property name="secondary" stdset="0">
-         <bool>true</bool>
-        </property>
-        <property name="text">
-         <string>Copy ProTx Hash</string>
-        </property>
-        <property name="autoDefault">
-         <bool>false</bool>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QPushButton" name="buttonCopyCollateral">
-        <property name="secondary" stdset="0">
-         <bool>true</bool>
-        </property>
-        <property name="text">
-         <string>Copy Collateral Outpoint</string>
-        </property>
-        <property name="autoDefault">
-         <bool>false</bool>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QPushButton" name="buttonDetails">
-        <property name="text">
-         <string>Details</string>
-        </property>
-        <property name="autoDefault">
-         <bool>false</bool>
-        </property>
-       </widget>
       </item>
      </layout>
     </widget>
