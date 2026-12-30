@@ -15,8 +15,8 @@ class PaymentServerTests : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
-    void paymentServerTests();
     void paymentRequestsAreRefused();
+    void storedPaymentRequestsAreKept();
 };
 
 // Dummy class to receive paymentserver signals.

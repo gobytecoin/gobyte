@@ -24,8 +24,6 @@
 #include <QObject>
 #include <QTest>
 
-#include <openssl/ssl.h>
-
 #if defined(QT_STATICPLUGIN)
 #include <QtPlugin>
 #if defined(QT_QPA_PLATFORM_MINIMAL)
@@ -70,8 +68,6 @@ int main(int argc, char* argv[])
     QApplication app(argc, argv);
     app.setApplicationName("GoByte-Qt-test");
     Q_INIT_RESOURCE(gobyte); // style sheets and images
-
-    SSL_library_init();
 
     URITests test1;
     if (QTest::qExec(&test1) != 0) {
