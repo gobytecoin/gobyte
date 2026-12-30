@@ -76,7 +76,10 @@ QT_MOC_CPP = \
   qt/moc_macnotificationhandler.cpp \
   qt/moc_modaloverlay.cpp \
   qt/moc_masternodecard.cpp \
+  qt/moc_masternodedialogs.cpp \
   qt/moc_masternodelist.cpp \
+  qt/moc_masternodeoperationrunner.cpp \
+  qt/moc_masternodewidgets.cpp \
   qt/moc_notificator.cpp \
   qt/moc_openuridialog.cpp \
   qt/moc_optionsdialog.cpp \
@@ -158,7 +161,10 @@ BITCOIN_QT_H = \
   qt/macos_clipping.h \
   qt/modaloverlay.h \
   qt/masternodecard.h \
+  qt/masternodedialogs.h \
   qt/masternodelist.h \
+  qt/masternodeoperationrunner.h \
+  qt/masternodewidgets.h \
   qt/networkstyle.h \
   qt/notificator.h \
   qt/openuridialog.h \
@@ -273,7 +279,10 @@ BITCOIN_QT_WALLET_CPP = \
   qt/coincontroltreewidget.cpp \
   qt/editaddressdialog.cpp \
   qt/masternodecard.cpp \
+  qt/masternodedialogs.cpp \
   qt/masternodelist.cpp \
+  qt/masternodeoperationrunner.cpp \
+  qt/masternodewidgets.cpp \
   qt/openuridialog.cpp \
   qt/overviewpage.cpp \
   qt/paymentrequestplus.cpp \

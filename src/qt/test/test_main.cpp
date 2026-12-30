@@ -16,6 +16,7 @@
 #include <util.h>
 
 #ifdef ENABLE_WALLET
+#include <qt/test/masternodedialogtests.h>
 #include <qt/test/paymentservertests.h>
 #include <qt/test/wallettests.h>
 #endif
@@ -106,5 +107,11 @@ int main(int argc, char* argv[])
     if (QTest::qExec(&test7) != 0) {
         fInvalid = true;
     }
+#ifdef ENABLE_WALLET
+    MasternodeDialogTests test8;
+    if (QTest::qExec(&test8) != 0) {
+        fInvalid = true;
+    }
+#endif
     return fInvalid;
 }
