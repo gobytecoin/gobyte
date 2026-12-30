@@ -45,6 +45,7 @@ jobs:
             ci/test
             depends/Makefile
             depends/packages
+            depends/patches
             depends/hosts
             contrib/containers/ci/ci.Dockerfile
             contrib/containers/ci/ci-slim.Dockerfile
@@ -56,7 +57,7 @@ jobs:
           BUILD_TARGET: ${{ inputs.build-target }}
           RUNS_ON: ${{ inputs.runs-on }}
           DOCKERFILE_HASH: ${{ hashFiles('contrib/containers/ci/ci.Dockerfile', 'contrib/containers/ci/ci-slim.Dockerfile') }}
-          PACKAGES_HASH: ${{ hashFiles('depends/packages/*', 'depends/Makefile') }}
+          PACKAGES_HASH: ${{ hashFiles('depends/packages/*', 'depends/patches/**', 'depends/hosts/*', 'depends/funcs.mk', 'depends/Makefile') }}
         run: |
           source ./ci/gobyte/matrix.sh
           echo "DEP_OPTS=${DEP_OPTS}" >> "${GITHUB_OUTPUT}"

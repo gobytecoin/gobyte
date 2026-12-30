@@ -208,10 +208,17 @@ Multiple packaged in `depends` were updated. Current versions are:
 - expat 2.2.5
 - mac alias 2.0.7
 - miniupnpc 2.0.20180203
-- qt 5.9.6
+- qt 5.15.18
 - zeromq 4.2.3
 
-Packages libX11, libXext, xextproto and xtrans are no longer used.
+Packages dbus, libX11, libXext, protobuf, xextproto, xtrans and zlib are no
+longer used.
+
+On Linux, `gobyte-qt` now needs more libraries of the system: libxkbcommon-x11,
+libxcb-icccm, libxcb-image, libxcb-keysyms, libxcb-render-util, libxcb-xinerama
+and libxcb-xkb. Most desktops already have them. On Debian and Ubuntu:
+`apt install libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1
+libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1`.
 
 Minimum supported macOS version was bumped to 14.10.
 
