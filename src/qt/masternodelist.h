@@ -42,6 +42,7 @@ public:
     ~MasternodeList();
 
     enum {
+        COLUMN_NAME,
         COLUMN_SERVICE,
         COLUMN_STATUS,
         COLUMN_POSE,
@@ -64,6 +65,12 @@ public:
      */
     static bool isMyMasternode(interfaces::Wallet& wallet, const std::set<COutPoint>& collaterals, const CDeterministicMNCPtr& dmn);
 
+public Q_SLOTS:
+    void showMyMasternodes();
+
+protected:
+    void changeEvent(QEvent* event) override;
+
 private:
     QMenu* contextMenuDIP3;
     int64_t nTimeFilterUpdatedDIP3;
@@ -85,6 +92,8 @@ private:
     CDeterministicMNCPtr GetSelectedDIP3MN();
 
     void updateDIP3List();
+    /** Label of an address of the masternode in the address book of the wallet, or an empty string */
+    QString getName(const CDeterministicMNCPtr& dmn, const CTxDestination& payout, const CTxDestination& collateral) const;
 
 Q_SIGNALS:
     void doubleClicked(const QModelIndex&);
@@ -92,13 +101,15 @@ Q_SIGNALS:
 private Q_SLOTS:
     void showContextMenuDIP3(const QPoint&);
     void on_filterLineEditDIP3_textChanged(const QString& strFilterIn);
-    void on_checkBoxMyMasternodesOnly_stateChanged(int state);
+    void on_buttonMyMasternodes_toggled(bool checked);
 
     void extraInfoDIP3_clicked();
     void copyProTxHash_clicked();
     void copyCollateralOutpoint_clicked();
 
     void handleMasternodeListChanged();
+    /** Explain the state of the selected masternode below the list */
+    void updateDetails();
     void updateDIP3ListScheduled();
 };
 #endif // BITCOIN_QT_MASTERNODELIST_H

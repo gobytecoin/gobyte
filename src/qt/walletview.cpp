@@ -110,6 +110,8 @@ WalletView::WalletView(QWidget* parent) :
     if (settings.value("fShowMasternodesTab").toBool()) {
         masternodeListPage = new MasternodeList();
         addWidget(masternodeListPage);
+        // The card on the overview page is about the masternodes of the wallet
+        connect(overviewPage, &OverviewPage::showMasternodesClicked, masternodeListPage, &MasternodeList::showMyMasternodes);
     }
 
     // Clicking on a transaction on the overview preselects the transaction on the transaction history page

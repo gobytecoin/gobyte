@@ -16,6 +16,7 @@
 #include <qt/clientmodel.h>
 #include <qt/guiutil.h>
 #include <qt/masternodecard.h>
+#include <qt/masternodelist.h>
 #include <qt/modaloverlay.h>
 #include <qt/optionsmodel.h>
 #include <qt/overviewpage.h>
@@ -52,6 +53,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QTableWidget>
 #include <QSlider>
 #include <QTableView>
 #include <QTextEdit>
@@ -287,6 +289,22 @@ void TestGUI()
     QCOMPARE(mixingAmount->value(), oldAmount);
     QCOMPARE(mixingRounds->value(), oldRounds);
 
+    // The masternode page shows all masternodes until the user wants to see only the own ones
+    MasternodeList masternodeList;
+    QPushButton* myMasternodes = masternodeList.findChild<QPushButton*>("buttonMyMasternodes");
+    QPushButton* allMasternodes = masternodeList.findChild<QPushButton*>("buttonAllMasternodes");
+    QVERIFY(allMasternodes->isChecked() && !myMasternodes->isChecked());
+    masternodeList.showMyMasternodes();
+    QVERIFY(!allMasternodes->isChecked() && myMasternodes->isChecked());
+    // The details need a selected masternode
+    QFrame* masternodeDetails = masternodeList.findChild<QFrame*>("frameDetails");
+    QTableWidget* masternodeTable = masternodeList.findChild<QTableWidget*>("tableWidgetMasternodesDIP3");
+    QVERIFY(masternodeDetails->isHidden());
+    QCOMPARE(masternodeTable->columnCount(), int(MasternodeList::COLUMN_PROTX_HASH) + 1);
+    for (int column = 0; column < masternodeTable->columnCount(); ++column) {
+        QCOMPARE(masternodeTable->isColumnHidden(column), column == MasternodeList::COLUMN_PROTX_HASH);
+    }
+
     // Recipients are numbered again if one of them is removed
     QVBoxLayout* entries = sendCoinsDialog.findChild<QVBoxLayout*>("entries");
     SendCoinsEntry* secondEntry = sendCoinsDialog.addEntry();
@@ -451,7 +469,7 @@ void TestGUI()
     // A theme only changes the look. It must not hide or disable anything, or clear what was entered.
     sendCoinsDialog.setAddress(QString::fromStdString(EncodeDestination(CKeyID())));
     labelInput->setText("TEST_LABEL_2");
-    const std::vector<QWidget*> pages{&overviewPage, &sendCoinsDialog, &receiveCoinsDialog, &transactionView, &addressesPage, &coinJoinPage};
+    const std::vector<QWidget*> pages{&overviewPage, &sendCoinsDialog, &receiveCoinsDialog, &transactionView, &addressesPage, &coinJoinPage, &masternodeList};
     QStringList state;
     for (const QString& theme : GUIUtil::listThemes()) {
         QSettings().setValue("theme", theme);
