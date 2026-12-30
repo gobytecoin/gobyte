@@ -26,9 +26,10 @@
 #include <QTimer>
 
 #define ITEM_HEIGHT 36
+// Maximum number of transactions, updateTransactionTable() shows less if there is not enough space
 #define NUM_ITEMS_DISABLED 7
-#define NUM_ITEMS_ENABLED_NORMAL 5
-#define NUM_ITEMS_ENABLED_ADVANCED 4
+#define NUM_ITEMS_ENABLED_NORMAL 7
+#define NUM_ITEMS_ENABLED_ADVANCED 8
 #define NUM_ITEMS_MIN 2
 #define MIN_LABEL_WIDTH 130
 
@@ -69,7 +70,12 @@ public:
             break;
         case Qt::DecorationRole:
             // Only these columns have an icon, the others would get an empty space for it
-            if (column == TransactionTableModel::Status) break;
+            if (column == TransactionTableModel::Status) {
+                // The status text says if the transaction is confirmed, so the icon can show the lock
+                const QVariant lock = TransactionFilterProxy::data(index.sibling(index.row(), TransactionTableModel::ToAddress), TransactionTableModel::RawDecorationRole);
+                if (lock.isValid()) return lock;
+                break;
+            }
             if (column == TransactionTableModel::Type) return typeIcon(index);
             if (column == TransactionTableModel::ToAddress && TransactionFilterProxy::data(index, TransactionTableModel::WatchonlyRole).toBool()) {
                 return TransactionFilterProxy::data(index, TransactionTableModel::WatchonlyDecorationRole);

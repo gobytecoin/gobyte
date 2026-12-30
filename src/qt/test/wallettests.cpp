@@ -6,6 +6,7 @@
 #include <qt/bitcoinamountfield.h>
 #include <qt/callback.h>
 #include <qt/clientmodel.h>
+#include <qt/guiutil.h>
 #include <qt/masternodecard.h>
 #include <qt/optionsmodel.h>
 #include <qt/overviewpage.h>
@@ -29,10 +30,13 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListView>
 #include <QPushButton>
+#include <QSettings>
 #include <QTableView>
 #include <QTextEdit>
 #include <QTimer>
@@ -87,6 +91,25 @@ uint256 SendCoins(CWallet& wallet, SendCoinsDialog& sendCoinsDialog, const CTxDe
     ConfirmSend();
     QMetaObject::invokeMethod(&sendCoinsDialog, "on_sendButton_clicked");
     return txid;
+}
+
+//! Describe all widgets of the pages: which there are, if they can be seen and used, and what was entered.
+QStringList GetWidgetStates(const std::vector<QWidget*>& pages)
+{
+    QStringList states;
+    for (QWidget* page : pages) {
+        for (QWidget* widget : page->findChildren<QWidget*>()) {
+            // Qt creates its own helper widgets when they are needed, for example for scroll bars
+            if (widget->objectName().isEmpty() || widget->objectName().startsWith("qt_")) continue;
+            QStringList state{page->metaObject()->className(), widget->metaObject()->className(), widget->objectName()};
+            state << (widget->isHidden() ? "hidden" : "shown") << (widget->isEnabled() ? "enabled" : "disabled");
+            if (const QLineEdit* edit = qobject_cast<QLineEdit*>(widget)) state << edit->text();
+            if (const QAbstractButton* button = qobject_cast<QAbstractButton*>(widget)) state << button->text() << (button->isChecked() ? "checked" : "");
+            if (const QComboBox* box = qobject_cast<QComboBox*>(widget)) state << box->currentText();
+            states << state.join(" ");
+        }
+    }
+    return states;
 }
 
 //! Find index of txid in transaction list.
@@ -252,6 +275,26 @@ void TestGUI()
     QPushButton* removeRequestButton = receiveCoinsDialog.findChild<QPushButton*>("removeRequestButton");
     removeRequestButton->click();
     QCOMPARE(requestTableModel->rowCount({}), currentRowCount - 1);
+
+    // A theme only changes the look. It must not hide or disable anything, or clear what was entered.
+    sendCoinsDialog.setAddress(QString::fromStdString(EncodeDestination(CKeyID())));
+    labelInput->setText("TEST_LABEL_2");
+    const std::vector<QWidget*> pages{&overviewPage, &sendCoinsDialog, &receiveCoinsDialog, &transactionView};
+    QStringList state;
+    for (const QString& theme : GUIUtil::listThemes()) {
+        QSettings().setValue("theme", theme);
+        GUIUtil::loadStyleSheet(true);
+        const QStringList themeState = GetWidgetStates(pages);
+        QVERIFY(!themeState.isEmpty());
+        if (state.isEmpty()) state = themeState;
+        for (int i = 0; i < std::min(state.size(), themeState.size()); ++i) {
+            QVERIFY2(state.at(i) == themeState.at(i), qPrintable(theme + ": " + state.at(i) + " != " + themeState.at(i)));
+        }
+        QCOMPARE(themeState.size(), state.size());
+    }
+    QVERIFY(state.filter("TEST_LABEL_2").size() > 0);
+    QSettings().remove("theme");
+    qApp->setStyleSheet("");
     RemoveWallet(wallet);
 }
 
