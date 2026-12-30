@@ -3,6 +3,8 @@
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
+import os
+
 from test_framework.test_framework import GoByteTestFramework
 from test_framework.util import *
 
@@ -65,6 +67,47 @@ class LLMQConnections(GoByteTestFramework):
         self.wait_for_sporks_same()
 
         self.check_reconnects(4)
+
+        self.log.info("check that old masternode connections are dropped")
+        q = self.mine_quorum()
+        members = self.get_quorum_masternodes(q)
+        # llmq_test keeps the connections of the last 3 quorums, see keepOldConnections
+        for _ in range(2):
+            self.mine_quorum()
+        assert not self.removed_connections(members, q)
+        self.mine_quorum()
+        # With all members connected, 10 connections are divided among 5 members, so at least 4 of them have an outbound one
+        wait_until(lambda: self.removed_connections(members, q) >= 4, timeout=30)
+
+        self.check_watch_existing_connections()
+
+    def removed_connections(self, members, q):
+        count = 0
+        for mn in members:
+            with open(os.path.join(mn.node.datadir, self.chain, 'debug.log'), encoding='utf-8') as log:
+                count += f'removing masternodes quorum connections for quorum {q}' in log.read()
+        return count
+
+    def check_watch_existing_connections(self):
+        self.log.info("check that a watching node subscribes on connections that it already has")
+        # With -connect the node doesn't open any masternode connections itself
+        self.restart_node(0, extra_args=self.extra_args[0] + ["-watchquorums", "-connect=0"])
+        force_finish_mnsync(self.nodes[0])
+        for mn in self.mninfo:
+            connect_nodes(mn.node, 0)
+        self.wait_for_mnauth(self.nodes[0], len(self.mninfo))
+        assert_equal(self.get_qwatch_bytes(), [])
+
+        self.nodes[0].generate(1)
+        wait_until(lambda: len(self.get_qwatch_bytes()) > 0)
+        self.nodes[0].generate(1)
+        self.sync_all()
+        # Only once per connection, and the message is only a header
+        assert_equal(set(self.get_qwatch_bytes()), {24})
+
+    def get_qwatch_bytes(self):
+        received = [p["bytesrecv_per_msg"].get("qwatch", 0) for mn in self.mninfo for p in mn.node.getpeerinfo()]
+        return [r for r in received if r > 0]
 
     def check_reconnects(self, expected_connection_count):
         self.log.info("disable and re-enable networking on all masternodes")

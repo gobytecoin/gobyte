@@ -84,6 +84,19 @@ void CQuorumBlockProcessor::ProcessMessage(CNode* pfrom, const std::string& strC
                 Misbehaving(pfrom->GetId(), 100);
                 return;
             }
+            if (pquorumIndex->nHeight < chainActive.Height() - params.dkgInterval) {
+                LogPrint(BCLog::LLMQ, "CQuorumBlockProcessor::%s -- block %s is too old, peer=%d\n", __func__,
+                    qc.quorumHash.ToString(), pfrom->GetId());
+                // TODO: enable punishment in some future version when all/most nodes are running with this fix
+                // Misbehaving(pfrom->GetId(), 100);
+                return;
+            }
+            if (HasMinedCommitment(type, qc.quorumHash)) {
+                LogPrint(BCLog::LLMQ, "CQuorumBlockProcessor::%s -- commitment for quorum %s:%d is already mined, peer=%d\n", __func__,
+                    qc.quorumHash.ToString(), qc.llmqType, pfrom->GetId());
+                // NOTE: do not punish here
+                return;
+            }
         }
 
         {

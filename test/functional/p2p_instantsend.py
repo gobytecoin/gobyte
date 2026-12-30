@@ -6,7 +6,7 @@
 from test_framework.mininode import *
 from test_framework.test_framework import GoByteTestFramework
 from test_framework.util import isolate_node, reconnect_isolated_node, assert_equal, \
-    assert_raises_rpc_error
+    assert_raises_rpc_error, connect_nodes, force_finish_mnsync, wait_until
 
 '''
 p2p_instantsend.py
@@ -29,6 +29,7 @@ class InstantSendTest(GoByteTestFramework):
 
         self.test_mempool_doublespend()
         self.test_block_doublespend()
+        self.test_instantsend_after_restart()
 
     def test_block_doublespend(self):
         sender = self.nodes[self.sender_idx]
@@ -124,6 +125,45 @@ class InstantSendTest(GoByteTestFramework):
         self.bump_mocktime(1)
         self.nodes[0].generate(2)
         self.sync_all()
+
+    def test_instantsend_after_restart(self):
+        self.log.info("Testing InstantSend works after full restart without new blocks")
+
+        # feed the sender with some confirmed balance
+        sender_addr = self.nodes[self.sender_idx].getnewaddress()
+        self.nodes[0].sendtoaddress(sender_addr, 1)
+        self.bump_mocktime(1)
+        self.nodes[0].generate(2)
+        self.sync_all()
+        receiver_addr = self.nodes[self.receiver_idx].getnewaddress()
+
+        # restart all nodes without mining new blocks
+        num_simple_nodes = self.num_nodes - self.mn_count
+        self.stop_nodes()
+        # masternodes don't try to connect to each other more than once per minute
+        self.bump_mocktime(61, update_nodes=False)
+        for node in self.nodes:
+            node.mocktime = self.mocktime
+        for i in range(num_simple_nodes):
+            self.start_node(i)
+            force_finish_mnsync(self.nodes[i])
+        for mn in self.mninfo:
+            self.start_masternode(mn)
+
+        # Connect all nodes to node 0 only. The masternodes have to connect to each other on their own.
+        for i in range(1, self.num_nodes):
+            connect_nodes(self.nodes[i], 0)
+
+        self.log.info("Verifying that quorum connections are set up after the restart")
+        for mn in self.mninfo:
+            others = {m.proTxHash for m in self.mninfo if m is not mn}
+            wait_until(lambda: others & {p.get("verified_proregtx_hash") for p in mn.node.getpeerinfo()}, timeout=30)
+
+        # needs an InstantSend lock from the restarted masternodes
+        is_id = self.nodes[self.sender_idx].sendtoaddress(receiver_addr, 0.5)
+        self.sync_mempools()
+        for node in self.nodes:
+            self.wait_for_instantlock(is_id, node)
 
 if __name__ == '__main__':
     InstantSendTest().main()

@@ -275,6 +275,17 @@ void CQuorumManager::UpdatedBlockTip(const CBlockIndex* pindexNew, bool fInitial
     TriggerQuorumDataRecoveryThreads(pindexNew);
 }
 
+void CQuorumManager::InitializeQuorumConnections(const CBlockIndex* pindexTip) const
+{
+    // Only add connections here. Another thread may just have added the ones for a DKG that is newer than pindexTip.
+    const uint256 myProTxHash = WITH_LOCK(activeMasternodeInfoCs, return activeMasternodeInfo.proTxHash);
+    for (const auto& p : Params().GetConsensus().llmqs) {
+        for (const auto& quorum : ScanQuorums(p.first, pindexTip, (size_t)p.second.keepOldConnections)) {
+            CLLMQUtils::EnsureQuorumConnections(p.first, quorum->pindexQuorum, myProTxHash);
+        }
+    }
+}
+
 void CQuorumManager::EnsureQuorumConnections(Consensus::LLMQType llmqType, const CBlockIndex* pindexNew) const
 {
     const auto& params = Params().GetConsensus().llmqs.at(llmqType);
@@ -290,12 +301,14 @@ void CQuorumManager::EnsureQuorumConnections(Consensus::LLMQType llmqType, const
 
     for (auto& quorum : lastQuorums) {
         if (CLLMQUtils::EnsureQuorumConnections(llmqType, quorum->pindexQuorum, WITH_LOCK(activeMasternodeInfoCs, return activeMasternodeInfo.proTxHash))) {
-            continue;
+            if (connmanQuorumsToDelete.erase(quorum->qc.quorumHash) > 0) {
+                LogPrint(BCLog::LLMQ, "CQuorumManager::%s -- llmqType[%d] h[%d] keeping mn quorum connections for quorum: [%d:%s]\n", __func__, llmqType, pindexNew->nHeight, quorum->pindexQuorum->nHeight, quorum->qc.quorumHash.ToString());
+            }
         }
-        if (connmanQuorumsToDelete.count(quorum->qc.quorumHash) > 0) {
-            LogPrint(BCLog::LLMQ, "CQuorumManager::%s -- removing masternodes quorum connections for quorum %s:\n", __func__, quorum->qc.quorumHash.ToString());
-            g_connman->RemoveMasternodeQuorumNodes(llmqType, quorum->qc.quorumHash);
-        }
+    }
+    for (const auto& quorumHash : connmanQuorumsToDelete) {
+        LogPrint(BCLog::LLMQ, "CQuorumManager::%s -- removing masternodes quorum connections for quorum %s:\n", __func__, quorumHash.ToString());
+        g_connman->RemoveMasternodeQuorumNodes(llmqType, quorumHash);
     }
 }
 
