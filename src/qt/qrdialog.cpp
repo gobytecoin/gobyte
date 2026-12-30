@@ -139,11 +139,11 @@ void QRDialog::update()
         }
         ui->lblQRCode->setToolTip(strQRCode);
         QImage myImage = QImage(code->width + 8, code->width + 8, QImage::Format_RGB32);
-        myImage.fill(GUIUtil::getThemedQColor(GUIUtil::ThemedColor::BACKGROUND_WIDGET));
+        myImage.fill(GUIUtil::getThemedQColor(GUIUtil::ThemedColor::QR_BACKGROUND));
         unsigned char* p = code->data;
         for (int y = 0; y < code->width; y++) {
             for (int x = 0; x < code->width; x++) {
-                myImage.setPixel(x + 4, y + 4, ((*p & 1) ? GUIUtil::getThemedQColor(GUIUtil::ThemedColor::QR_PIXEL).rgb() : GUIUtil::getThemedQColor(GUIUtil::ThemedColor::BACKGROUND_WIDGET).rgb()));
+                myImage.setPixel(x + 4, y + 4, ((*p & 1) ? GUIUtil::getThemedQColor(GUIUtil::ThemedColor::QR_PIXEL).rgb() : GUIUtil::getThemedQColor(GUIUtil::ThemedColor::QR_BACKGROUND).rgb()));
                 p++;
             }
         }
@@ -153,7 +153,7 @@ void QRDialog::update()
         qrImage.fill(GUIUtil::getThemedQColor(GUIUtil::ThemedColor::BORDER_WIDGET));
         QPainter painter(&qrImage);
         QRect paddedRect = qrImage.rect().adjusted(1, 1, -1, -1);
-        painter.fillRect(paddedRect, GUIUtil::getThemedQColor(GUIUtil::ThemedColor::BACKGROUND_WIDGET));
+        painter.fillRect(paddedRect, GUIUtil::getThemedQColor(GUIUtil::ThemedColor::QR_BACKGROUND));
         painter.drawImage(1, 1, myImage.scaled(QR_IMAGE_SIZE - 2, QR_IMAGE_SIZE - 2));
 
         ui->labelQRCodeTitle->setText(strQRCodeTitle);

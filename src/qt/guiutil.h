@@ -67,8 +67,10 @@ enum class ThemedColor {
     BORDER_NETSTATS,
     /* Background color of network statistics overlay in debug window. */
     BACKGROUND_NETSTATS,
-    /* Pixel color of generated QR codes. */
+    /* Pixel color of generated QR codes. Always dark, many scanners can't read light pixels on a dark background. */
     QR_PIXEL,
+    /* Background color of generated QR codes */
+    QR_BACKGROUND,
     /* Alternative color for black/white icons. White part will be filled with this color by default. */
     ICON_ALTERNATIVE_COLOR,
     /* Icons in the side menu */
