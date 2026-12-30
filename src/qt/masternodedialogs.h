@@ -100,6 +100,8 @@ private:
 
     /** Fill in everything except the operator key. Returns false and the reason if a value is not valid. */
     bool buildRequest(ProviderUpdateServiceRequest& request, QString& error) const;
+    /** Address for the reward of the operator after the update. An empty field keeps the current one. */
+    CTxDestination operatorPayout() const;
     /** Address that pays the fee, with the same default as UpdateMasternodeService() */
     CTxDestination feeAddress() const;
     void setBusy(bool busy);

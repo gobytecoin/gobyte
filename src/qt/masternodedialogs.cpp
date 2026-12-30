@@ -35,6 +35,19 @@ QString ExampleAddress()
 {
     return QString("203.0.113.1:%1").arg(Params().GetDefaultPort());
 }
+
+/** Show a message box that can be destroyed together with its parent while it is open, for example if the wallet is
+ *  unloaded. The static functions of QMessageBox would crash then, because their box is on the stack.
+ */
+int ShowMessageBox(QMessageBox::Icon icon, const QString& text, QMessageBox::StandardButtons buttons, QWidget* parent)
+{
+    const QPointer<QMessageBox> box = new QMessageBox(icon, parent->windowTitle(), text, buttons, parent);
+    box->setTextFormat(Qt::PlainText);
+    if (buttons & QMessageBox::Cancel) box->setDefaultButton(QMessageBox::Cancel);
+    const int answer = box->exec();
+    delete box;
+    return answer;
+}
 } // namespace
 
 bool HasOperatorKey(const CDeterministicMN& dmn)
@@ -238,19 +251,23 @@ void UpdateServiceDialog::reject()
     QDialog::reject();
 }
 
+CTxDestination UpdateServiceDialog::operatorPayout() const
+{
+    if (m_operator_payout_edit && !m_operator_payout_edit->text().trimmed().isEmpty()) {
+        return DecodeDestination(m_operator_payout_edit->text().trimmed().toStdString());
+    }
+    CTxDestination dest;
+    ExtractDestination(m_dmn->pdmnState->scriptOperatorPayout, dest);
+    return dest;
+}
+
 CTxDestination UpdateServiceDialog::feeAddress() const
 {
     const QString selected = m_fee_source->selectedAddress();
     if (!selected.isEmpty()) return DecodeDestination(selected.toStdString());
 
-    CTxDestination dest;
-    if (m_operator_payout_edit && !m_operator_payout_edit->text().trimmed().isEmpty()) {
-        dest = DecodeDestination(m_operator_payout_edit->text().trimmed().toStdString());
-    } else if (m_dmn->pdmnState->scriptOperatorPayout != CScript()) {
-        ExtractDestination(m_dmn->pdmnState->scriptOperatorPayout, dest);
-    } else {
-        ExtractDestination(m_dmn->pdmnState->scriptPayout, dest);
-    }
+    CTxDestination dest = operatorPayout();
+    if (!IsValidDestination(dest)) ExtractDestination(m_dmn->pdmnState->scriptPayout, dest);
     return dest;
 }
 
@@ -266,7 +283,7 @@ bool UpdateServiceDialog::buildRequest(ProviderUpdateServiceRequest& request, QS
 
     request.operator_payout = boost::none;
     if (m_operator_payout_edit && !m_operator_payout_edit->text().trimmed().isEmpty()) {
-        const CTxDestination payout = DecodeDestination(m_operator_payout_edit->text().trimmed().toStdString());
+        const CTxDestination payout = operatorPayout();
         if (!IsValidDestination(payout)) {
             error = tr("The payout address of the operator is not valid.");
             return false;
@@ -347,18 +364,25 @@ void UpdateServiceDialog::submit()
         return;
     }
 
-    // The windows below run their own event loop, and this dialog can be destroyed there, for example if the wallet is closed
+    // The windows below run their own event loop, and this dialog can be destroyed there, for example if the wallet is
+    // unloaded
     const QPointer<UpdateServiceDialog> self(this);
+    // An empty field keeps the current address, so show the one that is really used
+    const CTxDestination payout = operatorPayout();
     const QString question = tr("Send this update to the network?") + "\n\n" +
                              tr("Server: %1").arg(QString::fromStdString(request.addr.ToString())) + "\n" +
-                             (m_operator_payout_edit ? tr("Payout address of the operator: %1").arg(m_operator_payout_edit->text().trimmed()) + "\n" : QString()) +
+                             (IsValidDestination(payout) ? tr("Payout address of the operator: %1").arg(QString::fromStdString(EncodeDestination(payout))) + "\n" : QString()) +
                              tr("The fee is paid from: %1").arg(QString::fromStdString(EncodeDestination(fee_address))) + "\n\n" +
                              tr("Is the server running and synced?");
-    const QMessageBox::StandardButton answer = QMessageBox::question(this, windowTitle(), question, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+    const int answer = ShowMessageBox(QMessageBox::Question, question, QMessageBox::Yes | QMessageBox::Cancel, this);
     if (!self || answer != QMessageBox::Yes) return;
 
     std::unique_ptr<UnlockHolder> unlock(new UnlockHolder(*m_wallet_model));
-    if (!self) return;
+    if (!self) {
+        // The wallet is gone, so it must not be locked again
+        unlock.release();
+        return;
+    }
     if (!unlock->context.isValid()) {
         check.code = ProviderTxErrorCode::WALLET_LOCKED;
         showError(MasternodeOperationRunner::errorText(check));
@@ -384,6 +408,6 @@ void UpdateServiceDialog::finish(const MasternodeOperationRunner::Result& result
         return;
     }
     const QPointer<UpdateServiceDialog> self(this);
-    QMessageBox::information(this, windowTitle(), tr("The update was sent. It is active as soon as it is in a block. You find the transaction on the page \"%1\".").arg(tr("Transactions")));
+    ShowMessageBox(QMessageBox::Information, tr("The update was sent. It is active as soon as it is in a block. You find the transaction on the page \"%1\".").arg(tr("Transactions")), QMessageBox::Ok, this);
     if (self) accept();
 }

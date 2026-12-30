@@ -601,6 +601,7 @@ void MasternodeDialogTests::dialogLifecycleAndSubmissionStates()
     // It can't be closed or used while the transaction is being sent
     std::unique_ptr<UpdateServiceDialog> dialog = s.CreateDialog(s.enabled, "1.1.1.1:6");
     QPushButton* send = dialog->findChild<QPushButton*>("buttonSend");
+    dialog->findChild<QValidatedLineEdit*>("operatorPayout")->setText(ToQString(s.funds));
     dialog->show();
     QSignalSpy rejected(dialog.get(), &QDialog::rejected);
     {
@@ -621,6 +622,29 @@ void MasternodeDialogTests::dialogLifecycleAndSubmissionStates()
     s.MineMempool();
     mempool.clear();
     QVERIFY(s.Get(s.enabled)->pdmnState->addr == LookupNumeric("1.1.1.1", 6));
+    QVERIFY(s.Get(s.enabled)->pdmnState->scriptOperatorPayout == GetScriptForDestination(s.funds));
+
+    // An empty field keeps the payout address of the operator, and the question shows this address
+    dialog = s.CreateDialog(s.enabled, "1.1.1.1:7");
+    dialog->findChild<FeeSourcePicker*>("feeSource")->setCurrentIndex(0);
+    dialog->findChild<QValidatedLineEdit*>("operatorPayout")->clear();
+    QVERIFY(dialog->feeAddress() == CTxDestination(s.funds));
+    {
+        MessageBoxes boxes(/* cancel */ true);
+        dialog->findChild<QPushButton*>("buttonSend")->click();
+        QCOMPARE(boxes.texts.size(), 1);
+        QVERIFY2(boxes.texts.at(0).contains("Payout address of the operator: " + ToQString(s.funds)), qPrintable(boxes.texts.at(0)));
+    }
+
+    // The wallet is unloaded while the question is open
+    {
+        QPointer<UpdateServiceDialog> unloaded = s.CreateDialog(s.enabled, "1.1.1.1:7").release();
+        QTimer::singleShot(50, unloaded.data(), [unloaded] { delete unloaded.data(); });
+        unloaded->findChild<QPushButton*>("buttonSend")->click();
+        QVERIFY(!unloaded);
+        QVERIFY(!QApplication::activeModalWidget());
+        QCOMPARE(mempool.size(), 0ul);
+    }
 
     // If the wallet is closed while the transaction is being sent, wait for it, lock the wallet again and don't show anything
     dialog = s.CreateDialog(s.enabled, "1.1.1.1:7");
