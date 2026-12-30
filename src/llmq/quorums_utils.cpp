@@ -6,6 +6,7 @@
 #include <llmq/quorums_utils.h>
 
 #include <chainparams.h>
+#include <netmessagemaker.h>
 #include <random.h>
 #include <spork.h>
 #include <validation.h>
@@ -245,6 +246,15 @@ bool CLLMQUtils::EnsureQuorumConnections(Consensus::LLMQType llmqType, const CBl
             LogPrint(BCLog::NET_NETCONN, debugMsg.c_str()); /* Continued */
         }
         g_connman->SetMasternodeQuorumNodes(llmqType, pindexQuorum->GetBlockHash(), connections);
+        if (!isMember) {
+            // We may already be connected to a member that we watch. Such a connection isn't opened again, so it didn't
+            // get QWATCH after VERACK.
+            g_connman->ForEachNode([&](CNode* pnode) {
+                if (connections.count(pnode->GetVerifiedProRegTxHash()) && !pnode->m_qwatch_sent.exchange(true)) {
+                    g_connman->PushMessage(pnode, CNetMsgMaker(pnode->GetSendVersion()).Make(NetMsgType::QWATCH));
+                }
+            });
+        }
     }
     if (!relayMembers.empty()) {
         g_connman->SetMasternodeQuorumRelayMembers(llmqType, pindexQuorum->GetBlockHash(), relayMembers);

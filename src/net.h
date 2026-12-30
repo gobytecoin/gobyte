@@ -1025,6 +1025,8 @@ public:
     std::atomic<bool> fSendRecSigs{false};
     // If true, we will send him all quorum related messages, even if he is not a member of our quorums
     std::atomic<bool> qwatch{false};
+    // If 'true', we sent QWATCH to this node
+    std::atomic<bool> m_qwatch_sent{false};
 
     std::set<uint256> orphan_work_set;
 
