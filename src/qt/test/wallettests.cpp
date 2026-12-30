@@ -15,6 +15,7 @@
 #include <qt/clientmodel.h>
 #include <qt/guiutil.h>
 #include <qt/masternodecard.h>
+#include <qt/modaloverlay.h>
 #include <qt/optionsmodel.h>
 #include <qt/overviewpage.h>
 #include <qt/qvalidatedlineedit.h>
@@ -39,10 +40,13 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDialogButtonBox>
+#include <QFrame>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalSpy>
@@ -283,6 +287,41 @@ void TestGUI()
     QVERIFY(!masternodeCard->isHidden());
     masternodeCard->setCounts(0, 0);
     QVERIFY(masternodeCard->isHidden());
+
+    // The details can be opened whenever the wallet catches up, also after it was finished once
+    QWidget overlayParent;
+    ModalOverlay overlay(&overlayParent);
+    QSignalSpy progressSpy(&overlay, SIGNAL(progressChanged(QDateTime, double, qint64)));
+    overlay.tipUpdate(1, QDateTime::currentDateTime(), 0.5);
+    QCOMPARE(progressSpy.count(), 1);
+    QCOMPARE(progressSpy.at(0).at(1).toDouble(), 0.5);
+    overlay.toggleVisibility();
+    QVERIFY(overlay.isLayerVisible());
+    overlay.setAvailable(false);
+    QVERIFY(!overlay.isLayerVisible());
+    overlay.toggleVisibility();
+    QVERIFY(!overlay.isLayerVisible());
+    overlay.setAvailable(true);
+    overlay.toggleVisibility();
+    QVERIFY(overlay.isLayerVisible());
+
+    // The progress is only shown while the wallet catches up
+    QFrame* syncCard = overviewPage.findChild<QFrame*>("frameSync");
+    overviewPage.showOutOfSyncWarning(true);
+    QVERIFY(!syncCard->isHidden());
+    overviewPage.setSyncProgress(QDateTime(QDate(2023, 11, 26), QTime(12, 0)), 0.9999, 3 * 60 * 60 * 1000);
+    QCOMPARE(syncCard->findChild<QProgressBar*>("syncProgress")->value(), 999);
+    QVERIFY(syncCard->findChild<QLabel*>("labelSyncRemaining")->text().startsWith("99.9%, about "));
+    QVERIFY(syncCard->findChild<QLabel*>("labelSyncInfo")->text().contains("2023"));
+    overviewPage.setSyncProgress(QDateTime(QDate(2023, 11, 26), QTime(12, 0)), 0.5, -1);
+    QCOMPARE(syncCard->findChild<QLabel*>("labelSyncRemaining")->text(), QString("50.0%"));
+    overviewPage.setSyncProgress(QDateTime::currentDateTime(), 1, 0);
+    QVERIFY(syncCard->findChild<QLabel*>("labelSyncRemaining")->text().startsWith("99.9%"));
+    QSignalSpy detailsSpy(&overviewPage, SIGNAL(outOfSyncWarningClicked()));
+    syncCard->findChild<QPushButton*>("buttonSyncDetails")->click();
+    QCOMPARE(detailsSpy.count(), 1);
+    overviewPage.showOutOfSyncWarning(false);
+    QVERIFY(syncCard->isHidden());
 
     // Collaterals are not part of the available balance, but of the total
     interfaces::WalletBalances balances = walletModel.wallet().getBalances();

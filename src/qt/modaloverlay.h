@@ -32,8 +32,13 @@ public Q_SLOTS:
     // will show or hide the modal layer
     void showHide(bool hide = false, bool userRequested = false);
     void closeClicked();
-    void hideForever();
+    /** The layer can only be shown while the wallet catches up */
+    void setAvailable(bool available);
     bool isLayerVisible() const { return layerIsVisible; }
+
+Q_SIGNALS:
+    /** The progress changed, remaining_ms is negative if the time that is left is unknown */
+    void progressChanged(const QDateTime& block_date, double progress, qint64 remaining_ms);
 
 protected:
     bool eventFilter(QObject * obj, QEvent * ev);
@@ -46,7 +51,7 @@ private:
     QVector<QPair<qint64, double> > blockProcessTime;
     bool layerIsVisible;
     bool userClosed;
-    bool foreverHidden;
+    bool m_available{true};
 };
 
 #endif // BITCOIN_QT_MODALOVERLAY_H

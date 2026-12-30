@@ -18,8 +18,7 @@ ui(new Ui::ModalOverlay),
 bestHeaderHeight(0),
 bestHeaderDate(QDateTime()),
 layerIsVisible(false),
-userClosed(false),
-foreverHidden(false)
+userClosed(false)
 {
     ui->setupUi(this);
 
@@ -92,6 +91,8 @@ void ModalOverlay::tipUpdate(int count, const QDateTime& blockDate, double nVeri
 {
     QDateTime currentDate = QDateTime::currentDateTime();
 
+    qint64 remaining_ms{-1};
+
     // keep a vector of samples of verification progress at height
     blockProcessTime.push_front(qMakePair(currentDate.toMSecsSinceEpoch(), nVerificationProgress));
 
@@ -114,6 +115,8 @@ void ModalOverlay::tipUpdate(int count, const QDateTime& blockDate, double nVeri
                 break;
             }
         }
+        remaining_ms = remainingMSecs;
+
         // show progress increase per hour
         ui->progressIncreasePerH->setText(QString::number(progressPerHour * 100, 'f', 2)+"%");
 
@@ -137,9 +140,11 @@ void ModalOverlay::tipUpdate(int count, const QDateTime& blockDate, double nVeri
     ui->percentageProgress->setText(QString::number(nVerificationProgress*100, 'f', 2)+"%");
     ui->progressBar->setValue(nVerificationProgress*100);
 
-    if (!bestHeaderDate.isValid())
+    if (!bestHeaderDate.isValid()) {
         // not syncing
+        Q_EMIT progressChanged(blockDate, nVerificationProgress, remaining_ms);
         return;
+    }
 
     // estimate the number of headers left based on nPowTargetSpacing
     // and check if the gui is not aware of the best header (happens rarely)
@@ -152,7 +157,9 @@ void ModalOverlay::tipUpdate(int count, const QDateTime& blockDate, double nVeri
     } else {
         ui->numberOfBlocksLeft->setText(tr("Unknown. Syncing Headers (%1)...").arg(bestHeaderHeight));
         ui->expectedTimeLeft->setText(tr("Unknown..."));
+        remaining_ms = -1;
     }
+    Q_EMIT progressChanged(blockDate, nVerificationProgress, remaining_ms);
 }
 
 void ModalOverlay::toggleVisibility()
@@ -167,7 +174,7 @@ void ModalOverlay::showHide(bool hide, bool userRequested)
     if ( (layerIsVisible && !hide) || (!layerIsVisible && hide) || (!hide && userClosed && !userRequested))
         return;
 
-    if (!hide && foreverHidden)
+    if (!hide && !m_available)
         return;
 
     if (!isVisible() && !hide)
@@ -190,7 +197,8 @@ void ModalOverlay::closeClicked()
     userClosed = true;
 }
 
-void ModalOverlay::hideForever()
+void ModalOverlay::setAvailable(bool available)
 {
-    foreverHidden = true;
+    m_available = available;
+    if (!available) showHide(true, true);
 }

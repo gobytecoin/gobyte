@@ -5,6 +5,7 @@
 #ifndef BITCOIN_QT_WALLETFRAME_H
 #define BITCOIN_QT_WALLETFRAME_H
 
+#include <QDateTime>
 #include <QFrame>
 #include <QMap>
 
@@ -55,11 +56,16 @@ private:
     QMap<QString, WalletView*> mapWalletViews;
 
     bool bOutOfSync;
+    QDateTime m_sync_block_date;
+    double m_sync_progress{0};
+    qint64 m_sync_remaining_ms{-1};
 
 public:
     WalletView *currentWalletView();
 
 public Q_SLOTS:
+    /** Show how far the wallet is on all overview pages */
+    void setSyncProgress(const QDateTime& block_date, double progress, qint64 remaining_ms);
     /** Switch to overview (home) page */
     void gotoOverviewPage();
     /** Switch to history (transactions) page */

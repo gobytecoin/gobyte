@@ -280,6 +280,8 @@ BitcoinGUI::BitcoinGUI(interfaces::Node& node, const NetworkStyle* networkStyle,
         connect(walletFrame, SIGNAL(requestedSyncWarningInfo()), this, SLOT(showModalOverlay()));
         connect(labelBlocksIcon, SIGNAL(clicked(QPoint)), this, SLOT(showModalOverlay()));
         connect(progressBar, SIGNAL(clicked(QPoint)), this, SLOT(showModalOverlay()));
+        // The overview page shows the progress, and the overlay has the details
+        connect(modalOverlay, SIGNAL(progressChanged(QDateTime, double, qint64)), walletFrame, SLOT(setSyncProgress(QDateTime, double, qint64)));
     }
 #endif
 
@@ -1385,20 +1387,6 @@ void BitcoinGUI::setNumBlocks(int count, const QDateTime& blockDate, const QStri
 
     tooltip = tr("Processed %n block(s) of transaction history.", "", count);
 
-    // Set icon state: spinning if catching up, tick otherwise
-#ifdef ENABLE_WALLET
-    if (walletFrame) {
-        if (secs < 25 * 60) // 90*60 in bitcoin
-        {
-            modalOverlay->showHide(true, true);
-            // TODO instead of hiding it forever, we should add meaningful information about MN sync to the overlay
-            modalOverlay->hideForever();
-        } else {
-            modalOverlay->showHide();
-        }
-    }
-#endif // ENABLE_WALLET
-
     if (!m_node.masternodeSync().isBlockchainSynced()) {
         QString timeBehindText = GUIUtil::formatNiceTimeOffset(secs);
 
@@ -1411,6 +1399,7 @@ void BitcoinGUI::setNumBlocks(int count, const QDateTime& blockDate, const QStri
 #ifdef ENABLE_WALLET
         if (walletFrame) {
             walletFrame->showOutOfSyncWarning(true);
+            modalOverlay->setAvailable(true);
         }
 #endif // ENABLE_WALLET
 
@@ -1459,8 +1448,11 @@ void BitcoinGUI::setAdditionalDataSyncProgress(double nSyncProgress)
     tooltip = tr("Up to date") + QString(".<br>") + tooltip;
 
 #ifdef ENABLE_WALLET
-    if (walletFrame)
+    if (walletFrame) {
         walletFrame->showOutOfSyncWarning(false);
+        // TODO add meaningful information about MN sync to the overlay instead of hiding it
+        modalOverlay->setAvailable(false);
+    }
     updateSideBarSyncStatus();
 #endif // ENABLE_WALLET
 
