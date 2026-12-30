@@ -41,35 +41,53 @@ WalletView::WalletView(QWidget* parent) :
     overviewPage = new OverviewPage();
 
     transactionsPage = new QWidget(this);
-    QVBoxLayout *vbox = new QVBoxLayout();
-    QHBoxLayout *hbox_buttons = new QHBoxLayout();
-    transactionView = new TransactionView(this);
-    vbox->addWidget(transactionView);
-    QPushButton *exportButton = new QPushButton(tr("&Export"), this);
+    transactionsPage->setObjectName("transactionsPage");
+    QVBoxLayout *vbox = new QVBoxLayout(transactionsPage);
+    vbox->setContentsMargins(16, 4, 16, 4);
+    vbox->setSpacing(12);
+
+    QLabel* transactionsTitle = new QLabel(tr("Transactions"), transactionsPage);
+    transactionsTitle->setProperty("heading", "page");
+    QPushButton* exportButton = new QPushButton(tr("&Export"), transactionsPage);
+    exportButton->setObjectName("exportButton");
+    exportButton->setProperty("secondary", true);
     exportButton->setToolTip(tr("Export the data in the current tab to a file"));
-    hbox_buttons->addStretch();
+    QHBoxLayout* titleLayout = new QHBoxLayout();
+    titleLayout->addWidget(transactionsTitle);
+    titleLayout->addStretch();
+    titleLayout->addWidget(exportButton);
+    vbox->addLayout(titleLayout);
+
+    QFrame* transactionsCard = new QFrame(transactionsPage);
+    transactionsCard->setProperty("card", true);
+    QVBoxLayout* cardLayout = new QVBoxLayout(transactionsCard);
+    cardLayout->setContentsMargins(24, 16, 24, 16);
+    cardLayout->setSpacing(10);
+    transactionView = new TransactionView(transactionsCard);
+    cardLayout->addWidget(transactionView);
+    vbox->addWidget(transactionsCard);
 
     // Sum of selected transactions
     QLabel *transactionSumLabel = new QLabel(); // Label
     transactionSumLabel->setObjectName("transactionSumLabel"); // Label ID as CSS-reference
     transactionSumLabel->setText(tr("Selected amount:"));
-    hbox_buttons->addWidget(transactionSumLabel);
 
     transactionSum = new QLabel(); // Amount
     transactionSum->setObjectName("transactionSum"); // Label ID as CSS-reference
     transactionSum->setMinimumSize(200, 8);
     transactionSum->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
+    QHBoxLayout* sumLayout = new QHBoxLayout();
+    sumLayout->addWidget(transactionSumLabel);
+    sumLayout->addWidget(transactionSum);
+    sumLayout->addStretch();
+    cardLayout->addLayout(sumLayout);
+
+    GUIUtil::setFont({transactionsTitle}, GUIUtil::FontWeight::Bold, 20);
     GUIUtil::setFont({transactionSumLabel,
                       transactionSum,
-                     }, GUIUtil::FontWeight::Bold, 14);
+                     }, GUIUtil::FontWeight::Bold);
     GUIUtil::updateFonts();
-
-    hbox_buttons->addWidget(transactionSum);
-
-    hbox_buttons->addWidget(exportButton);
-    vbox->addLayout(hbox_buttons);
-    transactionsPage->setLayout(vbox);
 
     receiveCoinsPage = new ReceiveCoinsDialog();
     sendCoinsPage = new SendCoinsDialog();

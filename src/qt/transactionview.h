@@ -52,13 +52,11 @@ public:
     };
 
     enum ColumnWidths {
-        STATUS_COLUMN_WIDTH = 30,
-        WATCHONLY_COLUMN_WIDTH = 23,
-        DATE_COLUMN_WIDTH = 120,
-        TYPE_COLUMN_WIDTH = 240,
-        AMOUNT_MINIMUM_COLUMN_WIDTH = 120,
-        MINIMUM_COLUMN_WIDTH = 23
+        WATCHONLY_COLUMN_WIDTH = 38
     };
+
+    /** Height of a transaction in the list */
+    static const int ROW_HEIGHT = 32;
 
 private:
     WalletModel *model;
@@ -81,14 +79,13 @@ private:
     QWidget *createDateRangeWidget();
     void updateCalendarWidgets();
 
-    GUIUtil::TableViewLastColumnResizingFixer *columnResizingFixer;
-
-    virtual void resizeEvent(QResizeEvent* event) override;
     void changeEvent(QEvent* e) override;
 
     bool eventFilter(QObject *obj, QEvent *event) override;
 
 private Q_SLOTS:
+    /** Fit the columns into the available space */
+    void updateColumnWidths();
     void contextualMenu(const QPoint &);
     void dateRangeChanged();
     void showDetails();

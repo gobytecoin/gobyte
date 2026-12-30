@@ -380,6 +380,9 @@
       </item>
       <item>
        <widget class="QTableView" name="recentRequestsView">
+        <property name="list" stdset="0">
+         <bool>true</bool>
+        </property>
         <property name="contextMenuPolicy">
          <enum>Qt::CustomContextMenu</enum>
         </property>

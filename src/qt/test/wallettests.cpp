@@ -199,6 +199,22 @@ void TestGUI()
     confTargetSlider->setValue(confTargetSlider->maximum());
     QVERIFY(confTargetLabel->text().contains("(2 blocks)"));
 
+    // The page for transactions shows short texts, but searching, copying and exporting use the full values
+    QAbstractItemModel* transactionList = transactionView.findChild<QTableView*>("transactionView")->model();
+    QCOMPARE(transactionList->rowCount(), 107);
+    const QModelIndex listed = qobject_cast<QAbstractProxyModel*>(transactionList)->mapFromSource(FindTx(*transactionTableModel, txid1));
+    QVERIFY(listed.isValid());
+    QCOMPARE(listed.sibling(listed.row(), TransactionTableModel::Status).data().toString(), QString("Unconfirmed"));
+    QCOMPARE(listed.sibling(listed.row(), TransactionTableModel::Type).data().toString(), QString("Sent"));
+    QCOMPARE(listed.sibling(listed.row(), TransactionTableModel::Type).data(Qt::EditRole).toString(), QString("Sent to"));
+    QCOMPARE(listed.data(TransactionTableModel::TxHashRole).toString(), QString::fromStdString(txid1.ToString()));
+    QVERIFY(listed.data(TransactionTableModel::FormattedAmountRole).toString().startsWith("-5.0"));
+    int mined{0};
+    for (int row = 0; row < transactionList->rowCount(); ++row) {
+        if (transactionList->index(row, TransactionTableModel::Type).data().toString() == "Mined") ++mined;
+    }
+    QCOMPARE(mined, 105);
+
     // Recipients are numbered again if one of them is removed
     QVBoxLayout* entries = sendCoinsDialog.findChild<QVBoxLayout*>("entries");
     SendCoinsEntry* secondEntry = sendCoinsDialog.addEntry();
