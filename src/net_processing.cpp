@@ -709,6 +709,10 @@ void FindNextBlocksToDownload(NodeId nodeid, unsigned int count, std::vector<con
                 // We consider the chain that this peer is on invalid.
                 return;
             }
+            if (pindex->nStatus & BLOCK_CONFLICT_CHAINLOCK) {
+                // AcceptBlockHeader refuses this block, so we would request it again and again.
+                return;
+            }
             if (pindex->nStatus & BLOCK_HAVE_DATA || chainActive.Contains(pindex)) {
                 if (pindex->nChainTx)
                     state->pindexLastCommonBlock = pindex;

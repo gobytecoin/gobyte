@@ -21,6 +21,7 @@ class TestP2PConn(P2PInterface):
         super().__init__()
         self.clsigs = {}
         self.islocks = {}
+        self.requested = []
 
     def send_clsig(self, clsig):
         hash = uint256_from_str(hash256(clsig.serialize()))
@@ -38,6 +39,7 @@ class TestP2PConn(P2PInterface):
 
     def on_getdata(self, message):
         for inv in message.inv:
+            self.requested.append(inv.hash)
             if inv.hash in self.clsigs:
                 self.send_message(self.clsigs[inv.hash])
             if inv.hash in self.islocks:
@@ -69,6 +71,7 @@ class LLMQ_IS_CL_Conflicts(GoByteTestFramework):
         self.test_chainlock_overrides_islock(True, False)
         self.test_chainlock_overrides_islock(True, True)
         self.test_chainlock_overrides_two_islocks()
+        self.test_conflicting_block_requested_once()
         self.test_chainlock_overrides_islock_overrides_nonchainlock()
 
     def test_chainlock_overrides_islock(self, test_block_conflict, mine_confllicting=False):
@@ -227,6 +230,36 @@ class LLMQ_IS_CL_Conflicts(GoByteTestFramework):
             assert node.getrawtransaction(block_tx.hash, True)['chainlock']
             for txid in locked_txids:
                 assert_raises_rpc_error(-5, "No such mempool or blockchain transaction", node.getrawtransaction, txid, True)
+
+    def test_conflicting_block_requested_once(self):
+        # A block that conflicts with a chainlock is refused when it arrives. The node must not request it again.
+        node = self.nodes[0]
+
+        def request_count(block):
+            with mininode_lock:
+                return self.test_node.requested.count(block.sha256)
+
+        def is_conflicting(block):
+            return any(tip['hash'] == block.hash and tip['status'] == 'conflicting' for tip in node.getchaintips())
+
+        # The node knows only the headers and waits for the blocks
+        locked_block = self.create_block(node)
+        block = self.create_block(node)
+        cl = self.create_chainlock(node.getblockcount() + 1, locked_block)
+        for b in [locked_block, block]:
+            self.test_node.send_message(msg_headers([CBlockHeader(b)]))
+            wait_until(lambda: request_count(b) == 1)
+
+        # The chainlock arrives before the blocks
+        self.test_node.send_clsig(cl)
+        wait_until(lambda: is_conflicting(block))
+        self.test_node.send_message(msg_block(locked_block))
+        self.wait_for_chainlocked_block_all_nodes(locked_block.hash)
+
+        for _ in range(3):
+            self.test_node.send_message(msg_block(block))
+            self.test_node.sync_with_ping()
+        assert_equal(request_count(block), 1)
 
     def test_chainlock_overrides_islock_overrides_nonchainlock(self):
         # create two raw TXs, they will conflict with each other
