@@ -320,6 +320,8 @@ struct WalletBalances {
     CAmount unconfirmed_balance = 0;
     CAmount immature_balance = 0;
     CAmount anonymized_balance = 0;
+    //! Part of balance that is locked as masternode collateral and can't be spent by accident
+    CAmount masternode_collateral = 0;
     bool have_watch_only = false;
     CAmount watch_only_balance = 0;
     CAmount unconfirmed_watch_only_balance = 0;
@@ -328,6 +330,7 @@ struct WalletBalances {
     bool balanceChanged(const WalletBalances& prev) const
     {
         return balance != prev.balance || unconfirmed_balance != prev.unconfirmed_balance || anonymized_balance != prev.anonymized_balance ||
+               masternode_collateral != prev.masternode_collateral ||
                immature_balance != prev.immature_balance || watch_only_balance != prev.watch_only_balance ||
                unconfirmed_watch_only_balance != prev.unconfirmed_watch_only_balance ||
                immature_watch_only_balance != prev.immature_watch_only_balance;

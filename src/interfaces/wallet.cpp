@@ -385,6 +385,7 @@ public:
         result.unconfirmed_balance = m_wallet.GetUnconfirmedBalance();
         result.immature_balance = m_wallet.GetImmatureBalance();
         result.anonymized_balance = m_wallet.GetAnonymizedBalance();
+        result.masternode_collateral = m_wallet.GetLockedCollateralBalance();
         result.have_watch_only = m_wallet.HaveWatchOnly();
         if (result.have_watch_only) {
             result.watch_only_balance = m_wallet.GetBalance(ISMINE_WATCH_ONLY);

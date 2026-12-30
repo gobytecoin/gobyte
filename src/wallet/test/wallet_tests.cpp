@@ -12,6 +12,8 @@
 #include <vector>
 
 #include <consensus/validation.h>
+#include <evo/providertx.h>
+#include <evo/specialtx.h>
 #include <key_io.h>
 #include <rpc/server.h>
 #include <test/test_gobyte.h>
@@ -198,6 +200,49 @@ BOOST_FIXTURE_TEST_CASE(coin_mark_dirty_immature_credit, TestChain100Setup)
     wtx.MarkDirty();
     wallet.AddKeyPubKey(coinbaseKey, coinbaseKey.GetPubKey());
     BOOST_CHECK_EQUAL(wtx.GetImmatureCredit(), 15 * COIN);
+}
+
+// Only a locked collateral counts, and it stays a part of the balance.
+BOOST_FIXTURE_TEST_CASE(locked_collateral_balance, TestChain100Setup)
+{
+    CWallet wallet(WalletLocation(), WalletDatabase::CreateDummy());
+    AddKey(wallet, coinbaseKey);
+
+    const CScript script = GetScriptForDestination(coinbaseKey.GetPubKey().GetID());
+    CProRegTx payload;
+    payload.collateralOutpoint = COutPoint(uint256(), 0);
+    CMutableTransaction tx;
+    tx.nVersion = 3;
+    tx.nType = TRANSACTION_PROVIDER_REGISTER;
+    tx.vin.emplace_back(COutPoint(uint256S("01"), 0));
+    tx.vout.emplace_back(1000 * COIN, script);
+    tx.vout.emplace_back(5 * COIN, script);
+    SetTxPayload(tx, payload);
+
+    LOCK2(cs_main, wallet.cs_wallet);
+    CWalletTx wtx(&wallet, MakeTransactionRef(tx));
+    wtx.hashBlock = chainActive.Tip()->GetBlockHash();
+    wtx.nIndex = 0;
+    wallet.AddToWallet(wtx);
+    const COutPoint collateral(wtx.GetHash(), 0);
+    const COutPoint change(wtx.GetHash(), 1);
+
+    wallet.UnlockAllCoins();
+    BOOST_CHECK_EQUAL(wallet.GetBalance(), 1005 * COIN);
+    BOOST_CHECK_EQUAL(wallet.GetLockedCollateralBalance(), 0);
+
+    // Other locked coins are not a collateral
+    wallet.LockCoin(change);
+    BOOST_CHECK_EQUAL(wallet.GetLockedCollateralBalance(), 0);
+
+    wallet.LockCoin(collateral);
+    BOOST_CHECK_EQUAL(wallet.GetLockedCollateralBalance(), 1000 * COIN);
+    BOOST_CHECK_EQUAL(wallet.GetBalance(), 1005 * COIN);
+
+    // Coins that are not in the wallet are ignored
+    wallet.UnlockAllCoins();
+    wallet.LockCoin(COutPoint(uint256S("02"), 0));
+    BOOST_CHECK_EQUAL(wallet.GetLockedCollateralBalance(), 0);
 }
 
 static int64_t AddTx(CWallet& wallet, uint32_t lockTime, int64_t mockTime, int64_t blockTime)
