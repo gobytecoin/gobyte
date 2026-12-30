@@ -37,6 +37,63 @@ QRImageWidget::QRImageWidget(QWidget* parent) :
     contextMenu->addAction(copyImageAction);
 }
 
+bool QRImageWidget::setRequest(const QString& uri, const QString& address, int size)
+{
+    clear();
+#ifdef USE_QRCODE
+    if (uri.isEmpty()) return false;
+
+    // limit URI length
+    if (uri.length() > MAX_URI_LENGTH) {
+        setText(tr("Resulting URI too long, try to reduce the text for label / message."));
+        return false;
+    }
+    QRcode* code = QRcode_encodeString(uri.toUtf8().constData(), 0, QR_ECLEVEL_L, QR_MODE_8, 1);
+    if (!code) {
+        setText(tr("Error encoding URI into QR Code."));
+        return false;
+    }
+    const QColor background = GUIUtil::getThemedQColor(GUIUtil::ThemedColor::QR_BACKGROUND);
+    const QColor foreground = GUIUtil::getThemedQColor(GUIUtil::ThemedColor::QR_PIXEL);
+    QImage qrImage = QImage(code->width + 6, code->width + 6, QImage::Format_RGB32);
+    qrImage.fill(background);
+    unsigned char* p = code->data;
+    for (int y = 0; y < code->width; y++) {
+        for (int x = 0; x < code->width; x++) {
+            qrImage.setPixel(x + 3, y + 3, (*p & 1) ? foreground.rgb() : background.rgb());
+            p++;
+        }
+    }
+    QRcode_free(code);
+    // Create the image with respect to the device pixel ratio
+    const int height = size + 20;
+    const qreal scale = qApp->devicePixelRatio();
+    QImage qrAddrImage = QImage(size * scale, height * scale, QImage::Format_RGB32);
+    qrAddrImage.setDevicePixelRatio(scale);
+    QPainter painter(&qrAddrImage);
+    // Fill the whole image with border color
+    qrAddrImage.fill(GUIUtil::getThemedQColor(GUIUtil::ThemedColor::BORDER_WIDGET));
+    // Create a 2px/2px smaller rect and fill it with background color to keep the 1px border with the border color
+    QRect paddedRect = QRect(1, 1, size - 2, height - 2);
+    painter.fillRect(paddedRect, background);
+    painter.drawImage(2, 2, qrImage.scaled(size - 4, size - 4));
+    // calculate ideal font size
+    QFont font = GUIUtil::getFontNormal();
+    font.setPointSizeF(GUIUtil::calculateIdealFontSize(paddedRect.width() - 20, address, font));
+    // paint the address
+    painter.setFont(font);
+    painter.setPen(foreground);
+    paddedRect.setHeight(size + 3);
+    painter.drawText(paddedRect, Qt::AlignBottom | Qt::AlignCenter, address);
+    painter.end();
+
+    setPixmap(QPixmap::fromImage(qrAddrImage));
+    return true;
+#else
+    return false;
+#endif
+}
+
 QImage QRImageWidget::exportImage()
 {
     if (!pixmap())
@@ -132,7 +189,6 @@ void ReceiveRequestDialog::update()
     setWindowTitle(tr("Request payment to %1").arg(target));
 
     QString uri = GUIUtil::formatBitcoinURI(info);
-    ui->btnSaveAs->setEnabled(false);
     QString html;
     html += "<html>";
     html += "<b>" + tr("Payment information") + "</b><br><br>";
@@ -152,55 +208,7 @@ void ReceiveRequestDialog::update()
     ui->outUri->setText(html);
 
 #ifdef USE_QRCODE
-    ui->lblQRCode->setText("");
-    if (!uri.isEmpty()) {
-        // limit URI length
-        if (uri.length() > MAX_URI_LENGTH) {
-            ui->lblQRCode->setText(tr("Resulting URI too long, try to reduce the text for label / message."));
-        } else {
-            QRcode* code = QRcode_encodeString(uri.toUtf8().constData(), 0, QR_ECLEVEL_L, QR_MODE_8, 1);
-            if (!code) {
-                ui->lblQRCode->setText(tr("Error encoding URI into QR Code."));
-                return;
-            }
-            QImage qrImage = QImage(code->width + 6, code->width + 6, QImage::Format_RGB32);
-            qrImage.fill(GUIUtil::getThemedQColor(GUIUtil::ThemedColor::BACKGROUND_WIDGET));
-            unsigned char* p = code->data;
-            for (int y = 0; y < code->width; y++) {
-                for (int x = 0; x < code->width; x++) {
-                    qrImage.setPixel(x + 3, y + 3, ((*p & 1) ? GUIUtil::getThemedQColor(GUIUtil::ThemedColor::QR_PIXEL).rgb() : GUIUtil::getThemedQColor(GUIUtil::ThemedColor::BACKGROUND_WIDGET).rgb()));
-                    p++;
-                }
-            }
-            QRcode_free(code);
-            // Create the image with respect to the device pixel ratio
-            int qrAddrImageWidth = QR_IMAGE_SIZE;
-            int qrAddrImageHeight = QR_IMAGE_SIZE + 20;
-            qreal scale = qApp->devicePixelRatio();
-            QImage qrAddrImage = QImage(qrAddrImageWidth * scale, qrAddrImageHeight * scale, QImage::Format_RGB32);
-            qrAddrImage.setDevicePixelRatio(scale);
-            QPainter painter(&qrAddrImage);
-            // Fill the whole image with border color
-            qrAddrImage.fill(GUIUtil::getThemedQColor(GUIUtil::ThemedColor::BORDER_WIDGET));
-            // Create a 2px/2px smaller rect and fill it with background color to keep the 1px border with the border color
-            QRect paddedRect = QRect(1, 1, qrAddrImageWidth - 2, qrAddrImageHeight - 2);
-            painter.fillRect(paddedRect, GUIUtil::getThemedQColor(GUIUtil::ThemedColor::BACKGROUND_WIDGET));
-            painter.drawImage(2, 2, qrImage.scaled(QR_IMAGE_SIZE - 4, QR_IMAGE_SIZE - 4));
-            // calculate ideal font size
-            QFont font = GUIUtil::getFontNormal();
-            qreal font_size = GUIUtil::calculateIdealFontSize((paddedRect.width() - 20), info.address, font);
-            font.setPointSizeF(font_size);
-            // paint the address
-            painter.setFont(font);
-            painter.setPen(GUIUtil::getThemedQColor(GUIUtil::ThemedColor::QR_PIXEL));
-            paddedRect.setHeight(QR_IMAGE_SIZE + 3);
-            painter.drawText(paddedRect, Qt::AlignBottom | Qt::AlignCenter, info.address);
-            painter.end();
-
-            ui->lblQRCode->setPixmap(QPixmap::fromImage(qrAddrImage));
-            ui->btnSaveAs->setEnabled(true);
-        }
-    }
+    ui->btnSaveAs->setEnabled(ui->lblQRCode->setRequest(uri, info.address));
 #endif
 }
 

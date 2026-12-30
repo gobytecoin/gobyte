@@ -5,6 +5,7 @@
 #ifndef BITCOIN_QT_RECEIVEREQUESTDIALOG_H
 #define BITCOIN_QT_RECEIVEREQUESTDIALOG_H
 
+#include <qt/guiconstants.h>
 #include <qt/walletmodel.h>
 
 #include <QDialog>
@@ -30,6 +31,10 @@ class QRImageWidget : public QLabel
 public:
     explicit QRImageWidget(QWidget *parent = 0);
     QImage exportImage();
+    /** Show the QR code of a payment request with the address below it.
+     * @returns false if there is no image, for example because the URI is too long. The label then says why.
+     */
+    bool setRequest(const QString& uri, const QString& address, int size = QR_IMAGE_SIZE);
 
 public Q_SLOTS:
     void saveImage();

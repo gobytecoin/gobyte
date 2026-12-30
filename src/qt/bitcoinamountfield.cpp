@@ -159,7 +159,6 @@ BitcoinAmountField::BitcoinAmountField(QWidget* parent) :
     amount = new AmountLineEdit(this);
     amount->setLocale(QLocale::c());
     amount->installEventFilter(this);
-    amount->setMaximumWidth(300);
 
     units = new BitcoinUnits(this);
 

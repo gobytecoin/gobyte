@@ -18,7 +18,7 @@ Loaded in GUIUtil::loadStyleSheet() in guitil.cpp.
 /* do not modify! section updated by update-css-files.py
 <colors>
 
-# Used colors in dark.css for commit a57a312e1
+# Used colors in dark.css for commit 46ec4ffe4
 
 #00000000
 #333
@@ -67,6 +67,10 @@ QLabel:disabled,
 QListView:disabled,
 QRadioButton:disabled {
     color: #585858;
+}
+
+QFrame[card="true"] {
+    background-color: #39393b;
 }
 
 /******************************************************
@@ -394,6 +398,7 @@ QPushButton:disabled {
 QPushButton - Special case, light buttons
 ******************************************************/
 
+QPushButton[secondary="true"],
 QWidget#AddressBookPage QPushButton#newAddress,
 QWidget#AddressBookPage QPushButton#copyAddress,
 QWidget#AddressBookPage QPushButton#showAddressQRCode,
@@ -411,6 +416,7 @@ QDialog#SignVerifyMessageDialog QPushButton#clearButton_VM {
     color: #333;
 }
 
+QPushButton[secondary="true"]:hover,
 QWidget#AddressBookPage QPushButton#newAddress:hover,
 QWidget#AddressBookPage QPushButton#copyAddress:hover,
 QWidget#AddressBookPage QPushButton#showAddressQRCode:hover,
@@ -428,6 +434,7 @@ QDialog#SignVerifyMessageDialog QPushButton#clearButton_VM:hover {
     color: #2d2d2e;
 }
 
+QPushButton[secondary="true"]:pressed,
 QWidget#AddressBookPage QPushButton#newAddress:pressed,
 QWidget#AddressBookPage QPushButton#copyAddress:pressed,
 QWidget#AddressBookPage QPushButton#showAddressQRCode:pressed,
@@ -445,6 +452,7 @@ QDialog#SignVerifyMessageDialog QPushButton#clearButton_VM:pressed {
     color: #585858;
 }
 
+QPushButton[secondary="true"]:disabled,
 QWidget#AddressBookPage QPushButton#newAddress:disabled,
 QWidget#AddressBookPage QPushButton#copyAddress:disabled,
 QWidget#AddressBookPage QPushButton#showAddressQRCode:disabled,
@@ -937,10 +945,7 @@ RPCConsole QTableView {
 SendCoinsDialog
 ******************************************************/
 
-QDialog#SendCoinsDialog .QFrame#frameCoinControl,
-QDialog#SendCoinsDialog #scrollArea {
-    border-color: #39393b;
-}
+/***** No dark.css specific coloring here yet *****/
 
 /******************************************************
 SendCoinsEntry

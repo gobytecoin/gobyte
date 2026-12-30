@@ -75,11 +75,12 @@ SendCoinsDialog::SendCoinsDialog(bool _fCoinJoin, QWidget* parent) :
                          ui->fallbackFeeWarningLabel},
         GUIUtil::FontWeight::Bold);
 
-    GUIUtil::setFont({ui->labelBalance,
-                         ui->labelBalanceText},
-        GUIUtil::FontWeight::Bold, 14);
+    GUIUtil::setFont({ui->labelTitle}, GUIUtil::FontWeight::Bold, 20);
+    GUIUtil::setFont({ui->labelCoinControlFeatures}, GUIUtil::FontWeight::Bold, 14);
+    ui->labelTitle->setText(_fCoinJoin ? QString("CoinJoin") : tr("Send"));
 
-    GUIUtil::setFont({ui->labelCoinControlFeatures}, GUIUtil::FontWeight::Bold, 16);
+    // Fast is on the right, so the position is the opposite of the index of the target
+    ui->confTargetSlider->setRange(0, confTargets.size() - 1);
 
     GUIUtil::setupAddressWidget(ui->lineEditCoinControlChange, this);
 
@@ -185,11 +186,8 @@ void SendCoinsDialog::setModel(WalletModel* _model)
         coinControlUpdateLabels();
 
         // fee section
-        for (const int n : confTargets) {
-            ui->confTargetSelector->addItem(tr("%1 (%2 blocks)").arg(GUIUtil::formatNiceTimeOffset(n * Params().GetConsensus().nPowTargetSpacing)).arg(n));
-        }
-        connect(ui->confTargetSelector, SIGNAL(currentIndexChanged(int)), this, SLOT(updateSmartFeeLabel()));
-        connect(ui->confTargetSelector, SIGNAL(currentIndexChanged(int)), this, SLOT(coinControlUpdateLabels()));
+        connect(ui->confTargetSlider, SIGNAL(valueChanged(int)), this, SLOT(updateSmartFeeLabel()));
+        connect(ui->confTargetSlider, SIGNAL(valueChanged(int)), this, SLOT(coinControlUpdateLabels()));
         connect(ui->groupFee, SIGNAL(buttonClicked(int)), this, SLOT(updateFeeSectionControls()));
         connect(ui->groupFee, SIGNAL(buttonClicked(int)), this, SLOT(coinControlUpdateLabels()));
         connect(ui->customFee, SIGNAL(valueChanged()), this, SLOT(coinControlUpdateLabels()));
@@ -211,9 +209,9 @@ void SendCoinsDialog::setModel(WalletModel* _model)
             settings.remove("nSmartFeeSliderPosition");
         }
         if (settings.value("nConfTarget").toInt() == 0)
-            ui->confTargetSelector->setCurrentIndex(getIndexForConfTarget(model->node().getTxConfirmTarget()));
+            setConfTarget(model->node().getTxConfirmTarget());
         else
-            ui->confTargetSelector->setCurrentIndex(getIndexForConfTarget(settings.value("nConfTarget").toInt()));
+            setConfTarget(settings.value("nConfTarget").toInt());
     }
 }
 
@@ -222,7 +220,7 @@ SendCoinsDialog::~SendCoinsDialog()
     QSettings settings;
     settings.setValue("fFeeSectionMinimized", fFeeMinimized);
     settings.setValue("nFeeRadio", ui->groupFee->checkedId());
-    settings.setValue("nConfTarget", getConfTargetForIndex(ui->confTargetSelector->currentIndex()));
+    settings.setValue("nConfTarget", getConfTarget());
     settings.setValue("nTransactionFee", (qint64)ui->customFee->value());
     settings.setValue("fPayOnlyMinFee", ui->checkBoxMinimumFee->isChecked());
 
@@ -484,8 +482,24 @@ SendCoinsEntry* SendCoinsDialog::addEntry()
     return entry;
 }
 
+int SendCoinsDialog::getConfTarget() const
+{
+    return getConfTargetForIndex(ui->confTargetSlider->maximum() - ui->confTargetSlider->value());
+}
+
+void SendCoinsDialog::setConfTarget(int target)
+{
+    ui->confTargetSlider->setValue(ui->confTargetSlider->maximum() - getIndexForConfTarget(target));
+}
+
 void SendCoinsDialog::updateTabsAndLabels()
 {
+    int number{0};
+    for (int i = 0; i < ui->entries->count(); ++i) {
+        SendCoinsEntry* entry = qobject_cast<SendCoinsEntry*>(ui->entries->itemAt(i)->widget());
+        // Removed entries stay hidden in the layout until they are deleted
+        if (entry && !entry->isHidden()) entry->setNumber(++number);
+    }
     setupTabChain(0);
     coinControlUpdateLabels();
 }
@@ -642,7 +656,6 @@ void SendCoinsDialog::minimizeFeeSection(bool fMinimize)
     ui->buttonChooseFee->setVisible(fMinimize);
     ui->buttonMinimizeFee->setVisible(!fMinimize);
     ui->frameFeeSelection->setVisible(!fMinimize);
-    ui->horizontalLayoutSmartFee->setContentsMargins(0, (fMinimize ? 0 : 6), 0, 0);
     fFeeMinimized = fMinimize;
 }
 
@@ -683,9 +696,11 @@ void SendCoinsDialog::setMinimumFee()
 
 void SendCoinsDialog::updateFeeSectionControls()
 {
-    ui->confTargetSelector->setEnabled(ui->radioSmartFee->isChecked());
+    ui->confTargetSlider->setEnabled(ui->radioSmartFee->isChecked());
+    ui->labelConfTarget->setEnabled(ui->radioSmartFee->isChecked());
+    ui->labelSlow->setEnabled(ui->radioSmartFee->isChecked());
+    ui->labelFast->setEnabled(ui->radioSmartFee->isChecked());
     ui->labelSmartFee->setEnabled(ui->radioSmartFee->isChecked());
-    ui->labelSmartFee2->setEnabled(ui->radioSmartFee->isChecked());
     ui->labelSmartFee3->setEnabled(ui->radioSmartFee->isChecked());
     ui->labelFeeEstimation->setEnabled(ui->radioSmartFee->isChecked());
     ui->checkBoxMinimumFee->setEnabled(ui->radioCustomFee->isChecked());
@@ -720,14 +735,17 @@ void SendCoinsDialog::updateCoinControlState(CCoinControl& ctrl)
         ctrl.m_feerate.reset();
     }
     // Avoid using global defaults when sending money from the GUI
-    // Either custom fee will be used or if not selected, the confirmation target from dropdown box
-    ctrl.m_confirm_target = getConfTargetForIndex(ui->confTargetSelector->currentIndex());
+    // Either custom fee will be used or if not selected, the confirmation target from the slider
+    ctrl.m_confirm_target = getConfTarget();
 }
 
 void SendCoinsDialog::updateSmartFeeLabel()
 {
     if (!model || !model->getOptionsModel())
         return;
+    const int target = getConfTarget();
+    ui->labelConfTarget->setText(tr("%1 (%2 blocks)").arg(GUIUtil::formatNiceTimeOffset(target * Params().GetConsensus().nPowTargetSpacing)).arg(target));
+
     updateCoinControlState(*m_coin_control);
     m_coin_control->m_feerate.reset(); // Explicitly use only fee estimation rate for smart fee labels
     int returned_target;
@@ -737,11 +755,10 @@ void SendCoinsDialog::updateSmartFeeLabel()
     ui->labelSmartFee->setText(BitcoinUnits::formatWithUnit(model->getOptionsModel()->getDisplayUnit(), feeRate.GetFeePerK()) + "/kB");
 
     if (reason == FeeReason::FALLBACK) {
-        ui->labelSmartFee2->show(); // (Smart fee not initialized yet. This usually takes a few blocks...)
-        ui->labelFeeEstimation->setText("");
+        ui->labelFeeEstimation->hide();
         ui->fallbackFeeWarningLabel->setVisible(true);
     } else {
-        ui->labelSmartFee2->hide();
+        ui->labelFeeEstimation->show();
         ui->labelFeeEstimation->setText(tr("Estimated to begin confirmation within %n block(s).", "", returned_target));
         ui->fallbackFeeWarningLabel->setVisible(false);
     }
@@ -884,16 +901,20 @@ void SendCoinsDialog::coinControlUpdateLabels()
     // set pay amounts
     CoinControlDialog::payAmounts.clear();
     CoinControlDialog::fSubtractFeeFromAmount = false;
+    CAmount sending{0};
 
     for (int i = 0; i < ui->entries->count(); ++i) {
         SendCoinsEntry* entry = qobject_cast<SendCoinsEntry*>(ui->entries->itemAt(i)->widget());
         if (entry && !entry->isHidden()) {
             SendCoinsRecipient rcp = entry->getValue();
             CoinControlDialog::payAmounts.append(rcp.amount);
+            sending += rcp.amount;
             if (rcp.fSubtractFeeFromAmount)
                 CoinControlDialog::fSubtractFeeFromAmount = true;
         }
     }
+
+    ui->labelSending->setText(BitcoinUnits::formatWithUnit(model->getOptionsModel()->getDisplayUnit(), sending));
 
     if (m_coin_control->HasSelected()) {
         // actual coin control calculation
