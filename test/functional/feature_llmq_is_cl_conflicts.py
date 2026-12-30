@@ -118,6 +118,9 @@ class LLMQ_IS_CL_Conflicts(GoByteTestFramework):
 
         for node in self.nodes:
             self.wait_for_best_chainlock(node, block.hash)
+        if test_block_conflict:
+            # Nodes know the best ChainLock before enforcing it reconnects the block
+            self.wait_for_chainlocked_block_all_nodes(block.hash)
 
         self.sync_blocks()
 
