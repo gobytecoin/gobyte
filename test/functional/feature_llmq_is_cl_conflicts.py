@@ -2,13 +2,12 @@
 # Copyright (c) 2015-2021 The GoByte Core developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-import time
 from decimal import Decimal
 
 from test_framework.blocktools import get_masternode_payment, create_coinbase, create_block
 from test_framework.mininode import *
 from test_framework.test_framework import GoByteTestFramework
-from test_framework.util import assert_equal, assert_raises_rpc_error, get_bip9_status
+from test_framework.util import assert_equal, assert_raises_rpc_error, get_bip9_status, wait_until
 
 '''
 feature_llmq_is_cl_conflicts.py
@@ -112,11 +111,16 @@ class LLMQ_IS_CL_Conflicts(GoByteTestFramework):
 
         if mine_confllicting:
             islock_tip = self.nodes[0].generate(1)[-1]
+            # Make sure we won't sent clsig too early
+            self.sync_blocks()
 
         self.test_node.send_clsig(cl)
 
         for node in self.nodes:
             self.wait_for_best_chainlock(node, block.hash)
+        if test_block_conflict:
+            # Nodes know the best ChainLock before enforcing it reconnects the block
+            self.wait_for_chainlocked_block_all_nodes(block.hash)
 
         self.sync_blocks()
 
@@ -235,8 +239,11 @@ class LLMQ_IS_CL_Conflicts(GoByteTestFramework):
         # Create an ISLOCK but don't broadcast it yet
         islock = self.create_islock(rawtx2)
 
+        # Ensure spork uniqueness in multiple function runs
+        self.bump_mocktime(1)
         # Disable ChainLocks to avoid accidental locking
         self.nodes[0].spork("SPORK_19_CHAINLOCKS_ENABLED", 4070908800)
+        self.wait_for_sporks_same()
 
         # Send tx1, which will later conflict with the ISLOCK
         self.nodes[0].sendrawtransaction(rawtx1)
@@ -263,22 +270,18 @@ class LLMQ_IS_CL_Conflicts(GoByteTestFramework):
         # Send the ISLOCK, which should result in the last 2 blocks to be invalidated, even though the nodes don't know
         # the locked transaction yet
         self.test_node.send_islock(islock)
-        time.sleep(5)
-
-        assert(self.nodes[0].getbestblockhash() == good_tip)
-        assert(self.nodes[1].getbestblockhash() == good_tip)
+        for node in self.nodes:
+            wait_until(lambda: node.getbestblockhash() == good_tip, timeout=10, sleep=0.5)
 
         # Send the actual transaction and mine it
         self.nodes[0].sendrawtransaction(rawtx2)
-        self.nodes[0].generate(1)
+        islock_tip = self.nodes[0].generate(1)[0]
         self.sync_all()
 
-        assert(self.nodes[0].getrawtransaction(rawtx2_txid, True)['confirmations'] > 0)
-        assert(self.nodes[1].getrawtransaction(rawtx2_txid, True)['confirmations'] > 0)
-        assert(self.nodes[0].getrawtransaction(rawtx2_txid, True)['instantlock'])
-        assert(self.nodes[1].getrawtransaction(rawtx2_txid, True)['instantlock'])
-        assert(self.nodes[0].getbestblockhash() != good_tip)
-        assert(self.nodes[1].getbestblockhash() != good_tip)
+        for node in self.nodes:
+            self.wait_for_instantlock(rawtx2_txid, node)
+            assert_equal(node.getrawtransaction(rawtx2_txid, True)['confirmations'], 1)
+            assert_equal(node.getbestblockhash(), islock_tip)
 
         # Check that the CL-ed block overrides the one with islocks
         self.nodes[0].spork("SPORK_19_CHAINLOCKS_ENABLED", 0)  # Re-enable ChainLocks to accept clsig
@@ -286,6 +289,8 @@ class LLMQ_IS_CL_Conflicts(GoByteTestFramework):
         self.wait_for_sporks_same()
         for node in self.nodes:
             self.wait_for_chainlocked_block(node, cl_block.hash)
+            # Previous tip should be marked as conflicting now
+            assert_equal(node.getchaintips(2)[1]["status"], "conflicting")
 
     def create_block(self, node, vtx=[]):
         bt = node.getblocktemplate()
