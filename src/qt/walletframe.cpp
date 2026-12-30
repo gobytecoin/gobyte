@@ -55,6 +55,7 @@ bool WalletFrame::addWallet(WalletModel *walletModel)
     walletView->setClientModel(clientModel);
     walletView->setWalletModel(walletModel);
     walletView->showOutOfSyncWarning(bOutOfSync);
+    walletView->setSyncProgress(m_sync_block_date, m_sync_progress, m_sync_remaining_ms);
 
     WalletView* current_wallet_view = currentWalletView();
     if (current_wallet_view) {
@@ -122,6 +123,18 @@ void WalletFrame::showOutOfSyncWarning(bool fShow)
     QMap<QString, WalletView*>::const_iterator i;
     for (i = mapWalletViews.constBegin(); i != mapWalletViews.constEnd(); ++i)
         i.value()->showOutOfSyncWarning(fShow);
+}
+
+void WalletFrame::setSyncProgress(const QDateTime& block_date, double progress, qint64 remaining_ms)
+{
+    // Wallets that are added later need the last state too
+    m_sync_block_date = block_date;
+    m_sync_progress = progress;
+    m_sync_remaining_ms = remaining_ms;
+
+    QMap<QString, WalletView*>::const_iterator i;
+    for (i = mapWalletViews.constBegin(); i != mapWalletViews.constEnd(); ++i)
+        i.value()->setSyncProgress(block_date, progress, remaining_ms);
 }
 
 void WalletFrame::gotoOverviewPage()

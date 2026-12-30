@@ -33,7 +33,7 @@ in the <theme.css> file.
 /* do not modify! section updated by update-css-files.py
 <colors>
 
-# Used colors in general.css for commit d3c42281f
+# Used colors in general.css for commit b9e334020
 
 #00000000
 #222222
@@ -1409,6 +1409,10 @@ QWidget#OverviewPage QLabel#labelCoinJoinSyncStatus,
 QWidget#OverviewPage QLabel#labelTransactionsStatus { /* Sync Status */
     margin-left: 5px;
     color: #a84832;
+}
+
+QWidget#OverviewPage QWidget#scrollAreaContents {
+    background-color: #00000000;
 }
 
 QWidget#OverviewPage QProgressBar#coinJoinProgress {

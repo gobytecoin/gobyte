@@ -332,6 +332,11 @@ void WalletView::showOutOfSyncWarning(bool fShow)
     overviewPage->showOutOfSyncWarning(fShow);
 }
 
+void WalletView::setSyncProgress(const QDateTime& block_date, double progress, qint64 remaining_ms)
+{
+    overviewPage->setSyncProgress(block_date, progress, remaining_ms);
+}
+
 void WalletView::updateEncryptionStatus()
 {
     Q_EMIT encryptionStatusChanged();

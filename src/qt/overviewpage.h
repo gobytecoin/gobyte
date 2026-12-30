@@ -7,6 +7,7 @@
 
 #include <interfaces/wallet.h>
 
+#include <QDateTime>
 #include <QWidget>
 #include <memory>
 
@@ -36,6 +37,8 @@ public:
     void showOutOfSyncWarning(bool fShow);
 
 public Q_SLOTS:
+    /** Show how far the wallet is, see SyncCard::setProgress() */
+    void setSyncProgress(const QDateTime& block_date, double progress, qint64 remaining_ms);
     void coinJoinStatus(bool fForce = false);
     void setBalance(const interfaces::WalletBalances& balances);
 

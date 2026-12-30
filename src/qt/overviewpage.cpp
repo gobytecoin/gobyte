@@ -11,6 +11,7 @@
 #include <qt/guiutil.h>
 #include <qt/masternodecard.h>
 #include <qt/optionsmodel.h>
+#include <qt/synccard.h>
 #include <qt/transactionlistproxy.h>
 #include <qt/transactiontablemodel.h>
 #include <qt/utilitydialog.h>
@@ -93,6 +94,7 @@ OverviewPage::OverviewPage(QWidget* parent) :
     ui->listTransactions->setAttribute(Qt::WA_MacShowFocusRect, false);
 
     connect(ui->listTransactions, SIGNAL(clicked(QModelIndex)), this, SLOT(handleTransactionClicked(QModelIndex)));
+    connect(ui->frameSync, &SyncCard::detailsClicked, this, &OverviewPage::handleOutOfSyncWarningClicks);
     connect(ui->showAllTransactions, &QPushButton::clicked, this, &OverviewPage::showAllTransactionsClicked);
     connect(ui->frameMasternodes, &MasternodeCard::showMasternodesClicked, this, &OverviewPage::showMasternodesClicked);
 
@@ -257,12 +259,18 @@ void OverviewPage::updateAlerts(const QString& warnings)
     this->ui->labelAlerts->setText(warnings);
 }
 
+void OverviewPage::setSyncProgress(const QDateTime& block_date, double progress, qint64 remaining_ms)
+{
+    ui->frameSync->setProgress(block_date, progress, remaining_ms);
+}
+
 void OverviewPage::showOutOfSyncWarning(bool fShow)
 {
     ui->labelWalletStatus->setVisible(fShow);
     ui->labelCoinJoinSyncStatus->setVisible(fShow);
     ui->labelTransactionsStatus->setVisible(fShow);
     ui->frameMasternodes->setOutOfSync(fShow);
+    ui->frameSync->setVisible(fShow);
 }
 
 void OverviewPage::updateCoinJoinProgress()

@@ -55,6 +55,7 @@ public:
     bool handlePaymentRequest(const SendCoinsRecipient& recipient);
 
     void showOutOfSyncWarning(bool fShow);
+    void setSyncProgress(const QDateTime& block_date, double progress, qint64 remaining_ms);
 
 private:
     ClientModel* clientModel;
