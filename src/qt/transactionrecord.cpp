@@ -64,7 +64,7 @@ QList<TransactionRecord> TransactionRecord::decomposeTransaction(interfaces::Wal
                 }
                 if (wtx.is_coinbase) {
                     // Generated
-                    sub.type = TransactionRecord::Generated;
+                    sub.type = wtx.txout_is_masternode_payment[i] ? TransactionRecord::MasternodeReward : TransactionRecord::Generated;
                 }
 
                 parts.append(sub);
@@ -242,7 +242,7 @@ void TransactionRecord::updateStatus(const interfaces::WalletTxStatus& wtx, int 
         }
     }
     // For generated transactions, determine maturity
-    else if (type == TransactionRecord::Generated) {
+    else if (isGenerated()) {
         if (wtx.blocks_to_maturity > 0) {
             status.status = TransactionStatus::Immature;
 

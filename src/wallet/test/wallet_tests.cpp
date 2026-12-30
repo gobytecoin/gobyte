@@ -14,6 +14,7 @@
 #include <consensus/validation.h>
 #include <evo/providertx.h>
 #include <evo/specialtx.h>
+#include <interfaces/wallet.h>
 #include <key_io.h>
 #include <rpc/server.h>
 #include <test/test_gobyte.h>
@@ -243,6 +244,47 @@ BOOST_FIXTURE_TEST_CASE(locked_collateral_balance, TestChain100Setup)
     wallet.UnlockAllCoins();
     wallet.LockCoin(COutPoint(uint256S("02"), 0));
     BOOST_CHECK_EQUAL(wallet.GetLockedCollateralBalance(), 0);
+}
+
+BOOST_AUTO_TEST_CASE(is_masternode_payment)
+{
+    const auto check = [](const std::vector<CAmount>& amounts, unsigned int n, int height) {
+        CMutableTransaction tx;
+        tx.vin.emplace_back();
+        for (const CAmount amount : amounts) tx.vout.emplace_back(amount, CScript());
+        return interfaces::IsMasternodePayment(CTransaction(tx), n, height);
+    };
+    for (const int height : {1000, 1000000}) {
+        const CAmount reward = 10 * COIN + 12345; // block reward with fees
+        const CAmount payment = GetMasternodePayment(height, reward);
+        const CAmount miner = reward - payment;
+
+        BOOST_CHECK(!check({miner, payment}, 0, height));
+        BOOST_CHECK(check({miner, payment}, 1, height));
+        BOOST_CHECK(!check({miner, payment}, 2, height));
+
+        // A part of the payment for the operator
+        const CAmount operator_payment = payment / 10;
+        BOOST_CHECK(check({miner, payment - operator_payment, operator_payment}, 1, height));
+        BOOST_CHECK(check({miner, payment - operator_payment, operator_payment}, 2, height));
+
+        // Superblock payments are added after the masternode payment
+        BOOST_CHECK(check({miner, payment, 500 * COIN, 70 * COIN}, 1, height));
+        BOOST_CHECK(!check({miner, payment, 500 * COIN, 70 * COIN}, 2, height));
+        BOOST_CHECK(!check({miner, payment, 500 * COIN, 70 * COIN}, 3, height));
+
+        // A miner can split the reward too, and early blocks have no masternode payment
+        BOOST_CHECK(!check({reward - 3 * COIN, 3 * COIN}, 1, height));
+        BOOST_CHECK(!check({reward, 0}, 1, height));
+        BOOST_CHECK(!check({reward}, 0, height));
+    }
+
+    // Not a coinbase
+    CMutableTransaction tx;
+    tx.vin.emplace_back(COutPoint(uint256S("01"), 0));
+    tx.vout.emplace_back(5 * COIN, CScript());
+    tx.vout.emplace_back(5 * COIN, CScript());
+    BOOST_CHECK(!interfaces::IsMasternodePayment(CTransaction(tx), 1, 1000));
 }
 
 static int64_t AddTx(CWallet& wallet, uint32_t lockTime, int64_t mockTime, int64_t blockTime)

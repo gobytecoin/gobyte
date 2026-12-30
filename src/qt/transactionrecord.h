@@ -96,7 +96,8 @@ public:
         CoinJoinCollateralPayment,
         CoinJoinMakeCollaterals,
         CoinJoinCreateDenominations,
-        CoinJoinSend
+        CoinJoinSend,
+        MasternodeReward
     };
 
     /** Number of confirmation recommended for accepting a transaction */
@@ -152,6 +153,9 @@ public:
 
     /// Label
     QString label;
+
+    /** Return whether the coins come from a block and have to mature */
+    bool isGenerated() const { return type == Generated || type == MasternodeReward; }
 
     /** Return the unique identifier for this transaction (part) */
     QString getTxHash() const;

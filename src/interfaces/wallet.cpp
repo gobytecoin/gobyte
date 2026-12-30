@@ -81,6 +81,13 @@ WalletTx MakeWalletTx(CWallet& wallet, const CWalletTx& wtx)
             fOutputDenomFound = true;
         }
     }
+    result.txout_is_masternode_payment.resize(wtx.tx->vout.size());
+    if (wtx.IsCoinBase()) {
+        const auto mi = ::mapBlockIndex.find(wtx.hashBlock);
+        for (unsigned int i = 0; mi != ::mapBlockIndex.end() && i < wtx.tx->vout.size(); ++i) {
+            result.txout_is_masternode_payment[i] = IsMasternodePayment(*wtx.tx, i, mi->second->nHeight);
+        }
+    }
     result.credit = wtx.GetCredit(ISMINE_ALL);
     result.debit = wtx.GetDebit(ISMINE_ALL);
     result.change = wtx.GetChange();
@@ -533,6 +540,25 @@ public:
 };
 
 } // namespace
+
+bool IsMasternodePayment(const CTransaction& coinbase, unsigned int n, int block_height)
+{
+    // The first output belongs to the miner, see FillBlockPayments()
+    if (!coinbase.IsCoinBase() || n == 0 || n >= coinbase.vout.size()) return false;
+
+    const CAmount miner_reward = coinbase.vout[0].nValue;
+    const auto is_payment = [&](CAmount amount) {
+        // The second check covers blocks with superblock payments, which are not a part of the block reward
+        return amount > 0 && (amount == GetMasternodePayment(block_height, coinbase.GetValueOut()) ||
+                              amount == GetMasternodePayment(block_height, miner_reward + amount));
+    };
+    if (is_payment(coinbase.vout[n].nValue)) return true;
+    // The payment can be split between the owner and the operator of the masternode
+    for (unsigned int i = 1; i < coinbase.vout.size(); ++i) {
+        if (i != n && is_payment(coinbase.vout[n].nValue + coinbase.vout[i].nValue)) return true;
+    }
+    return false;
+}
 
 std::unique_ptr<Wallet> MakeWallet(const std::shared_ptr<CWallet>& wallet) { return MakeUnique<WalletImpl>(wallet); }
 
