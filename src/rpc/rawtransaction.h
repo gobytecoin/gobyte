@@ -5,11 +5,17 @@
 #ifndef BITCOIN_RPC_RAWTRANSACTION_H
 #define BITCOIN_RPC_RAWTRANSACTION_H
 
+#include <string>
+
 class CBasicKeyStore;
 struct CMutableTransaction;
 class UniValue;
+enum class TransactionError;
 
 /** Sign a transaction with the given keystore and previous transactions */
 UniValue SignTransaction(CMutableTransaction& mtx, const UniValue& prevTxs, CBasicKeyStore *keystore, bool tempKeystore, const UniValue& hashType);
+
+/** The error of the RPC commands that send a transaction */
+UniValue JSONRPCTransactionError(TransactionError transaction_error, const std::string& err_string);
 
 #endif // BITCOIN_RPC_RAWTRANSACTION_H

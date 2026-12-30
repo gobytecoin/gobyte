@@ -13,6 +13,7 @@
 #include <keystore.h>
 #include <merkleblock.h>
 #include <net.h>
+#include <node/transaction.h>
 #include <policy/policy.h>
 #include <primitives/transaction.h>
 #include <rpc/rawtransaction.h>
@@ -25,7 +26,6 @@
 #include <uint256.h>
 #include <utilstrencodings.h>
 #include <validation.h>
-#include <validationinterface.h>
 #ifdef ENABLE_WALLET
 #include <wallet/rpcwallet.h>
 #endif
@@ -38,7 +38,6 @@
 #include <llmq/quorums_commitment.h>
 #include <llmq/quorums_instantsend.h>
 
-#include <future>
 #include <stdint.h>
 
 #include <univalue.h>
@@ -1038,6 +1037,24 @@ UniValue signrawtransaction(const JSONRPCRequest& request)
     }
 }
 
+UniValue JSONRPCTransactionError(TransactionError transaction_error, const std::string& err_string)
+{
+    switch (transaction_error) {
+    case TransactionError::MISSING_INPUTS:
+        return JSONRPCError(RPC_TRANSACTION_ERROR, "Missing inputs");
+    case TransactionError::ALREADY_IN_CHAIN:
+        return JSONRPCError(RPC_TRANSACTION_ALREADY_IN_CHAIN, "transaction already in block chain");
+    case TransactionError::P2P_DISABLED:
+        return JSONRPCError(RPC_CLIENT_P2P_DISABLED, "Error: Peer-to-peer functionality missing or disabled");
+    case TransactionError::MEMPOOL_REJECTED:
+        return JSONRPCError(RPC_TRANSACTION_REJECTED, err_string);
+    case TransactionError::OK:
+    case TransactionError::MEMPOOL_ERROR:
+        break;
+    }
+    return JSONRPCError(RPC_TRANSACTION_ERROR, err_string);
+}
+
 UniValue sendrawtransaction(const JSONRPCRequest& request)
 {
     if (request.fHelp || request.params.size() < 1 || request.params.size() > 4)
@@ -1059,8 +1076,6 @@ UniValue sendrawtransaction(const JSONRPCRequest& request)
             "\nSend the transaction (signed hex)\n" + HelpExampleCli("sendrawtransaction", "\"signedhex\"") +
             "\nAs a json rpc call\n" + HelpExampleRpc("sendrawtransaction", "\"signedhex\""));
 
-    std::promise<void> promise;
-
     RPCTypeCheck(request.params, {UniValue::VSTR, UniValue::VBOOL, UniValue::VBOOL});
 
     // parse hex string from parameter
@@ -1078,55 +1093,11 @@ UniValue sendrawtransaction(const JSONRPCRequest& request)
     if (!request.params[3].isNull())
         fBypassLimits = request.params[3].get_bool();
 
-    { // cs_main scope
-        LOCK(cs_main);
-        CCoinsViewCache& view = *pcoinsTip;
-        bool fHaveChain = false;
-        for (size_t o = 0; !fHaveChain && o < tx->vout.size(); o++) {
-            const Coin& existingCoin = view.AccessCoin(COutPoint(hashTx, o));
-            fHaveChain = !existingCoin.IsSpent();
-        }
-        bool fHaveMempool = mempool.exists(hashTx);
-        if (!fHaveMempool && !fHaveChain) {
-            // push to local node and sync with wallets
-            CValidationState state;
-            bool fMissingInputs;
-            if (!AcceptToMemoryPool(mempool, state, tx, &fMissingInputs,
-                    fBypassLimits /* bypass_limits */, nMaxRawTxFee)) {
-                if (state.IsInvalid()) {
-                    throw JSONRPCError(RPC_TRANSACTION_REJECTED, FormatStateMessage(state));
-                } else {
-                    if (fMissingInputs) {
-                        throw JSONRPCError(RPC_TRANSACTION_ERROR, "Missing inputs");
-                    }
-                    throw JSONRPCError(RPC_TRANSACTION_ERROR, FormatStateMessage(state));
-                }
-            } else {
-                // If wallet is enabled, ensure that the wallet has been made aware
-                // of the new transaction prior to returning. This prevents a race
-                // where a user might call sendrawtransaction with a transaction
-                // to/from their wallet, immediately call some wallet RPC, and get
-                // a stale result because callbacks have not yet been processed.
-                CallFunctionInValidationInterfaceQueue([&promise] {
-                    promise.set_value();
-                });
-            }
-        } else if (fHaveChain) {
-            throw JSONRPCError(RPC_TRANSACTION_ALREADY_IN_CHAIN, "transaction already in block chain");
-        } else {
-            // Make sure we don't block forever if re-sending
-            // a transaction already in mempool.
-            promise.set_value();
-        }
-
-    } // cs_main
-
-    promise.get_future().wait();
-
-    if (!g_connman)
-        throw JSONRPCError(RPC_CLIENT_P2P_DISABLED, "Error: Peer-to-peer functionality missing or disabled");
-
-    g_connman->RelayTransaction(*tx);
+    std::string err_string;
+    const TransactionError err = BroadcastTransaction(tx, err_string, nMaxRawTxFee, fBypassLimits);
+    if (err != TransactionError::OK) {
+        throw JSONRPCTransactionError(err, err_string);
+    }
 
     return hashTx.GetHex();
 }
