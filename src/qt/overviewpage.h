@@ -11,8 +11,7 @@
 #include <memory>
 
 class ClientModel;
-class TransactionFilterProxy;
-class TxViewDelegate;
+class RecentTransactionsProxy;
 class WalletModel;
 
 namespace Ui {
@@ -42,7 +41,12 @@ public Q_SLOTS:
 
 Q_SIGNALS:
     void transactionClicked(const QModelIndex &index);
+    void showAllTransactionsClicked();
+    void showMasternodesClicked();
     void outOfSyncWarningClicked();
+
+protected:
+    bool eventFilter(QObject* object, QEvent* event) override;
 
 private:
     QTimer *timer;
@@ -53,9 +57,10 @@ private:
     int nDisplayUnit;
     bool fShowAdvancedCJUI;
     int cachedNumISLocks;
+    int m_max_transactions{0};
+    int m_shown_transactions{0};
 
-    TxViewDelegate *txdelegate;
-    std::unique_ptr<TransactionFilterProxy> filter;
+    std::unique_ptr<RecentTransactionsProxy> filter;
 
     void SetupTransactionList(int nNumItems);
     void DisableCoinJoinCompletely();
@@ -69,6 +74,8 @@ private Q_SLOTS:
     void updateAlerts(const QString &warnings);
     void updateWatchOnlyLabels(bool showWatchOnly);
     void handleOutOfSyncWarningClicks();
+    /** Fit the rows and columns of the latest transactions into the available space */
+    void updateTransactionTable();
 };
 
 #endif // BITCOIN_QT_OVERVIEWPAGE_H

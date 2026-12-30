@@ -169,6 +169,15 @@ void MasternodeList::updateDIP3ListScheduled()
     }
 }
 
+bool MasternodeList::isMyMasternode(interfaces::Wallet& wallet, const std::set<COutPoint>& collaterals, const CDeterministicMNCPtr& dmn)
+{
+    return collaterals.count(dmn->collateralOutpoint) ||
+           wallet.isSpendable(dmn->pdmnState->keyIDOwner) ||
+           wallet.isSpendable(dmn->pdmnState->keyIDVoting) ||
+           wallet.isSpendable(dmn->pdmnState->scriptPayout) ||
+           wallet.isSpendable(dmn->pdmnState->scriptOperatorPayout);
+}
+
 void MasternodeList::updateDIP3List()
 {
     if (!clientModel || clientModel->node().shutdownRequested()) {
@@ -218,12 +227,7 @@ void MasternodeList::updateDIP3List()
 
     mnList.ForEachMN(false, [&](const CDeterministicMNCPtr& dmn) {
         if (walletModel && ui->checkBoxMyMasternodesOnly->isChecked()) {
-            bool fMyMasternode = setOutpts.count(dmn->collateralOutpoint) ||
-                walletModel->wallet().isSpendable(dmn->pdmnState->keyIDOwner) ||
-                walletModel->wallet().isSpendable(dmn->pdmnState->keyIDVoting) ||
-                walletModel->wallet().isSpendable(dmn->pdmnState->scriptPayout) ||
-                walletModel->wallet().isSpendable(dmn->pdmnState->scriptOperatorPayout);
-            if (!fMyMasternode) return;
+            if (!isMyMasternode(walletModel->wallet(), setOutpts, dmn)) return;
         }
         // populate list
         // Address, Protocol, Status, Active Seconds, Last Seen, Pub Key

@@ -40,6 +40,7 @@ class ModalOverlay;
 namespace interfaces {
 class Handler;
 class Node;
+struct WalletBalances;
 } // namespace interfaces
 
 QT_BEGIN_NAMESPACE
@@ -101,6 +102,10 @@ private:
     QLabel* labelWalletHDStatusIcon;
     QLabel* labelConnectionsIcon;
     QLabel* labelBlocksIcon;
+    QLabel* m_label_encryption{nullptr};
+    QLabel* m_label_connections{nullptr};
+    QLabel* m_label_synced{nullptr};
+    QLabel* m_label_height{nullptr};
     QLabel* progressBarLabel;
     QProgressBar* progressBar;
     QProgressDialog* progressDialog;
@@ -113,6 +118,10 @@ private:
     QToolButton* receiveCoinsButton;
     QToolButton* historyButton;
     QToolButton* masternodeButton;
+    QToolButton* m_settings_button{nullptr};
+    QLabel* m_label_balance{nullptr};
+    QLabel* m_label_balance_info{nullptr};
+    QAction* m_coinjoin_button_action{nullptr};
     QAction* appToolBarLogoAction;
     QAction* quitAction;
     QAction* sendCoinsMenuAction;
@@ -213,6 +222,9 @@ private:
 
     void updateProgressBarVisibility();
 
+    /** Font size of the balance in the side menu, smaller for large amounts */
+    int m_balance_font_size{0};
+
 Q_SIGNALS:
     /** Signal raised when a URI was entered or dragged to the GUI */
     void receivedURI(const QString& uri);
@@ -259,6 +271,15 @@ private:
      @see WalletModel::EncryptionStatus
      */
     void setHDStatus(int hdEnabled);
+
+    /** Set the icons of the side menu in the colors of the theme. */
+    void updateSideBarIcons();
+    /** Say below the balance in the side menu if it is up to date. */
+    void updateSideBarSyncStatus();
+
+private Q_SLOTS:
+    /** Show the balance of the selected wallet in the side menu. */
+    void updateSideBarBalance();
 
 public Q_SLOTS:
     bool handlePaymentRequest(const SendCoinsRecipient& recipient);

@@ -6,6 +6,7 @@
 #include <qt/bitcoinamountfield.h>
 #include <qt/callback.h>
 #include <qt/clientmodel.h>
+#include <qt/masternodecard.h>
 #include <qt/optionsmodel.h>
 #include <qt/overviewpage.h>
 #include <qt/qvalidatedlineedit.h>
@@ -24,12 +25,15 @@
 #include <memory>
 
 #include <QAbstractButton>
+#include <QAbstractProxyModel>
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
 #include <QDialogButtonBox>
+#include <QLabel>
 #include <QListView>
 #include <QPushButton>
+#include <QTableView>
 #include <QTextEdit>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -166,6 +170,36 @@ void TestGUI()
     CAmount balance = walletModel.wallet().getBalance();
     QString balanceComparison = BitcoinUnits::floorHtmlWithUnit(unit, balance, false, BitcoinUnits::separatorAlways);
     QCOMPARE(balanceText, balanceComparison);
+
+    // A wallet without masternodes shows neither collaterals nor the masternode card
+    QVERIFY(overviewPage.findChild<QLabel*>("labelCollateral")->isHidden());
+    MasternodeCard* masternodeCard = overviewPage.findChild<MasternodeCard*>("frameMasternodes");
+    QVERIFY(masternodeCard->isHidden());
+    masternodeCard->setCounts(2, 1);
+    QVERIFY(!masternodeCard->isHidden());
+    masternodeCard->setCounts(0, 0);
+    QVERIFY(masternodeCard->isHidden());
+
+    // Collaterals are not part of the available balance, but of the total
+    interfaces::WalletBalances balances = walletModel.wallet().getBalances();
+    QCOMPARE(balances.masternode_collateral, CAmount(0));
+    balances.balance += 1000 * COIN;
+    balances.masternode_collateral = 1000 * COIN;
+    overviewPage.setBalance(balances);
+    QCOMPARE(balanceLabel->text(), balanceComparison);
+    QVERIFY(!overviewPage.findChild<QLabel*>("labelCollateral")->isHidden());
+    QCOMPARE(overviewPage.findChild<QLabel*>("labelCollateral")->text(), BitcoinUnits::floorHtmlWithUnit(unit, 1000 * COIN, false, BitcoinUnits::separatorAlways));
+    QCOMPARE(overviewPage.findChild<QLabel*>("labelTotal")->text(), BitcoinUnits::floorHtmlWithUnit(unit, balances.balance + balances.unconfirmed_balance + balances.immature_balance, false, BitcoinUnits::separatorAlways));
+
+    // The latest transactions show the status in words and signed amounts
+    // The blocks of the test chain have about the same time, so look for the transaction instead of relying on its row
+    QAbstractProxyModel* recentTransactions = qobject_cast<QAbstractProxyModel*>(overviewPage.findChild<QTableView*>("listTransactions")->model());
+    QVERIFY(recentTransactions != nullptr);
+    const QModelIndex sent = recentTransactions->mapFromSource(FindTx(*transactionTableModel, txid2));
+    QVERIFY(sent.isValid());
+    QCOMPARE(sent.sibling(sent.row(), TransactionTableModel::Status).data().toString(), QString("Unconfirmed"));
+    QCOMPARE(sent.sibling(sent.row(), TransactionTableModel::Type).data().toString(), QString("Sent"));
+    QVERIFY(sent.sibling(sent.row(), TransactionTableModel::Amount).data().toString().startsWith("-10.0"));
 
     // Check Request Payment button
     ReceiveCoinsDialog receiveCoinsDialog;

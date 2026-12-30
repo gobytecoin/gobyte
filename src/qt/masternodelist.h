@@ -11,6 +11,8 @@
 #include <QTimer>
 #include <QWidget>
 
+#include <set>
+
 #define MASTERNODELIST_UPDATE_SECONDS 3
 #define MASTERNODELIST_FILTER_COOLDOWN_SECONDS 3
 
@@ -21,6 +23,10 @@ class MasternodeList;
 
 class ClientModel;
 class WalletModel;
+
+namespace interfaces {
+class Wallet;
+} // namespace interfaces
 
 QT_BEGIN_NAMESPACE
 class QModelIndex;
@@ -52,6 +58,11 @@ public:
 
     void setClientModel(ClientModel* clientModel);
     void setWalletModel(WalletModel* walletModel);
+
+    /** Whether the wallet holds the collateral or one of the keys of a masternode.
+     * @param[in] collaterals Coins of the wallet that are collaterals, from interfaces::Wallet::listProTxCoins()
+     */
+    static bool isMyMasternode(interfaces::Wallet& wallet, const std::set<COutPoint>& collaterals, const CDeterministicMNCPtr& dmn);
 
 private:
     QMenu* contextMenuDIP3;

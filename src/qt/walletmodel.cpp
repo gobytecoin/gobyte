@@ -48,6 +48,7 @@ WalletModel::WalletModel(std::unique_ptr<interfaces::Wallet> wallet, interfaces:
 {
     fHaveWatchOnly = m_wallet->haveWatchOnly();
     fForceCheckBalanceChanged = false;
+    m_cached_balances = m_wallet->getBalances();
 
     addressTableModel = new AddressTableModel(this);
     transactionTableModel = new TransactionTableModel(this);

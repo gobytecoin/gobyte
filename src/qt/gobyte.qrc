@@ -27,6 +27,14 @@
         <file alias="hd_enabled">res/icons/hd_enabled.png</file>
         <file alias="fontbigger">res/icons/fontbigger.png</file>
         <file alias="fontsmaller">res/icons/fontsmaller.png</file>
+        <file alias="nav_coinjoin">res/icons/nav_coinjoin.png</file>
+        <file alias="nav_dashboard">res/icons/nav_dashboard.png</file>
+        <file alias="nav_masternodes">res/icons/nav_masternodes.png</file>
+        <file alias="nav_receive">res/icons/nav_receive.png</file>
+        <file alias="nav_send">res/icons/nav_send.png</file>
+        <file alias="nav_settings">res/icons/nav_settings.png</file>
+        <file alias="nav_transactions">res/icons/nav_transactions.png</file>
+        <file alias="tx_mined">res/icons/tx_mined.png</file>
     </qresource>
     <qresource prefix="/css">
         <file alias="general">res/css/general.css</file>

@@ -18,15 +18,16 @@ Loaded in GUIUtil::loadStyleSheet() in guitil.cpp.
 /* do not modify! section updated by update-css-files.py
 <colors>
 
-# Used colors in traditional.css for commit 44de8a93f2
+# Used colors in traditional.css for commit a57a312e1
 
 #00000000
-#222222
 #333
 #fff
 #008de4
 #047ac2
+#222222
 #a84832
+#c79304
 #ccfafafa
 
 </colors>
@@ -37,9 +38,15 @@ QToolBar / QToolButton
 ******************************************************/
 
 QToolBar QLabel#lblToolbarLogo {
-    padding: 12px;
+    margin: 20px 12px 8px 12px;
     image: url(':/images/gobyte_logo_toolbar_blue');
-    height: 2.5em;
+    image-position: left;
+    min-height: 40px;
+    max-height: 40px;
+}
+
+QToolBar > QToolButton {
+    min-height: 32px;
 }
 
 /******************************************************
@@ -239,16 +246,14 @@ QWidget#OverviewPage QLabel#labelAlerts {
      padding: 5px;
  }
 
-QWidget .QFrame#frame .QLabel#labelWalletStatus, /* Wallet Sync Status */
-QWidget .QFrame#frameCoinJoin .QLabel#labelCoinJoinSyncStatus, /* CoinJoin Sync Status */
-QWidget .QFrame#frame_2 .QLabel#labelTransactionsStatus { /* Recent Transactions Sync Status */
+QWidget#OverviewPage QLabel#labelWalletStatus, /* Wallet Sync Status */
+QWidget#OverviewPage QLabel#labelCoinJoinSyncStatus, /* CoinJoin Sync Status */
+QWidget#OverviewPage QLabel#labelTransactionsStatus { /* Recent Transactions Sync Status */
     color: #a84832;
 }
 
-QWidget .QFrame#frame_2 QListView { /* Transaction List */
+QWidget#OverviewPage QTableView#listTransactions { /* Transaction List */
     background: #00000000;
-    min-width: 430px;
-    margin-right: 10px;
 }
 
 /******************************************************

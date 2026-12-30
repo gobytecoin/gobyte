@@ -127,6 +127,8 @@ void WalletView::setBitcoinGUI(BitcoinGUI *gui)
     {
         // Clicking on a transaction on the overview page simply sends you to transaction history page
         connect(overviewPage, SIGNAL(transactionClicked(QModelIndex)), gui, SLOT(gotoHistoryPage()));
+        connect(overviewPage, SIGNAL(showAllTransactionsClicked()), gui, SLOT(gotoHistoryPage()));
+        connect(overviewPage, SIGNAL(showMasternodesClicked()), gui, SLOT(gotoMasternodePage()));
 
         // Navigate to transaction history page after send
         connect(sendCoinsPage, SIGNAL(coinsSent(uint256)), gui, SLOT(gotoHistoryPage()));

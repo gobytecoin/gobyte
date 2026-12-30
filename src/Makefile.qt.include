@@ -73,6 +73,7 @@ QT_MOC_CPP = \
   qt/moc_macdockiconhandler.cpp \
   qt/moc_macnotificationhandler.cpp \
   qt/moc_modaloverlay.cpp \
+  qt/moc_masternodecard.cpp \
   qt/moc_masternodelist.cpp \
   qt/moc_notificator.cpp \
   qt/moc_openuridialog.cpp \
@@ -148,6 +149,7 @@ BITCOIN_QT_H = \
   qt/macnotificationhandler.h \
   qt/macos_appnap.h \
   qt/modaloverlay.h \
+  qt/masternodecard.h \
   qt/masternodelist.h \
   qt/networkstyle.h \
   qt/notificator.h \
@@ -188,6 +190,7 @@ RES_ICONS = \
   qt/res/icons/gobyte.ico \
   qt/res/icons/gobyte_testnet.ico \
   qt/res/icons/gobyte.png \
+  qt/res/icons/tx_mined.png \
   qt/res/icons/warning.png \
   qt/res/icons/address-book.png \
   qt/res/icons/transaction0.png \
@@ -210,6 +213,13 @@ RES_ICONS = \
   qt/res/icons/hd_enabled.png \
   qt/res/icons/lock_closed.png \
   qt/res/icons/lock_open.png \
+  qt/res/icons/nav_coinjoin.png \
+  qt/res/icons/nav_dashboard.png \
+  qt/res/icons/nav_masternodes.png \
+  qt/res/icons/nav_receive.png \
+  qt/res/icons/nav_send.png \
+  qt/res/icons/nav_settings.png \
+  qt/res/icons/nav_transactions.png \
   qt/res/icons/remove.png \
   qt/res/icons/synced.png \
   qt/res/icons/fontbigger.png \
@@ -249,6 +259,7 @@ BITCOIN_QT_WALLET_CPP = \
   qt/coincontroldialog.cpp \
   qt/coincontroltreewidget.cpp \
   qt/editaddressdialog.cpp \
+  qt/masternodecard.cpp \
   qt/masternodelist.cpp \
   qt/openuridialog.cpp \
   qt/overviewpage.cpp \
