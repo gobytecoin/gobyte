@@ -57,6 +57,8 @@ public Q_SLOTS:
     void setBalance(const interfaces::WalletBalances& balances);
 
 Q_SIGNALS:
+    /** The page with the options and the state of the mixing should be shown */
+    void mixingClicked();
     void coinsSent(const uint256& txid);
 
 private:

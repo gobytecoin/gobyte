@@ -658,7 +658,7 @@ void BitcoinGUI::createToolBars()
 
         coinJoinCoinsButton = new QToolButton(this);
         coinJoinCoinsButton->setText(coinJoinCoinsMenuAction->text());
-        coinJoinCoinsButton->setStatusTip(coinJoinCoinsMenuAction->statusTip());
+        coinJoinCoinsButton->setStatusTip(tr("Mix your coins and send mixed coins"));
         tabGroup->addButton(coinJoinCoinsButton);
 
         QSettings settings;
@@ -679,7 +679,7 @@ void BitcoinGUI::createToolBars()
 
         connect(overviewButton, SIGNAL(clicked()), this, SLOT(gotoOverviewPage()));
         connect(sendCoinsButton, SIGNAL(clicked()), this, SLOT(gotoSendCoinsPage()));
-        connect(coinJoinCoinsButton, SIGNAL(clicked()), this, SLOT(gotoCoinJoinCoinsPage()));
+        connect(coinJoinCoinsButton, SIGNAL(clicked()), this, SLOT(gotoCoinJoinPage()));
         connect(receiveCoinsButton, SIGNAL(clicked()), this, SLOT(gotoReceiveCoinsPage()));
         connect(historyButton, SIGNAL(clicked()), this, SLOT(gotoHistoryPage()));
 
@@ -1135,6 +1135,12 @@ void BitcoinGUI::gotoCoinJoinCoinsPage(QString addr)
 {
     coinJoinCoinsButton->setChecked(true);
     if (walletFrame) walletFrame->gotoCoinJoinCoinsPage(addr);
+}
+
+void BitcoinGUI::gotoCoinJoinPage()
+{
+    coinJoinCoinsButton->setChecked(true);
+    if (walletFrame) walletFrame->gotoCoinJoinPage();
 }
 
 void BitcoinGUI::gotoSignMessageTab(QString addr)

@@ -12,6 +12,7 @@
 
 class BitcoinGUI;
 class ClientModel;
+class CoinJoinPage;
 class OverviewPage;
 class ReceiveCoinsDialog;
 class SendCoinsDialog;
@@ -66,6 +67,7 @@ private:
     ReceiveCoinsDialog* receiveCoinsPage;
     SendCoinsDialog* sendCoinsPage;
     SendCoinsDialog* coinJoinCoinsPage;
+    CoinJoinPage* coinJoinPage;
     AddressesPage* addressesPage;
     MasternodeList* masternodeListPage;
 
@@ -89,6 +91,8 @@ public Q_SLOTS:
     void gotoSendCoinsPage(QString addr = "");
     /** Switch to CoinJoin coins page */
     void gotoCoinJoinCoinsPage(QString addr = "");
+    /** Switch to the page with the options and the state of the mixing */
+    void gotoCoinJoinPage();
 
     /** Show Sign/Verify Message dialog and switch to sign message tab */
     void gotoSignMessageTab(QString addr = "");

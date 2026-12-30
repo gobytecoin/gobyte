@@ -8,6 +8,7 @@
 
 #include <qt/bitcoinunits.h>
 #include <qt/clientmodel.h>
+#include <qt/coinjoinpage.h>
 #include <qt/guiutil.h>
 #include <qt/masternodecard.h>
 #include <qt/optionsmodel.h>
@@ -275,6 +276,12 @@ void OverviewPage::showOutOfSyncWarning(bool fShow)
 
 void OverviewPage::updateCoinJoinProgress()
 {
+    calculateCoinJoinProgress();
+    notifyCoinJoinState();
+}
+
+void OverviewPage::calculateCoinJoinProgress()
+{
     if (!walletModel || !clientModel || clientModel->node().shutdownRequested() || !clientModel->masternodeSync().isBlockchainSynced()) return;
 
     QString strAmountAndRounds;
@@ -321,7 +328,7 @@ void OverviewPage::updateCoinJoinProgress()
     }
     ui->labelAmountRounds->setText(strAmountAndRounds);
 
-    if (!fShowAdvancedCJUI) return;
+    if (!fShowAdvancedCJUI && !m_coinjoin_details) return;
 
     CAmount nDenominatedConfirmedBalance;
     CAmount nDenominatedUnconfirmedBalance;
@@ -389,7 +396,36 @@ void OverviewPage::updateAdvancedCJUI(bool fShowAdvancedCJUI)
     coinJoinStatus(true);
 }
 
+void OverviewPage::setCoinJoinDetails(bool details)
+{
+    m_coinjoin_details = details;
+    if (details) updateCoinJoinProgress();
+}
+
+void OverviewPage::notifyCoinJoinState()
+{
+    CoinJoinState state;
+    state.status = ui->labelCoinJoinEnabled->text();
+    state.status_tooltip = ui->labelCoinJoinEnabled->toolTip();
+    state.balance = ui->labelAnonymized->text();
+    state.goal = ui->labelAmountRounds->text();
+    state.goal_tooltip = ui->labelAmountRounds->toolTip();
+    state.denominations = ui->labelSubmittedDenom->text();
+    state.show_denominations = !ui->labelSubmittedDenom->isHidden();
+    state.progress = ui->coinJoinProgress->value();
+    state.progress_tooltip = ui->coinJoinProgress->toolTip();
+    state.button = ui->toggleCoinJoin->text();
+    state.enabled = ui->toggleCoinJoin->isEnabled();
+    Q_EMIT coinJoinStateChanged(state);
+}
+
 void OverviewPage::coinJoinStatus(bool fForce)
+{
+    updateCoinJoinStatus(fForce);
+    notifyCoinJoinState();
+}
+
+void OverviewPage::updateCoinJoinStatus(bool fForce)
 {
     if (!walletModel || !clientModel) return;
 
@@ -609,6 +645,7 @@ void OverviewPage::toggleCoinJoin()
         ui->toggleCoinJoin->setText(tr("Stop %1").arg("CoinJoin"));
         walletModel->coinJoin().startMixing();
     }
+    notifyCoinJoinState();
 }
 
 void OverviewPage::SetupTransactionList(int nNumItems)

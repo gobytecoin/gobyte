@@ -77,7 +77,10 @@ SendCoinsDialog::SendCoinsDialog(bool _fCoinJoin, QWidget* parent) :
 
     GUIUtil::setFont({ui->labelTitle}, GUIUtil::FontWeight::Bold, 20);
     GUIUtil::setFont({ui->labelCoinControlFeatures}, GUIUtil::FontWeight::Bold, 14);
-    ui->labelTitle->setText(_fCoinJoin ? QString("CoinJoin") : tr("Send"));
+    ui->labelTitle->setText(_fCoinJoin ? tr("Send mixed coins") : tr("Send"));
+    ui->mixingButton->setVisible(_fCoinJoin);
+    ui->mixingButton->setCursor(Qt::PointingHandCursor);
+    connect(ui->mixingButton, &QPushButton::clicked, this, &SendCoinsDialog::mixingClicked);
 
     // Fast is on the right, so the position is the opposite of the index of the target
     ui->confTargetSlider->setRange(0, confTargets.size() - 1);

@@ -65,6 +65,7 @@ QT_MOC_CPP = \
   qt/moc_bitcoinunits.cpp \
   qt/moc_callback.cpp \
   qt/moc_clientmodel.cpp \
+  qt/moc_coinjoinpage.cpp \
   qt/moc_coincontroldialog.cpp \
   qt/moc_coincontroltreewidget.cpp \
   qt/moc_csvmodelwriter.cpp \
@@ -142,6 +143,7 @@ BITCOIN_QT_H = \
   qt/bitcoinunits.h \
   qt/callback.h \
   qt/clientmodel.h \
+  qt/coinjoinpage.h \
   qt/coincontroldialog.h \
   qt/coincontroltreewidget.h \
   qt/csvmodelwriter.h \
@@ -265,6 +267,7 @@ BITCOIN_QT_WALLET_CPP = \
   qt/addresstablemodel.cpp \
   qt/askpassphrasedialog.cpp \
   qt/coincontroldialog.cpp \
+  qt/coinjoinpage.cpp \
   qt/coincontroltreewidget.cpp \
   qt/editaddressdialog.cpp \
   qt/masternodecard.cpp \

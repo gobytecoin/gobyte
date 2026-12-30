@@ -12,6 +12,7 @@
 #include <memory>
 
 class ClientModel;
+struct CoinJoinState;
 class RecentTransactionsProxy;
 class WalletModel;
 
@@ -40,6 +41,9 @@ public Q_SLOTS:
     /** Show how far the wallet is, see SyncCard::setProgress() */
     void setSyncProgress(const QDateTime& block_date, double progress, qint64 remaining_ms);
     void coinJoinStatus(bool fForce = false);
+    void toggleCoinJoin();
+    /** Calculate the progress of the mixing even if the overview page doesn't show it */
+    void setCoinJoinDetails(bool details);
     void setBalance(const interfaces::WalletBalances& balances);
 
 Q_SIGNALS:
@@ -47,6 +51,7 @@ Q_SIGNALS:
     void showAllTransactionsClicked();
     void showMasternodesClicked();
     void outOfSyncWarningClicked();
+    void coinJoinStateChanged(const CoinJoinState& state);
 
 protected:
     bool eventFilter(QObject* object, QEvent* event) override;
@@ -59,6 +64,7 @@ private:
     interfaces::WalletBalances m_balances;
     int nDisplayUnit;
     bool fShowAdvancedCJUI;
+    bool m_coinjoin_details{false};
     int cachedNumISLocks;
     int m_max_transactions{0};
     int m_shown_transactions{0};
@@ -67,9 +73,12 @@ private:
 
     void SetupTransactionList(int nNumItems);
     void DisableCoinJoinCompletely();
+    void updateCoinJoinStatus(bool fForce);
+    void calculateCoinJoinProgress();
+    /** Tell the CoinJoin page what this page shows */
+    void notifyCoinJoinState();
 
 private Q_SLOTS:
-    void toggleCoinJoin();
     void updateDisplayUnit();
     void updateCoinJoinProgress();
     void updateAdvancedCJUI(bool fShowAdvancedCJUI);
