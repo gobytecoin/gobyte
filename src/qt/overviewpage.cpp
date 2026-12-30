@@ -11,8 +11,7 @@
 #include <qt/guiutil.h>
 #include <qt/masternodecard.h>
 #include <qt/optionsmodel.h>
-#include <qt/transactionfilterproxy.h>
-#include <qt/transactionrecord.h>
+#include <qt/transactionlistproxy.h>
 #include <qt/transactiontablemodel.h>
 #include <qt/utilitydialog.h>
 #include <qt/walletmodel.h>
@@ -35,112 +34,28 @@
 
 Q_DECLARE_METATYPE(interfaces::WalletBalances)
 
-/** The latest transactions with short texts, to fit them on the overview page */
-class RecentTransactionsProxy : public TransactionFilterProxy
+/** The latest transactions, with amounts that fit on the overview page */
+class RecentTransactionsProxy : public TransactionListProxy
 {
     Q_OBJECT
 
 public:
-    explicit RecentTransactionsProxy(QObject* parent = nullptr) : TransactionFilterProxy(parent) {}
+    explicit RecentTransactionsProxy(QObject* parent = nullptr) : TransactionListProxy(parent) {}
 
     QVariant data(const QModelIndex& index, int role) const override
     {
-        if (!index.isValid()) return QVariant();
-
-        const int column = index.column();
-        switch (role) {
-        case Qt::DisplayRole:
-            if (column == TransactionTableModel::Status) {
-                return TransactionFilterProxy::data(index, TransactionTableModel::ShortStatusRole);
-            }
-            if (column == TransactionTableModel::Type) {
-                const QString type = shortType(index);
-                if (!type.isEmpty()) return type;
-            }
-            if (column == TransactionTableModel::ToAddress) {
-                const QString label = TransactionFilterProxy::data(index, TransactionTableModel::LabelRole).toString();
-                const QString address = TransactionFilterProxy::data(index, TransactionTableModel::AddressRole).toString();
-                if (!label.isEmpty()) return label;
-                if (!address.isEmpty()) return address;
-            }
-            if (column == TransactionTableModel::Amount) {
-                const CAmount amount = TransactionFilterProxy::data(index, TransactionTableModel::AmountRole).toLongLong();
-                return BitcoinUnits::floor(m_unit, amount, true, BitcoinUnits::separatorAlways);
-            }
-            break;
-        case Qt::DecorationRole:
-            // Only these columns have an icon, the others would get an empty space for it
-            if (column == TransactionTableModel::Status) {
-                // The status text says if the transaction is confirmed, so the icon can show the lock
-                const QVariant lock = TransactionFilterProxy::data(index.sibling(index.row(), TransactionTableModel::ToAddress), TransactionTableModel::RawDecorationRole);
-                if (lock.isValid()) return lock;
-                break;
-            }
-            if (column == TransactionTableModel::Type) return typeIcon(index);
-            if (column == TransactionTableModel::ToAddress && TransactionFilterProxy::data(index, TransactionTableModel::WatchonlyRole).toBool()) {
-                return TransactionFilterProxy::data(index, TransactionTableModel::WatchonlyDecorationRole);
-            }
-            return QVariant();
-        case Qt::ForegroundRole:
-            // Sending is nothing to worry about, so only incoming amounts get a color
-            if (column == TransactionTableModel::Amount && TransactionFilterProxy::data(index, TransactionTableModel::AmountRole).toLongLong() < 0) {
-                return TransactionFilterProxy::data(index.sibling(index.row(), TransactionTableModel::Type), role);
-            }
-            break;
+        if (index.isValid() && index.column() == TransactionTableModel::Amount && role == Qt::DisplayRole) {
+            const CAmount amount = TransactionListProxy::data(index, TransactionTableModel::AmountRole).toLongLong();
+            return BitcoinUnits::floor(m_unit, amount, true, BitcoinUnits::separatorAlways);
         }
-        return TransactionFilterProxy::data(index, role);
-    }
-
-    QVariant headerData(int section, Qt::Orientation orientation, int role) const override
-    {
-        if (orientation == Qt::Horizontal && role == Qt::DisplayRole && section == TransactionTableModel::Status) {
-            return tr("Status");
+        // There is no column for watch-only addresses here
+        if (index.isValid() && index.column() == TransactionTableModel::ToAddress && role == Qt::DecorationRole && TransactionListProxy::data(index, TransactionTableModel::WatchonlyRole).toBool()) {
+            return TransactionListProxy::data(index, TransactionTableModel::WatchonlyDecorationRole);
         }
-        return TransactionFilterProxy::headerData(section, orientation, role);
+        return TransactionListProxy::data(index, role);
     }
 
     int m_unit{BitcoinUnits::GBX};
-
-private:
-    /** The address has its own column, so "Received" says as much as "Received with" */
-    QString shortType(const QModelIndex& index) const
-    {
-        switch (TransactionFilterProxy::data(index, TransactionTableModel::TypeRole).toInt()) {
-        case TransactionRecord::RecvWithAddress:
-        case TransactionRecord::RecvFromOther:
-            return tr("Received");
-        case TransactionRecord::SendToAddress:
-        case TransactionRecord::SendToOther:
-            return tr("Sent");
-        case TransactionRecord::SendToSelf:
-            return tr("To yourself");
-        default:
-            return QString();
-        }
-    }
-
-    QVariant typeIcon(const QModelIndex& index) const
-    {
-        switch (TransactionFilterProxy::data(index, TransactionTableModel::TypeRole).toInt()) {
-        case TransactionRecord::Generated:
-            return GUIUtil::getIcon("tx_mined");
-        case TransactionRecord::RecvWithAddress:
-        case TransactionRecord::RecvFromOther:
-        case TransactionRecord::RecvWithCoinJoin:
-            return GUIUtil::getIcon("nav_receive");
-        case TransactionRecord::SendToAddress:
-        case TransactionRecord::SendToOther:
-        case TransactionRecord::CoinJoinSend:
-            return GUIUtil::getIcon("nav_send");
-        case TransactionRecord::CoinJoinMixing:
-        case TransactionRecord::CoinJoinCollateralPayment:
-        case TransactionRecord::CoinJoinMakeCollaterals:
-        case TransactionRecord::CoinJoinCreateDenominations:
-            return GUIUtil::getIcon("nav_coinjoin");
-        default:
-            return GUIUtil::getIcon("nav_transactions");
-        }
-    }
 };
 #include <qt/overviewpage.moc>
 

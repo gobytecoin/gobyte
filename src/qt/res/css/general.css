@@ -33,7 +33,7 @@ in the <theme.css> file.
 /* do not modify! section updated by update-css-files.py
 <colors>
 
-# Used colors in general.css for commit 46ec4ffe4
+# Used colors in general.css for commit 622c86b1d
 
 #00000000
 #222222
@@ -876,6 +876,28 @@ QTableView::item:selected { /* Table Item Selected */
 }
 
 /******************************************************
+QTableView - Special case, lists inside of a card
+******************************************************/
+
+QTableView[list="true"] {
+    border: 0px;
+    background-color: #00000000;
+}
+
+QTableView[list="true"]::item {
+    background-color: #00000000;
+    border: 0px;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+QTableView[list="true"] QHeaderView::section {
+    background-color: #00000000;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+/******************************************************
 QTableWidget
 ******************************************************/
 
@@ -1375,24 +1397,6 @@ QWidget#OverviewPage QProgressBar#coinJoinProgress {
     max-width: 154px;
 }
 
-QWidget#OverviewPage QTableView#listTransactions {
-    border: 0px;
-    background-color: #00000000;
-}
-
-QWidget#OverviewPage QTableView#listTransactions::item {
-    background-color: #00000000;
-    border: 0px;
-    padding-left: 10px;
-    padding-right: 10px;
-}
-
-QWidget#OverviewPage QTableView#listTransactions QHeaderView::section {
-    background-color: #00000000;
-    padding-left: 10px;
-    padding-right: 10px;
-}
-
 /******************************************************
 ReceiveCoinsDialog
 ******************************************************/
@@ -1626,38 +1630,10 @@ QWidget#ShutdownWindow {
 TransactionView
 ******************************************************/
 
-TransactionView QLineEdit { /* Filters */
-    margin-bottom: 2px;
-    margin-right: 1px;
-    min-width: 101px;
-    text-align: center;
-}
-
-TransactionView QLineEdit#addressWidget { /* Address Filter */
-    margin-bottom: 2px;
-    margin-right: 1px;
-    min-width: 405px;
-    text-align: center;
-}
-
-TransactionView QLineEdit#amountWidget { /* Amount Filter */
-    margin-bottom: 2px;
-    margin-right: 1px;
-    min-width: 101px;
-    max-width: 101px;
-    text-align: center;
-}
-
-TransactionView QComboBox {
-    margin-bottom: 3px;
-    margin-right: 1px;
-}
-
 #transactionSumLabel,
 #transactionSum {
     qproperty-alignment: 'AlignLeading | AlignLeft';
-    min-height: 30px;
-    margin-top: 15px;
+    min-height: 24px;
 }
 
 

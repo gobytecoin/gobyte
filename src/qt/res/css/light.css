@@ -18,7 +18,7 @@ Loaded in GUIUtil::loadStyleSheet() in guitil.cpp.
 /* do not modify! section updated by update-css-files.py
 <colors>
 
-# Used colors in light.css for commit 46ec4ffe4
+# Used colors in light.css for commit 622c86b1d
 
 #00000000
 #555
@@ -884,11 +884,16 @@ QWidget#OverviewPage QFrame#frameTransactions {
     background-color: #fff;
 }
 
-QWidget#OverviewPage QTableView#listTransactions {
+QTableView[list="true"]::item:selected {
+    background-color: #d2d2d2;
+    color: #555;
+}
+
+QTableView[list="true"] {
     alternate-background-color: #f2f2f4;
 }
 
-QWidget#OverviewPage QTableView#listTransactions QHeaderView::section {
+QTableView[list="true"] QHeaderView::section {
     color: #555;
 }
 

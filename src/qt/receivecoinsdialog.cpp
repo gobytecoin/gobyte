@@ -21,6 +21,8 @@
 #include <QCursor>
 #include <QMessageBox>
 #include <QScrollBar>
+#include <QDateTime>
+#include <QFontMetrics>
 #include <QTextDocument>
 
 /** Size of the QR code on the page, smaller than in the window for a request */
@@ -91,7 +93,12 @@ void ReceiveCoinsDialog::setModel(WalletModel *_model)
         tableView->setAlternatingRowColors(true);
         tableView->setSelectionBehavior(QAbstractItemView::SelectRows);
         tableView->setSelectionMode(QAbstractItemView::ContiguousSelection);
-        tableView->setColumnWidth(RecentRequestsTableModel::Date, DATE_COLUMN_WIDTH);
+        // Wide enough for the date and the time in the current font
+        const QFontMetrics fm(tableView->font());
+        tableView->setColumnWidth(RecentRequestsTableModel::Date, std::max<int>(DATE_COLUMN_WIDTH, fm.width(GUIUtil::dateTimeStr(QDateTime(QDate(2028, 12, 28), QTime(20, 58)))) + 30));
+        tableView->horizontalHeader()->setHighlightSections(false);
+        tableView->setWordWrap(false);
+        tableView->verticalHeader()->setDefaultSectionSize(32);
         tableView->setColumnWidth(RecentRequestsTableModel::Label, LABEL_COLUMN_WIDTH);
         tableView->setColumnWidth(RecentRequestsTableModel::Amount, AMOUNT_MINIMUM_COLUMN_WIDTH);
 

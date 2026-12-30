@@ -18,7 +18,7 @@ Loaded in GUIUtil::loadStyleSheet() in guitil.cpp.
 /* do not modify! section updated by update-css-files.py
 <colors>
 
-# Used colors in traditional.css for commit 46ec4ffe4
+# Used colors in traditional.css for commit 622c86b1d
 
 #00000000
 #333
@@ -252,7 +252,7 @@ QWidget#OverviewPage QLabel#labelTransactionsStatus { /* Recent Transactions Syn
     color: #a84832;
 }
 
-QWidget#OverviewPage QTableView#listTransactions { /* Transaction List */
+QTableView[list="true"] { /* Transaction List */
     background: #00000000;
 }
 

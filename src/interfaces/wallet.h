@@ -344,6 +344,7 @@ struct WalletTx {
     std::vector<isminetype> txout_is_mine;
     std::vector<CTxDestination> txout_address;
     std::vector<isminetype> txout_address_is_mine;
+    std::vector<bool> txout_is_masternode_payment;
     CAmount credit;
     CAmount debit;
     CAmount change;
@@ -377,6 +378,10 @@ struct WalletTxOut {
     int depth_in_main_chain = -1;
     bool is_spent = false;
 };
+
+//! Return whether an output of a coinbase transaction pays a masternode or its operator. This compares the
+//! amounts with the payment for the block, because miners and superblocks can add outputs of their own.
+bool IsMasternodePayment(const CTransaction& coinbase, unsigned int n, int block_height);
 
 //! Return implementation of Wallet interface. This function will be undefined
 //! in builds where ENABLE_WALLET is false.

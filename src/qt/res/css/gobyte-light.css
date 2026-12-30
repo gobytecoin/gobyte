@@ -18,7 +18,7 @@ Loaded in GUIUtil::loadStyleSheet() in guitil.cpp.
 /* do not modify! section updated by update-css-files.py
 <colors>
 
-# Used colors in gobyte-light.css for commit 46ec4ffe4
+# Used colors in gobyte-light.css for commit 622c86b1d
 
 #00000000
 #0c2540
@@ -955,8 +955,18 @@ QWidget#OverviewPage QLabel#labelTransactionsStatus {
     color: #8a6100;
 }
 
-QWidget#OverviewPage QTableView#listTransactions {
+QTableView[list="true"]::item:selected {
+    background-color: #c5d8ec;
+    color: #0c2540;
+}
+
+QTableView[list="true"] {
     alternate-background-color: #f5f8fc;
+}
+
+QTableView[list="true"] QHeaderView::section {
+    background-color: #00000000;
+    color: #4b6179;
 }
 
 /******************************************************
