@@ -13,7 +13,8 @@
 #include <validation.h>
 
 #ifdef ENABLE_WALLET
-#include <wallet/coincontrol.h>
+#include <evo/providertx_service.h>
+#include <rpc/rawtransaction.h>
 #include <wallet/rpcwallet.h>
 #include <wallet/wallet.h>
 #endif // ENABLE_WALLET
@@ -28,11 +29,6 @@
 #include <bls/bls.h>
 
 #include <masternode/masternode-meta.h>
-
-#ifdef ENABLE_WALLET
-extern UniValue signrawtransaction(const JSONRPCRequest& request);
-extern UniValue sendrawtransaction(const JSONRPCRequest& request);
-#endif // ENABLE_WALLET
 
 std::string GetHelpString(int nParamNum, std::string strParamName)
 {
@@ -133,79 +129,42 @@ static CBLSSecretKey ParseBLSSecretKey(const std::string& hexKey, const std::str
 
 #ifdef ENABLE_WALLET
 
+/** The error of a protx command for an error of the shared code */
+static UniValue ProviderTxRPCError(const ProviderTxError& error)
+{
+    switch (error.code) {
+    case ProviderTxErrorCode::NONE:
+    case ProviderTxErrorCode::MASTERNODE_NOT_FOUND:
+    case ProviderTxErrorCode::CONSENSUS_REJECTED:
+        break;
+    case ProviderTxErrorCode::WALLET_LOCKED:
+        return JSONRPCError(RPC_WALLET_UNLOCK_NEEDED, error.message);
+    case ProviderTxErrorCode::OPERATOR_KEY_MISMATCH:
+        return JSONRPCError(RPC_INVALID_PARAMETER, error.message);
+    case ProviderTxErrorCode::INVALID_OPERATOR_PAYOUT:
+    case ProviderTxErrorCode::INVALID_FEE_SOURCE:
+        return JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, error.message);
+    case ProviderTxErrorCode::NO_FEE_SOURCE:
+    case ProviderTxErrorCode::NO_FUNDS:
+    case ProviderTxErrorCode::INSUFFICIENT_FUNDS:
+    case ProviderTxErrorCode::FUNDING_FAILED:
+        return JSONRPCError(RPC_INTERNAL_ERROR, error.message);
+    case ProviderTxErrorCode::BROADCAST_FAILED:
+        return JSONRPCTransactionError(error.transaction_error, error.message);
+    }
+    return JSONRPCError(RPC_MISC_ERROR, error.message);
+}
+
 template <typename SpecialTxPayload>
 static void FundSpecialTx(CWallet* pwallet, CMutableTransaction& tx, const SpecialTxPayload& payload, const CTxDestination& fundDest)
 {
     assert(pwallet != nullptr);
 
-    // Make sure the results are valid at least up to the most recent block
-    // the user could have gotten from another RPC command prior to now
-    pwallet->BlockUntilSyncedToCurrentChain();
+    SetTxPayload(tx, payload);
 
-    LOCK2(cs_main, mempool.cs);
-    LOCK(pwallet->cs_wallet);
-
-    CTxDestination nodest = CNoDestination();
-    if (fundDest == nodest) {
-        throw JSONRPCError(RPC_INTERNAL_ERROR, "No source of funds specified");
-    }
-
-    CDataStream ds(SER_NETWORK, PROTOCOL_VERSION);
-    ds << payload;
-    tx.vExtraPayload.assign(ds.begin(), ds.end());
-
-    static CTxOut dummyTxOut(0, CScript() << OP_RETURN);
-    std::vector<CRecipient> vecSend;
-    bool dummyTxOutAdded = false;
-
-    if (tx.vout.empty()) {
-        // add dummy txout as CreateTransaction requires at least one recipient
-        tx.vout.emplace_back(dummyTxOut);
-        dummyTxOutAdded = true;
-    }
-
-    for (const auto& txOut : tx.vout) {
-        CRecipient recipient = {txOut.scriptPubKey, txOut.nValue, false};
-        vecSend.push_back(recipient);
-    }
-
-    CCoinControl coinControl;
-    coinControl.destChange = fundDest;
-    coinControl.fRequireAllInputs = false;
-
-    std::vector<COutput> vecOutputs;
-    pwallet->AvailableCoins(vecOutputs);
-
-    for (const auto& out : vecOutputs) {
-        CTxDestination txDest;
-        if (ExtractDestination(out.tx->tx->vout[out.i].scriptPubKey, txDest) && txDest == fundDest) {
-            coinControl.Select(COutPoint(out.tx->tx->GetHash(), out.i));
-        }
-    }
-
-    if (!coinControl.HasSelected()) {
-        throw JSONRPCError(RPC_INTERNAL_ERROR, strprintf("No funds at specified address %s", EncodeDestination(fundDest)));
-    }
-
-    CTransactionRef newTx;
-    CReserveKey reservekey(pwallet);
-    CAmount nFee;
-    int nChangePos = -1;
-    std::string strFailReason;
-
-    if (!pwallet->CreateTransaction(vecSend, newTx, reservekey, nFee, nChangePos, strFailReason, coinControl, false, tx.vExtraPayload.size())) {
-        throw JSONRPCError(RPC_INTERNAL_ERROR, strFailReason);
-    }
-
-    tx.vin = newTx->vin;
-    tx.vout = newTx->vout;
-
-    if (dummyTxOutAdded && tx.vout.size() > 1) {
-        // CreateTransaction added a change output, so we don't need the dummy txout anymore.
-        // Removing it results in slight overpayment of fees, but we ignore this for now (as it's a very low amount).
-        auto it = std::find(tx.vout.begin(), tx.vout.end(), dummyTxOut);
-        assert(it != tx.vout.end());
-        tx.vout.erase(it);
+    ProviderTxError error;
+    if (!FundSpecialTx(*pwallet, tx, fundDest, error)) {
+        throw ProviderTxRPCError(error);
     }
 }
 
@@ -239,42 +198,23 @@ static void SignSpecialTxPayloadByString(const CMutableTransaction& tx, SpecialT
     }
 }
 
-template <typename SpecialTxPayload>
-static void SignSpecialTxPayloadByHash(const CMutableTransaction& tx, SpecialTxPayload& payload, const CBLSSecretKey& key)
+static std::string SignAndSendSpecialTx(CWallet* pwallet, const CMutableTransaction& tx, bool fSubmit = true)
 {
-    UpdateSpecialTxInputsHash(tx, payload);
-
-    uint256 hash = ::SerializeHash(payload);
-    payload.sig = key.Sign(hash);
-}
-
-static std::string SignAndSendSpecialTx(const CMutableTransaction& tx, bool fSubmit = true)
-{
-    {
-        LOCK(cs_main);
-
-        CValidationState state;
-        if (!CheckSpecialTx(tx, chainActive.Tip(), state, *pcoinsTip.get())) {
-            throw std::runtime_error(FormatStateMessage(state));
-        }
-    } // cs_main
-
-    CDataStream ds(SER_NETWORK, PROTOCOL_VERSION);
-    ds << tx;
-
-    JSONRPCRequest signRequest;
-    signRequest.params.setArray();
-    signRequest.params.push_back(HexStr(ds.begin(), ds.end()));
-    UniValue signResult = signrawtransactionwithwallet(signRequest);
-
-    if (!fSubmit) {
-        return signResult["hex"].get_str();
+    CMutableTransaction signedTx(tx);
+    ProviderTxError error;
+    if (!SignSpecialTx(*pwallet, signedTx, error)) {
+        throw ProviderTxRPCError(error);
     }
 
-    JSONRPCRequest sendRequest;
-    sendRequest.params.setArray();
-    sendRequest.params.push_back(signResult["hex"].get_str());
-    return sendrawtransaction(sendRequest).get_str();
+    if (!fSubmit) {
+        return EncodeHexTx(signedTx);
+    }
+
+    const CTransactionRef txRef = MakeTransactionRef(std::move(signedTx));
+    if (!SendSpecialTx(txRef, error)) {
+        throw ProviderTxRPCError(error);
+    }
+    return txRef->GetHash().GetHex();
 }
 
 void protx_register_fund_help(CWallet* const pwallet)
@@ -477,7 +417,7 @@ UniValue protx_register(const JSONRPCRequest& request)
         ptx.collateralOutpoint.n = collateralIndex;
 
         SetTxPayload(tx, ptx);
-        return SignAndSendSpecialTx(tx, fSubmit);
+        return SignAndSendSpecialTx(pwallet, tx, fSubmit);
     } else {
         // referencing external collateral
 
@@ -510,7 +450,7 @@ UniValue protx_register(const JSONRPCRequest& request)
             }
             SignSpecialTxPayloadByString(tx, ptx, key);
             SetTxPayload(tx, ptx);
-            return SignAndSendSpecialTx(tx, fSubmit);
+            return SignAndSendSpecialTx(pwallet, tx, fSubmit);
         }
     }
 }
@@ -546,7 +486,7 @@ UniValue protx_register_submit(const JSONRPCRequest& request)
     ptx.vchSig = DecodeBase64(request.params[2].get_str().c_str());
 
     SetTxPayload(tx, ptx);
-    return SignAndSendSpecialTx(tx);
+    return SignAndSendSpecialTx(pwallet, tx);
 }
 
 void protx_update_service_help(CWallet* const pwallet)
@@ -577,67 +517,36 @@ UniValue protx_update_service(const JSONRPCRequest& request)
 
     EnsureWalletIsUnlocked(pwallet);
 
-    CProUpServTx ptx;
-    ptx.nVersion = CProUpServTx::CURRENT_VERSION;
-    ptx.proTxHash = ParseHashV(request.params[1], "proTxHash");
+    ProviderUpdateServiceRequest update;
+    update.pro_tx_hash = ParseHashV(request.params[1], "proTxHash");
 
-    if (!Lookup(request.params[2].get_str().c_str(), ptx.addr, Params().GetDefaultPort(), false)) {
+    if (!Lookup(request.params[2].get_str().c_str(), update.addr, Params().GetDefaultPort(), false)) {
         throw std::runtime_error(strprintf("invalid network address %s", request.params[2].get_str()));
     }
 
-    CBLSSecretKey keyOperator = ParseBLSSecretKey(request.params[3].get_str(), "operatorKey");
+    update.operator_key = ParseBLSSecretKey(request.params[3].get_str(), "operatorKey");
 
-    auto dmn = deterministicMNManager->GetListAtChainTip().GetMN(ptx.proTxHash);
-    if (!dmn) {
-        throw std::runtime_error(strprintf("masternode with proTxHash %s not found", ptx.proTxHash.ToString()));
+    // param operatorPayoutAddress, an empty string keeps the current one
+    if (!request.params[4].isNull() && !request.params[4].get_str().empty()) {
+        update.operator_payout = DecodeDestination(request.params[4].get_str());
     }
-
-    if (keyOperator.GetPublicKey() != dmn->pdmnState->pubKeyOperator.Get()) {
-        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("the operator key does not belong to the registered public key"));
-    }
-
-    CMutableTransaction tx;
-    tx.nVersion = 3;
-    tx.nType = TRANSACTION_PROVIDER_UPDATE_SERVICE;
-
-    // param operatorPayoutAddress
-    if (!request.params[4].isNull()) {
-        if (request.params[4].get_str().empty()) {
-            ptx.scriptOperatorPayout = dmn->pdmnState->scriptOperatorPayout;
-        } else {
-            CTxDestination payoutDest = DecodeDestination(request.params[4].get_str());
-            if (!IsValidDestination(payoutDest)) {
-                throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, strprintf("invalid operator payout address: %s", request.params[4].get_str()));
-            }
-            ptx.scriptOperatorPayout = GetScriptForDestination(payoutDest);
-        }
-    } else {
-        ptx.scriptOperatorPayout = dmn->pdmnState->scriptOperatorPayout;
-    }
-
-    CTxDestination feeSource;
 
     // param feeSourceAddress
     if (!request.params[5].isNull()) {
-        feeSource = DecodeDestination(request.params[5].get_str());
-        if (!IsValidDestination(feeSource))
-            throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, std::string("Invalid GoByte address: ") + request.params[5].get_str());
-    } else {
-        if (ptx.scriptOperatorPayout != CScript()) {
-            // use operator reward address as default source for fees
-            ExtractDestination(ptx.scriptOperatorPayout, feeSource);
-        } else {
-            // use payout address as default source for fees
-            ExtractDestination(dmn->pdmnState->scriptPayout, feeSource);
-        }
+        update.fee_source = DecodeDestination(request.params[5].get_str());
     }
 
-    FundSpecialTx(pwallet, tx, ptx, feeSource);
-
-    SignSpecialTxPayloadByHash(tx, ptx, keyOperator);
-    SetTxPayload(tx, ptx);
-
-    return SignAndSendSpecialTx(tx);
+    CTransactionRef tx;
+    ProviderTxError error;
+    if (!UpdateMasternodeService(*pwallet, update, tx, error)) {
+        if (error.code == ProviderTxErrorCode::INVALID_OPERATOR_PAYOUT) {
+            error.message = strprintf("invalid operator payout address: %s", request.params[4].get_str());
+        } else if (error.code == ProviderTxErrorCode::INVALID_FEE_SOURCE) {
+            error.message = std::string("Invalid GoByte address: ") + request.params[5].get_str();
+        }
+        throw ProviderTxRPCError(error);
+    }
+    return tx->GetHash().GetHex();
 }
 
 void protx_update_registrar_help(CWallet* const pwallet)
@@ -721,7 +630,7 @@ UniValue protx_update_registrar(const JSONRPCRequest& request)
     SignSpecialTxPayloadByHash(tx, ptx, keyOwner);
     SetTxPayload(tx, ptx);
 
-    return SignAndSendSpecialTx(tx);
+    return SignAndSendSpecialTx(pwallet, tx);
 }
 
 void protx_revoke_help(CWallet* const pwallet)
@@ -803,7 +712,7 @@ UniValue protx_revoke(const JSONRPCRequest& request)
     SignSpecialTxPayloadByHash(tx, ptx, keyOperator);
     SetTxPayload(tx, ptx);
 
-    return SignAndSendSpecialTx(tx);
+    return SignAndSendSpecialTx(pwallet, tx);
 }
 #endif // ENABLE_WALLET
 

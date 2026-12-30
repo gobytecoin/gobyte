@@ -158,6 +158,7 @@ BITCOIN_CORE_H = \
   evo/evodb.h \
   evo/mnauth.h \
   evo/providertx.h \
+  evo/providertx_service.h \
   evo/simplifiedmns.h \
   evo/specialtx.h \
   dsnotificationinterface.h \
@@ -311,6 +312,7 @@ libgobyte_server_a_SOURCES = \
   evo/evodb.cpp \
   evo/mnauth.cpp \
   evo/providertx.cpp \
+  evo/providertx_service.cpp \
   evo/simplifiedmns.cpp \
   evo/specialtx.cpp \
   httprpc.cpp \
