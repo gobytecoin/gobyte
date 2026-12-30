@@ -16,7 +16,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Fetch git
-        run: git fetch --no-tags -fu origin develop:develop
+        run: git fetch --no-tags --depth=1 origin +refs/heads/develop:refs/remotes/origin/develop
       - name: Run Clang-Format-Diff.py
         run: |
           git diff -U0 origin/develop -- $(git ls-files -- $(cat test/util/data/non-backported.txt)) | ./contrib/devtools/clang-format-diff.py -p1 > diff_output.txt
