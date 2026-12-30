@@ -6,6 +6,7 @@
 #define BITCOIN_QT_RECEIVECOINSDIALOG_H
 
 #include <qt/guiutil.h>
+#include <qt/walletmodel.h>
 
 #include <QDialog>
 #include <QHeaderView>
@@ -14,8 +15,6 @@
 #include <QMenu>
 #include <QPoint>
 #include <QVariant>
-
-class WalletModel;
 
 namespace Ui {
     class ReceiveCoinsDialog;
@@ -50,12 +49,18 @@ public Q_SLOTS:
 
 protected:
     virtual void keyPressEvent(QKeyEvent *event) override;
+    void changeEvent(QEvent* event) override;
 
 private:
     Ui::ReceiveCoinsDialog *ui;
     GUIUtil::TableViewLastColumnResizingFixer *columnResizingFixer;
     WalletModel *model;
     QMenu *contextMenu;
+    /** The request that is shown next to the form */
+    SendCoinsRecipient m_request;
+
+    void showRequest(const SendCoinsRecipient& request);
+    void updateRequest();
 
     QModelIndex selectedRow();
     void copyColumnToClipboard(int column);

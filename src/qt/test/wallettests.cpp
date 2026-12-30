@@ -1,3 +1,7 @@
+#if defined(HAVE_CONFIG_H)
+#include <config/gobyte-config.h> /* for USE_QRCODE */
+#endif
+
 #include <qt/test/wallettests.h>
 
 #include <coinjoin/coinjoin-client.h>
@@ -30,6 +34,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QLabel>
@@ -37,9 +42,11 @@
 #include <QListView>
 #include <QPushButton>
 #include <QSettings>
+#include <QSlider>
 #include <QTableView>
 #include <QTextEdit>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 namespace {
@@ -105,6 +112,7 @@ QStringList GetWidgetStates(const std::vector<QWidget*>& pages)
             state << (widget->isHidden() ? "hidden" : "shown") << (widget->isEnabled() ? "enabled" : "disabled");
             if (const QLineEdit* edit = qobject_cast<QLineEdit*>(widget)) state << edit->text();
             if (const QAbstractButton* button = qobject_cast<QAbstractButton*>(widget)) state << button->text() << (button->isChecked() ? "checked" : "");
+            if (const QSlider* slider = qobject_cast<QSlider*>(widget)) state << QString::number(slider->value());
             if (const QComboBox* box = qobject_cast<QComboBox*>(widget)) state << box->currentText();
             states << state.join(" ");
         }
@@ -183,6 +191,23 @@ void TestGUI()
     QVERIFY(FindTx(*transactionTableModel, txid1).isValid());
     QVERIFY(FindTx(*transactionTableModel, txid2).isValid());
 
+    // The slider goes from slow to fast, and its target is used for the fee
+    QSlider* confTargetSlider = sendCoinsDialog.findChild<QSlider*>("confTargetSlider");
+    QLabel* confTargetLabel = sendCoinsDialog.findChild<QLabel*>("labelConfTarget");
+    confTargetSlider->setValue(confTargetSlider->minimum());
+    QVERIFY(confTargetLabel->text().contains("(1008 blocks)"));
+    confTargetSlider->setValue(confTargetSlider->maximum());
+    QVERIFY(confTargetLabel->text().contains("(2 blocks)"));
+
+    // Recipients are numbered again if one of them is removed
+    QVBoxLayout* entries = sendCoinsDialog.findChild<QVBoxLayout*>("entries");
+    SendCoinsEntry* secondEntry = sendCoinsDialog.addEntry();
+    secondEntry->setAmount(3 * COIN);
+    QCOMPARE(secondEntry->findChild<QLabel*>("labelRecipient")->text(), QString("Recipient 2"));
+    QVERIFY(sendCoinsDialog.findChild<QLabel*>("labelSending")->text().startsWith("3.0"));
+    entries->itemAt(0)->widget()->findChild<QToolButton*>("deleteButton")->click();
+    QCOMPARE(secondEntry->findChild<QLabel*>("labelRecipient")->text(), QString("Recipient 1"));
+
     // Check current balance on OverviewPage
     OverviewPage overviewPage;
     overviewPage.setClientModel(&clientModel);
@@ -243,20 +268,35 @@ void TestGUI()
     int initialRowCount = requestTableModel->rowCount({});
     QPushButton* requestPaymentButton = receiveCoinsDialog.findChild<QPushButton*>("receiveButton");
     requestPaymentButton->click();
-    for (QWidget* widget : QApplication::topLevelWidgets()) {
-        if (widget->inherits("ReceiveRequestDialog")) {
-            ReceiveRequestDialog* receiveRequestDialog = qobject_cast<ReceiveRequestDialog*>(widget);
-            QTextEdit* rlist = receiveRequestDialog->QObject::findChild<QTextEdit*>("outUri");
-            QString paymentText = rlist->toPlainText();
-            QStringList paymentTextList = paymentText.split('\n');
-            QCOMPARE(paymentTextList.at(0), QString("Payment information"));
-            QVERIFY(paymentTextList.at(2).indexOf(QString("URI: gobyte:")) != -1);
-            QVERIFY(paymentTextList.at(3).indexOf(QString("Address:")) != -1);
-            QCOMPARE(paymentTextList.at(4), QString("Amount: 0.00000001 ") + BitcoinUnits::name(unit));
-            QCOMPARE(paymentTextList.at(5), QString("Label: TEST_LABEL_1"));
-            QCOMPARE(paymentTextList.at(6), QString("Message: TEST_MESSAGE_1"));
-        }
-    }
+
+    // The request is shown on the page
+    SendCoinsRecipient request = requestTableModel->entry(0).recipient;
+    QCOMPARE(request.label, QString("TEST_LABEL_1"));
+    QCOMPARE(request.amount, CAmount(1));
+    QCOMPARE(request.message, QString("TEST_MESSAGE_1"));
+    QCOMPARE(receiveCoinsDialog.findChild<QLabel*>("labelRequestInfo")->text(), QString("TEST_LABEL_1, 0.00000001 ") + BitcoinUnits::name(unit));
+    receiveCoinsDialog.findChild<QPushButton*>("btnCopyRequestAddress")->click();
+    QCOMPARE(QApplication::clipboard()->text(), request.address);
+    receiveCoinsDialog.findChild<QPushButton*>("btnCopyRequestURI")->click();
+    QCOMPARE(QApplication::clipboard()->text(), GUIUtil::formatBitcoinURI(request));
+#ifdef USE_QRCODE
+    QImage qrImage = receiveCoinsDialog.findChild<QRImageWidget*>("lblRequestQRCode")->exportImage();
+    QVERIFY(!qrImage.isNull());
+    // The corner belongs to the background, which has to be brighter than the pixels
+    QVERIFY(qrImage.pixelColor(4, 4).lightness() > 200);
+#endif
+
+    // The window for a request shows the same information
+    ReceiveRequestDialog receiveRequestDialog;
+    receiveRequestDialog.setModel(&walletModel);
+    receiveRequestDialog.setInfo(request);
+    QStringList paymentTextList = receiveRequestDialog.findChild<QTextEdit*>("outUri")->toPlainText().split('\n');
+    QCOMPARE(paymentTextList.at(0), QString("Payment information"));
+    QVERIFY(paymentTextList.at(2).indexOf(QString("URI: gobyte:")) != -1);
+    QVERIFY(paymentTextList.at(3).indexOf(QString("Address:")) != -1);
+    QCOMPARE(paymentTextList.at(4), QString("Amount: 0.00000001 ") + BitcoinUnits::name(unit));
+    QCOMPARE(paymentTextList.at(5), QString("Label: TEST_LABEL_1"));
+    QCOMPARE(paymentTextList.at(6), QString("Message: TEST_MESSAGE_1"));
 
     // Clear button
     QPushButton* clearButton = receiveCoinsDialog.findChild<QPushButton*>("clearButton");

@@ -32,11 +32,8 @@ SendCoinsEntry::SendCoinsEntry(QWidget* parent) :
     // normal gobyte address field
     GUIUtil::setupAddressWidget(ui->payTo, this, true);
 
-    GUIUtil::setFont({ui->payToLabel,
-                         ui->labellLabel,
-                         ui->amountLabel,
-                         ui->messageLabel},
-        GUIUtil::FontWeight::Normal, 15);
+    GUIUtil::setFont({ui->labelRecipient}, GUIUtil::FontWeight::Bold, 14);
+    setNumber(1);
 
     GUIUtil::updateFonts();
 
@@ -52,6 +49,11 @@ SendCoinsEntry::SendCoinsEntry(QWidget* parent) :
 SendCoinsEntry::~SendCoinsEntry()
 {
     delete ui;
+}
+
+void SendCoinsEntry::setNumber(int number)
+{
+    ui->labelRecipient->setText(tr("Recipient %1").arg(number));
 }
 
 void SendCoinsEntry::on_pasteButton_clicked()

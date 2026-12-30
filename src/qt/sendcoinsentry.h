@@ -46,6 +46,9 @@ public:
 
     void setFocus();
 
+    /** Show the position of this entry in the list of recipients */
+    void setNumber(int number);
+
 public Q_SLOTS:
     void clear();
     void checkSubtractFeeFromAmount();

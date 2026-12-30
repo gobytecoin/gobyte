@@ -2,6 +2,10 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
+#if defined(HAVE_CONFIG_H)
+#include <config/gobyte-config.h> /* for USE_QRCODE */
+#endif
+
 #include <qt/receivecoinsdialog.h>
 #include <qt/forms/ui_receivecoinsdialog.h>
 
@@ -19,6 +23,9 @@
 #include <QScrollBar>
 #include <QTextDocument>
 
+/** Size of the QR code on the page, smaller than in the window for a request */
+static const int REQUEST_QR_SIZE = 200;
+
 ReceiveCoinsDialog::ReceiveCoinsDialog(QWidget* parent) :
     QDialog(parent),
     ui(new Ui::ReceiveCoinsDialog),
@@ -27,10 +34,9 @@ ReceiveCoinsDialog::ReceiveCoinsDialog(QWidget* parent) :
 {
     ui->setupUi(this);
 
-    GUIUtil::setFont({ui->label_6}, GUIUtil::FontWeight::Bold, 16);
-    GUIUtil::setFont({ui->label,
-                      ui->label_2,
-                      ui->label_3}, GUIUtil::FontWeight::Normal, 15);
+    GUIUtil::setFont({ui->labelTitle}, GUIUtil::FontWeight::Bold, 20);
+    GUIUtil::setFont({ui->label_6}, GUIUtil::FontWeight::Bold, 14);
+    GUIUtil::setFont({ui->labelRequestInfo}, GUIUtil::FontWeight::Bold);
     GUIUtil::updateFonts();
 
     ui->reqLabel->setPlaceholderText(tr("Enter a label to associate with the new receiving address"));
@@ -57,6 +63,14 @@ ReceiveCoinsDialog::ReceiveCoinsDialog(QWidget* parent) :
     connect(copyAmountAction, SIGNAL(triggered()), this, SLOT(copyAmount()));
 
     connect(ui->clearButton, SIGNAL(clicked()), this, SLOT(clear()));
+
+#ifndef USE_QRCODE
+    ui->btnSaveRequest->setVisible(false);
+#endif
+    connect(ui->btnSaveRequest, SIGNAL(clicked()), ui->lblRequestQRCode, SLOT(saveImage()));
+    connect(ui->btnCopyRequestAddress, &QPushButton::clicked, [this]() { GUIUtil::setClipboard(m_request.address); });
+    connect(ui->btnCopyRequestURI, &QPushButton::clicked, [this]() { GUIUtil::setClipboard(GUIUtil::formatBitcoinURI(m_request)); });
+    updateRequest();
 }
 
 void ReceiveCoinsDialog::setModel(WalletModel *_model)
@@ -117,6 +131,7 @@ void ReceiveCoinsDialog::updateDisplayUnit()
     if(model && model->getOptionsModel())
     {
         ui->reqAmount->setDisplayUnit(model->getOptionsModel()->getDisplayUnit());
+        updateRequest();
     }
 }
 
@@ -131,15 +146,13 @@ void ReceiveCoinsDialog::on_receiveButton_clicked()
     address = model->getAddressTableModel()->addRow(AddressTableModel::Receive, label, "");
     SendCoinsRecipient info(address, label,
         ui->reqAmount->value(), ui->reqMessage->text());
-    ReceiveRequestDialog *dialog = new ReceiveRequestDialog(this);
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setModel(model);
-    dialog->setInfo(info);
-    dialog->show();
     clear();
 
     /* Store request for later reference */
     model->getRecentRequestsTableModel()->addNewRequest(info);
+
+    ui->recentRequestsView->clearSelection();
+    showRequest(info);
 }
 
 void ReceiveCoinsDialog::on_recentRequestsView_doubleClicked(const QModelIndex &index)
@@ -158,6 +171,51 @@ void ReceiveCoinsDialog::recentRequestsView_selectionChanged(const QItemSelectio
     bool enable = !ui->recentRequestsView->selectionModel()->selectedRows().isEmpty();
     ui->showRequestButton->setEnabled(enable);
     ui->removeRequestButton->setEnabled(enable);
+
+    const QModelIndex index = selectedRow();
+    if (index.isValid()) showRequest(model->getRecentRequestsTableModel()->entry(index.row()).recipient);
+}
+
+void ReceiveCoinsDialog::showRequest(const SendCoinsRecipient& request)
+{
+    m_request = request;
+    updateRequest();
+}
+
+void ReceiveCoinsDialog::updateRequest()
+{
+    const bool has_request = !m_request.address.isEmpty();
+    ui->btnCopyRequestAddress->setEnabled(has_request);
+    ui->btnCopyRequestURI->setEnabled(has_request);
+    if (!has_request) {
+        ui->lblRequestQRCode->clear();
+        ui->lblRequestQRCode->hide();
+        ui->btnSaveRequest->setEnabled(false);
+        ui->labelRequestInfo->setText(tr("The QR code of your request will be shown here."));
+        ui->labelRequestInfo->show();
+        ui->labelRequestAddress->hide();
+        return;
+    }
+
+    ui->btnSaveRequest->setEnabled(ui->lblRequestQRCode->setRequest(GUIUtil::formatBitcoinURI(m_request), m_request.address, REQUEST_QR_SIZE));
+    ui->lblRequestQRCode->show();
+
+    QStringList info;
+    if (!m_request.label.isEmpty()) info << m_request.label;
+    if (m_request.amount > 0 && model && model->getOptionsModel()) {
+        info << BitcoinUnits::formatWithUnit(model->getOptionsModel()->getDisplayUnit(), m_request.amount, false, BitcoinUnits::separatorAlways);
+    }
+    ui->labelRequestInfo->setText(info.join(", "));
+    ui->labelRequestInfo->setVisible(!info.isEmpty());
+    ui->labelRequestAddress->setText(m_request.address);
+    ui->labelRequestAddress->show();
+}
+
+void ReceiveCoinsDialog::changeEvent(QEvent* event)
+{
+    QDialog::changeEvent(event);
+    // The QR code is drawn in the colors of the theme
+    if (event->type() == QEvent::StyleChange) updateRequest();
 }
 
 void ReceiveCoinsDialog::on_showRequestButton_clicked()
