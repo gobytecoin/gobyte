@@ -58,6 +58,19 @@
       </spacer>
      </item>
      <item>
+      <widget class="QPushButton" name="mixingButton">
+       <property name="link" stdset="0">
+        <bool>true</bool>
+       </property>
+       <property name="text">
+        <string>Back to mixing</string>
+       </property>
+       <property name="autoDefault">
+        <bool>false</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
       <widget class="QPushButton" name="clearButton">
        <property name="sizePolicy">
         <sizepolicy hsizetype="Minimum" vsizetype="Fixed">

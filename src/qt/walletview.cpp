@@ -9,6 +9,7 @@
 #include <qt/askpassphrasedialog.h>
 #include <qt/bitcoingui.h>
 #include <qt/clientmodel.h>
+#include <qt/coinjoinpage.h>
 #include <qt/guiutil.h>
 #include <qt/optionsmodel.h>
 #include <qt/overviewpage.h>
@@ -93,6 +94,7 @@ WalletView::WalletView(QWidget* parent) :
     receiveCoinsPage = new ReceiveCoinsDialog();
     sendCoinsPage = new SendCoinsDialog();
     coinJoinCoinsPage = new SendCoinsDialog(true);
+    coinJoinPage = new CoinJoinPage();
 
     addressesPage = new AddressesPage();
 
@@ -102,6 +104,7 @@ WalletView::WalletView(QWidget* parent) :
     addWidget(sendCoinsPage);
     addWidget(coinJoinCoinsPage);
     addWidget(addressesPage);
+    addWidget(coinJoinPage);
 
     QSettings settings;
     if (settings.value("fShowMasternodesTab").toBool()) {
@@ -112,6 +115,12 @@ WalletView::WalletView(QWidget* parent) :
     // Clicking on a transaction on the overview preselects the transaction on the transaction history page
     connect(overviewPage, SIGNAL(transactionClicked(QModelIndex)), transactionView, SLOT(focusTransaction(QModelIndex)));
     connect(overviewPage, SIGNAL(outOfSyncWarningClicked()), this, SLOT(requestedSyncWarningInfo()));
+
+    // The overview page controls the mixing, and the CoinJoin page shows its state too
+    connect(overviewPage, &OverviewPage::coinJoinStateChanged, coinJoinPage, &CoinJoinPage::setState);
+    connect(coinJoinPage, &CoinJoinPage::toggleClicked, overviewPage, &OverviewPage::toggleCoinJoin);
+    connect(coinJoinPage, &CoinJoinPage::visibilityChanged, overviewPage, &OverviewPage::setCoinJoinDetails);
+    connect(coinJoinPage, SIGNAL(transactionClicked(QModelIndex)), transactionView, SLOT(focusTransaction(QModelIndex)));
 
     // Highlight transaction after send
     connect(sendCoinsPage, SIGNAL(coinsSent(uint256)), transactionView, SLOT(focusTransaction(uint256)));
@@ -153,6 +162,10 @@ void WalletView::setBitcoinGUI(BitcoinGUI *gui)
         connect(sendCoinsPage, SIGNAL(coinsSent(uint256)), gui, SLOT(gotoHistoryPage()));
         connect(coinJoinCoinsPage, SIGNAL(coinsSent(uint256)), gui, SLOT(gotoHistoryPage()));
 
+        connect(coinJoinPage, SIGNAL(transactionClicked(QModelIndex)), gui, SLOT(gotoHistoryPage()));
+        connect(coinJoinPage, SIGNAL(sendClicked()), gui, SLOT(gotoCoinJoinCoinsPage()));
+        connect(coinJoinCoinsPage, SIGNAL(mixingClicked()), gui, SLOT(gotoCoinJoinPage()));
+
         // New receiving addresses are created on the receive page
         connect(addressesPage, SIGNAL(requestReceivingAddress()), gui, SLOT(gotoReceiveCoinsPage()));
         connect(this, SIGNAL(showAddresses()), gui, SLOT(gotoAddressesPage()));
@@ -178,6 +191,7 @@ void WalletView::setClientModel(ClientModel *_clientModel)
     overviewPage->setClientModel(_clientModel);
     sendCoinsPage->setClientModel(_clientModel);
     coinJoinCoinsPage->setClientModel(_clientModel);
+    coinJoinPage->setClientModel(_clientModel);
     QSettings settings;
     if (settings.value("fShowMasternodesTab").toBool()) {
         masternodeListPage->setClientModel(_clientModel);
@@ -198,6 +212,7 @@ void WalletView::setWalletModel(WalletModel *_walletModel)
     receiveCoinsPage->setModel(_walletModel);
     sendCoinsPage->setModel(_walletModel);
     coinJoinCoinsPage->setModel(_walletModel);
+    coinJoinPage->setWalletModel(_walletModel);
     addressesPage->setModel(_walletModel ? _walletModel->getAddressTableModel() : nullptr);
 
     if (_walletModel)
@@ -296,6 +311,11 @@ void WalletView::gotoCoinJoinCoinsPage(QString addr)
 
     if (!addr.isEmpty())
         coinJoinCoinsPage->setAddress(addr);
+}
+
+void WalletView::gotoCoinJoinPage()
+{
+    setCurrentWidget(coinJoinPage);
 }
 
 void WalletView::gotoSignMessageTab(QString addr)

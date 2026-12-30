@@ -11,6 +11,7 @@
 #include <qt/addressespage.h>
 #include <qt/addresstablemodel.h>
 #include <qt/bitcoinamountfield.h>
+#include <qt/coinjoinpage.h>
 #include <qt/callback.h>
 #include <qt/clientmodel.h>
 #include <qt/guiutil.h>
@@ -50,6 +51,7 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QSpinBox>
 #include <QSlider>
 #include <QTableView>
 #include <QTextEdit>
@@ -259,6 +261,32 @@ void TestGUI()
     addressBooks[0]->findChild<QPushButton*>("newAddress")->click();
     QCOMPARE(requestSpy.count(), 1);
 
+    // The CoinJoin page changes the same options as the options dialog
+    CoinJoinPage coinJoinPage;
+    coinJoinPage.setWalletModel(&walletModel);
+    QSpinBox* mixingAmount = coinJoinPage.findChild<QSpinBox*>("mixingAmount");
+    QSpinBox* mixingRounds = coinJoinPage.findChild<QSpinBox*>("mixingRounds");
+    QPushButton* saveButton = coinJoinPage.findChild<QPushButton*>("buttonSaveMixing");
+    const auto option = [&](OptionsModel::OptionID id) { return optionsModel.data(optionsModel.index(id), Qt::EditRole).toInt(); };
+    const int oldAmount = option(OptionsModel::CoinJoinAmount);
+    const int oldRounds = option(OptionsModel::CoinJoinRounds);
+    QCOMPARE(mixingAmount->value(), oldAmount);
+    QCOMPARE(mixingRounds->value(), oldRounds);
+    QVERIFY(!saveButton->isEnabled());
+    mixingAmount->setValue(oldAmount == 100 ? 200 : 100);
+    mixingRounds->setValue(oldRounds == 5 ? 6 : 5);
+    QVERIFY(saveButton->isEnabled());
+    QCOMPARE(option(OptionsModel::CoinJoinAmount), oldAmount);
+    saveButton->click();
+    QCOMPARE(option(OptionsModel::CoinJoinAmount), oldAmount == 100 ? 200 : 100);
+    QCOMPARE(option(OptionsModel::CoinJoinRounds), oldRounds == 5 ? 6 : 5);
+    QVERIFY(!saveButton->isEnabled());
+    // A change in the options dialog arrives here
+    optionsModel.setData(optionsModel.index(OptionsModel::CoinJoinAmount), oldAmount, Qt::EditRole);
+    optionsModel.setData(optionsModel.index(OptionsModel::CoinJoinRounds), oldRounds, Qt::EditRole);
+    QCOMPARE(mixingAmount->value(), oldAmount);
+    QCOMPARE(mixingRounds->value(), oldRounds);
+
     // Recipients are numbered again if one of them is removed
     QVBoxLayout* entries = sendCoinsDialog.findChild<QVBoxLayout*>("entries");
     SendCoinsEntry* secondEntry = sendCoinsDialog.addEntry();
@@ -333,6 +361,15 @@ void TestGUI()
     QVERIFY(!overviewPage.findChild<QLabel*>("labelCollateral")->isHidden());
     QCOMPARE(overviewPage.findChild<QLabel*>("labelCollateral")->text(), BitcoinUnits::floorHtmlWithUnit(unit, 1000 * COIN, false, BitcoinUnits::separatorAlways));
     QCOMPARE(overviewPage.findChild<QLabel*>("labelTotal")->text(), BitcoinUnits::floorHtmlWithUnit(unit, balances.balance + balances.unconfirmed_balance + balances.immature_balance, false, BitcoinUnits::separatorAlways));
+
+    // The CoinJoin page shows the state of the overview page
+    QObject::connect(&overviewPage, &OverviewPage::coinJoinStateChanged, &coinJoinPage, &CoinJoinPage::setState);
+    overviewPage.setBalance(balances);
+    QCOMPARE(coinJoinPage.findChild<QLabel*>("labelMixingBalance")->text(), overviewPage.findChild<QLabel*>("labelAnonymized")->text());
+    QCOMPARE(coinJoinPage.findChild<QPushButton*>("buttonToggleMixing")->text(), overviewPage.findChild<QPushButton*>("toggleCoinJoin")->text());
+    QSignalSpy toggleSpy(&coinJoinPage, SIGNAL(toggleClicked()));
+    coinJoinPage.findChild<QPushButton*>("buttonToggleMixing")->click();
+    QCOMPARE(toggleSpy.count(), 1);
 
     // The latest transactions show the status in words and signed amounts
     // The blocks of the test chain have about the same time, so look for the transaction instead of relying on its row
@@ -414,7 +451,7 @@ void TestGUI()
     // A theme only changes the look. It must not hide or disable anything, or clear what was entered.
     sendCoinsDialog.setAddress(QString::fromStdString(EncodeDestination(CKeyID())));
     labelInput->setText("TEST_LABEL_2");
-    const std::vector<QWidget*> pages{&overviewPage, &sendCoinsDialog, &receiveCoinsDialog, &transactionView, &addressesPage};
+    const std::vector<QWidget*> pages{&overviewPage, &sendCoinsDialog, &receiveCoinsDialog, &transactionView, &addressesPage, &coinJoinPage};
     QStringList state;
     for (const QString& theme : GUIUtil::listThemes()) {
         QSettings().setValue("theme", theme);
