@@ -216,6 +216,9 @@ BOOST_AUTO_TEST_CASE(masternode_evicts_idle_connections)
         BOOST_CHECK(CConnmanTest::AttemptToEvictConnection());
         const auto evicted = std::find_if(nodes.begin(), nodes.end(), [](const CNode* node) { return node->fDisconnect.load(); });
         BOOST_REQUIRE(evicted != nodes.end());
+        // Its socket is closed at once. Until then it counts as inbound, and the next connection evicts one more.
+        BOOST_CHECK((*evicted)->nDisconnectLingerTime != 0);
+        BOOST_CHECK((*evicted)->nDisconnectLingerTime <= GetTimeMillis());
 
         CConnmanTest::ClearNodes();
     }
