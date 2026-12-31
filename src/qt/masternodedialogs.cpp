@@ -233,6 +233,7 @@ UpdateServiceDialog::UpdateServiceDialog(WalletModel* wallet_model, const CDeter
     connect(m_button_box, &QDialogButtonBox::rejected, this, &UpdateServiceDialog::reject);
 
     GUIUtil::updateFonts();
+    GUIUtil::disableMacFocusRect(this);
     (address.isEmpty() ? m_address_edit : static_cast<QWidget*>(m_operator_key))->setFocus();
     validate();
 }
