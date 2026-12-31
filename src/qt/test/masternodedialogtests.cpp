@@ -645,6 +645,11 @@ void MasternodeDialogTests::errorsWhileSending()
         texts << MasternodeOperationRunner::errorText(error);
     }
     QCOMPARE(texts.size(), 4);
+    // The mempool gives no reason for this one
+    ProviderTxError missing;
+    missing.code = ProviderTxErrorCode::BROADCAST_FAILED;
+    missing.transaction_error = TransactionError::MISSING_INPUTS;
+    QVERIFY(MasternodeOperationRunner::errorText(missing).contains("spent by another transaction"));
     QVERIFY(MasternodeOperationRunner::errorText(error).contains("bad-something"));
 }
 

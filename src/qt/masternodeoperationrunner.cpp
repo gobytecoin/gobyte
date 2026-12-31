@@ -122,6 +122,10 @@ QString MasternodeOperationRunner::errorText(const ProviderTxError& error)
     case ProviderTxErrorCode::BROADCAST_FAILED:
         if (error.transaction_error == TransactionError::P2P_DISABLED) {
             return tr("The wallet has no connection to the network.");
+        } else if (error.transaction_error == TransactionError::MISSING_INPUTS) {
+            return tr("The coins for the fee were spent by another transaction. Try again.");
+        } else if (error.transaction_error == TransactionError::ALREADY_IN_CHAIN) {
+            return tr("This update is already in a block.");
         }
         // The mempool only allows one transaction for each address and operator key
         if (details.startsWith("protx-dup")) return tr("Another update with this address or this operator key is not in a block yet. Wait for the next block, then try again.");

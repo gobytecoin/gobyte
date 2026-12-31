@@ -414,12 +414,16 @@ void UpdateServiceDialog::submit()
         return;
     }
 
+    const CTxDestination fee_address = feeAddress();
     // An empty field keeps the current address, so show the one that is really used
     const CTxDestination payout = operatorPayout();
     const QString details = tr("Server: %1").arg(QString::fromStdString(request.addr.ToString())) + "\n" +
                             (IsValidDestination(payout) ? tr("Payout address of the operator: %1").arg(ToQString(payout)) + "\n" : QString());
     if (!confirmAndUnlock(details, tr("Is the server running and synced?"))) return;
 
+    // Send what the user confirmed, also if a block has changed the current values since the dialog was opened
+    request.fee_source = fee_address;
+    if (IsValidDestination(payout)) request.operator_payout = payout;
     m_operator_key->takeSecret(request.operator_key);
     send([this, &request](MasternodeOperationRunner::Callback callback) { return m_runner->updateMasternodeService(request, std::move(callback)); });
 }
@@ -531,7 +535,10 @@ void UpdateRegistrarDialog::submit()
     if (request.voting_key) details += tr("New voting address: %1").arg(ToQString(*request.voting_key)) + "\n";
     if (request.payout) details += tr("New payout address: %1").arg(ToQString(*request.payout)) + "\n";
     const QString question = request.operator_key && HasOperatorKey(*m_dmn) ? tr("The masternode earns nothing until you bring it back with the new key. Continue?") : QString();
+    const CTxDestination fee_address = feeAddress();
     if (!confirmAndUnlock(details, question)) return;
 
+    // Send what the user confirmed, also if a block has changed the payout address since the dialog was opened
+    request.fee_source = fee_address;
     send([this, &request](MasternodeOperationRunner::Callback callback) { return m_runner->updateMasternodeRegistrar(request, std::move(callback)); });
 }
