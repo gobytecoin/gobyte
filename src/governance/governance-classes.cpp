@@ -12,6 +12,8 @@
 
 #include <univalue.h>
 
+#include <algorithm>
+
 // DECLARE GLOBAL VARIABLES FOR GOVERNANCE CLASSES
 CGovernanceTriggerManager triggerman;
 
@@ -22,12 +24,8 @@ std::vector<std::string> SplitBy(const std::string& strCommand, const std::strin
     std::vector<std::string> vParts;
     boost::split(vParts, strCommand, boost::is_any_of(strDelimit));
 
-    for (int q = 0; q < (int)vParts.size(); q++) {
-        if (strDelimit.find(vParts[q]) != std::string::npos) {
-            vParts.erase(vParts.begin() + q);
-            --q;
-        }
-    }
+    // Remove the empty parts in one pass
+    vParts.erase(std::remove_if(vParts.begin(), vParts.end(), [&strDelimit](const std::string& strPart) { return strDelimit.find(strPart) != std::string::npos; }), vParts.end());
 
     return vParts;
 }
