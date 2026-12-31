@@ -210,6 +210,23 @@ void CGovernanceManager::ProcessMessage(CNode* pfrom, const std::string& strComm
             return;
         }
 
+        // Only read the trigger now that a masternode has signed it. A trigger that is not live at our tip can come
+        // from an honest peer, one whose tip is a few blocks away or that runs a version which keeps triggers for
+        // any height; data that cannot be read cannot.
+        if (govobj.GetObjectType() == GOVERNANCE_OBJECT_TRIGGER) {
+            switch (CheckTrigger(govobj)) {
+            case TriggerStatus::Live:
+                break;
+            case TriggerStatus::Malformed:
+                LogPrint(BCLog::GOBJECT, "MNGOVERNANCEOBJECT -- trigger data is not a superblock - %s\n", strHash);
+                Misbehaving(pfrom->GetId(), 20);
+                return;
+            case TriggerStatus::NotLive:
+                LogPrint(BCLog::GOBJECT, "MNGOVERNANCEOBJECT -- trigger is not live at height %d - %s\n", nCachedBlockHeight, strHash);
+                return;
+            }
+        }
+
         AddGovernanceObject(govobj, connman, pfrom);
     }
 
@@ -344,7 +361,9 @@ void CGovernanceManager::AddGovernanceObject(CGovernanceObject& govobj, CConnman
     LogPrintf("CGovernanceManager::AddGovernanceObject -- %s new, received from peer %s\n", strHash, pfrom ? pfrom->GetLogString() : "nullptr");
     govobj.Relay(connman);
 
-    // Update the rate buffer
+    // Count only triggers we keep. Counting rejected ones would let a masternode use up its
+    // allowance on chosen nodes alone, with triggers that are never relayed, and so decide
+    // which nodes can accept its later triggers.
     MasternodeRateUpdate(govobj);
 
     masternodeSync.BumpAssetLastTime("CGovernanceManager::AddGovernanceObject");
@@ -752,7 +771,7 @@ bool CGovernanceManager::MasternodeRateCheck(const CGovernanceObject& govobj, bo
 
     fRateCheckBypassed = false;
 
-    if (!masternodeSync.IsSynced() || !fRateChecksEnabled) {
+    if (!fRateChecksEnabled) {
         return true;
     }
 
@@ -767,7 +786,14 @@ bool CGovernanceManager::MasternodeRateCheck(const CGovernanceObject& govobj, bo
 
     std::string strHash = govobj.GetHash().ToString();
 
-    if (nTimestamp < nNow - 2 * nSuperblockCycleSeconds) {
+    auto it = mapLastMasternodeObject.find(masternodeOutpoint);
+
+    // Nodes that were online keep a trigger until its superblock has passed. If blocks are slower than planned, it can be
+    // older than two cycles by then. A node that is still syncing needs it as well, or it would reject the superblock.
+    // With old timestamps the rate below is always low, so only accept them until the buffer of the masternode is full.
+    const bool fAcceptOld = nTimestamp > 0 && !masternodeSync.IsSynced() && (it == mapLastMasternodeObject.end() || it->second.triggerBuffer.GetCount() < RATE_BUFFER_SIZE);
+
+    if (nTimestamp < nNow - 2 * nSuperblockCycleSeconds && !fAcceptOld) {
         LogPrint(BCLog::GOBJECT, "CGovernanceManager::MasternodeRateCheck -- object %s rejected due to too old timestamp, masternode = %s, timestamp = %d, current time = %d\n",
             strHash, masternodeOutpoint.ToStringShort(), nTimestamp, nNow);
         return false;
@@ -779,7 +805,6 @@ bool CGovernanceManager::MasternodeRateCheck(const CGovernanceObject& govobj, bo
         return false;
     }
 
-    auto it = mapLastMasternodeObject.find(masternodeOutpoint);
     if (it == mapLastMasternodeObject.end()) return true;
 
     if (it->second.fStatusOK && !fForce) {
@@ -1123,7 +1148,8 @@ void CGovernanceManager::AddCachedTriggers()
             continue;
         }
 
-        if (!triggerman.AddNewTrigger(govobj.GetHash())) {
+        // The block height isn't known yet, so CleanAndRemove() has to find the expired triggers later
+        if (!triggerman.AddNewTrigger(govobj.GetHash(), /* fCheckExpired */ false)) {
             govobj.PrepareDeletion(GetAdjustedTime());
         }
     }

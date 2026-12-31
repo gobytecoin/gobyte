@@ -10,10 +10,11 @@ In this version the node doesn't create triggers. That is the job of Sentinel, s
 
 from decimal import Decimal
 import json
+import os
 
 from test_framework.messages import uint256_to_string
 from test_framework.test_framework import GoByteTestFramework
-from test_framework.util import assert_equal, assert_greater_than, assert_raises_rpc_error, satoshi_round, wait_until
+from test_framework.util import assert_equal, assert_greater_than, assert_raises_rpc_error, connect_nodes, satoshi_round, wait_until
 
 SUPERBLOCK_CYCLE = 10
 OBJECT_PROPOSAL = 1
@@ -23,7 +24,10 @@ OBJECT_TRIGGER = 2
 class GoByteGovernanceTest(GoByteTestFramework):
     def set_test_params(self):
         # The budget starts at block 230 and the superblocks at block 240
-        self.set_gobyte_test_params(6, 5, [["-budgetparams=100:230:240"]] * 6, fast_dip3_enforcement=True)
+        # The superblocks of the fourth masternode start earlier, so it relays triggers that the others can't use
+        extra_args = [["-budgetparams=100:230:240"] for _ in range(6)]
+        extra_args[4] = ["-budgetparams=100:230:200"]
+        self.set_gobyte_test_params(6, 5, extra_args, fast_dip3_enforcement=True)
 
     def prepare_proposal(self, name, amount, payment_address):
         proposal_time = self.mocktime
@@ -126,7 +130,8 @@ class GoByteGovernanceTest(GoByteTestFramework):
         payments = list(zip(self.payout_addresses, amounts, proposals))
 
         self.log.info("Only masternodes can submit triggers")
-        assert_greater_than(240, node.getblockcount())
+        # Triggers are only accepted for the next two cycles
+        self.generate(232 - node.getblockcount())
         assert_raises_rpc_error(-8, "Only valid masternodes can submit this type of object", self.submit_trigger, node, 240, payments[:2])
         winner = self.submit_trigger(masternodes[0], 240, payments[:2])
         loser = self.submit_trigger(masternodes[1], 240, payments[2:])
@@ -135,6 +140,27 @@ class GoByteGovernanceTest(GoByteTestFramework):
         for n in self.nodes:
             assert_equal(set(n.gobject("list", "valid", "triggers")), {winner, loser})
 
+        self.log.info("Triggers that can't be used are neither kept nor relayed")
+        # No superblock can be at height 241, and 270 is more than two cycles away
+        rejected = [self.submit_trigger(masternodes[2], height, payments[:2]) for height in (241, 242, 243, 244, 245, 270)]
+        # They don't count for the rate limit of the masternode either
+        accepted = self.submit_trigger(masternodes[2], 250, payments[2:])
+        self.wait_for_object(accepted)
+        for n in self.nodes:
+            if n != masternodes[2]:
+                assert not set(rejected) & set(n.gobject("list", "all"))
+
+        self.log.info("A peer isn't punished for a signed trigger that only its own node can use")
+        foreign = self.submit_trigger(masternodes[3], 230, payments[:2])
+        dropped = "MNGOVERNANCEOBJECT -- trigger is not live at height 232 - " + foreign
+        def has_dropped(n):
+            with open(os.path.join(n.datadir, "regtest", "debug.log"), encoding="utf-8") as log:
+                return dropped in log.read()
+        wait_until(lambda: has_dropped(node), timeout=30)
+        assert foreign in masternodes[3].gobject("list", "all")
+        assert foreign not in node.gobject("list", "all")
+        assert_equal([peer["banscore"] for peer in node.getpeerinfo()], [0] * len(node.getpeerinfo()))
+
         self.log.info("Vote for the triggers, each masternode with its operator key")
         for mn in masternodes[:3]:
             assert_equal(mn.gobject("vote-conf", winner, "funding", "yes")["detail"]["gobyte.conf"]["result"], "success")
@@ -142,6 +168,19 @@ class GoByteGovernanceTest(GoByteTestFramework):
             assert_equal(mn.gobject("vote-conf", loser, "funding", "yes")["detail"]["gobyte.conf"]["result"], "success")
         self.wait_for_votes(winner, 3, 0)
         self.wait_for_votes(loser, 2, 0)
+
+        self.log.info("Check that a node keeps the triggers when it restarts")
+        # The node doesn't know the block height yet when it loads them. If it dropped the winner, it would reject the
+        # superblock.
+        restarted = self.mninfo[4]
+        self.stop_node(restarted.nodeIdx)
+        self.start_masternode(restarted)
+        connect_nodes(restarted.node, 0)
+        masternodes[4] = restarted.node
+        for trigger in (winner, loser, accepted):
+            assert_equal(restarted.node.gobject("get", trigger)["fCachedDelete"], False)
+        assert_equal(set(restarted.node.gobject("list", "valid", "triggers")), {winner, loser, accepted})
+        self.wait_for_votes(winner, 3, 0)
 
         self.log.info("Check that the superblock pays for the trigger with the most votes")
         self.generate(239 - node.getblockcount())

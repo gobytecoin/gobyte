@@ -327,7 +327,7 @@ bool CGovernanceObject::CheckSignature(const CBLSPublicKey& pubKey) const
 
    Returns an empty object on error.
  */
-UniValue CGovernanceObject::GetJSONObject()
+UniValue CGovernanceObject::GetJSONObject() const
 {
     UniValue obj(UniValue::VOBJ);
     if (vchData.empty()) {
@@ -393,7 +393,7 @@ void CGovernanceObject::LoadData()
  *
  */
 
-void CGovernanceObject::GetData(UniValue& objResult)
+void CGovernanceObject::GetData(UniValue& objResult) const
 {
     UniValue o(UniValue::VOBJ);
     std::string s = GetDataAsPlainString();

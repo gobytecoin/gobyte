@@ -46,6 +46,11 @@ void CConnmanTest::ClearNodes()
     g_connman->mapNodesWithDataToSend.clear();
 }
 
+bool CConnmanTest::AttemptToEvictConnection()
+{
+    return g_connman->AttemptToEvictConnection();
+}
+
 uint256 insecure_rand_seed = GetRandHash();
 FastRandomContext insecure_rand_ctx(insecure_rand_seed);
 

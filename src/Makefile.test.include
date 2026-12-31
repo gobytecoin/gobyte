@@ -63,6 +63,7 @@ BITCOIN_TESTS =\
   test/evo_islock_tests.cpp \
   test/evo_simplifiedmns_tests.cpp \
   test/getarg_tests.cpp \
+  test/governance_trigger_tests.cpp \
   test/governance_validators_tests.cpp \
   test/governance_wire_tests.cpp \
   test/hash_tests.cpp \

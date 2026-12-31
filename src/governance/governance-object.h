@@ -269,7 +269,7 @@ public:
 
     CAmount GetMinCollateralFee() const;
 
-    UniValue GetJSONObject();
+    UniValue GetJSONObject() const;
 
     void Relay(CConnman& connman);
 
@@ -332,7 +332,7 @@ public:
 
     // FUNCTIONS FOR DEALING WITH DATA STRING
     void LoadData();
-    void GetData(UniValue& objResult);
+    void GetData(UniValue& objResult) const;
 
     bool ProcessVote(CNode* pfrom,
         const CGovernanceVote& vote,

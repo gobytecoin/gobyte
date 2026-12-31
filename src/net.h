@@ -76,6 +76,9 @@ static const int MAX_OUTBOUND_CONNECTIONS = 8;
 static const int MAX_ADDNODE_CONNECTIONS = 8;
 /** Eviction protection time for incoming connections  */
 static const int INBOUND_EVICTION_PROTECTION_TIME = 1;
+/** Maximum unverified inbound connections protected from eviction per netgroup and globally */
+static constexpr size_t MAX_UNVERIFIED_EVICTION_PROTECTED_PER_NETGROUP{2};
+static constexpr size_t MAX_UNVERIFIED_EVICTION_PROTECTED_TOTAL{16};
 /** -listen default */
 static const bool DEFAULT_LISTEN = true;
 /** -upnp default */

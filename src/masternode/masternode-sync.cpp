@@ -230,13 +230,20 @@ void CMasternodeSync::ProcessTick(CConnman& connman)
                 }
                 LogPrint(BCLog::GOBJECT, "CMasternodeSync::ProcessTick -- nTick %d nCurrentAsset %d nTimeLastBumped %lld GetTime() %lld diff %lld\n", nTick, nCurrentAsset, nTimeLastBumped, GetTime(), GetTime() - nTimeLastBumped);
 
-                // check for timeout first
-                if (GetTime() - nTimeLastBumped > MASTERNODE_SYNC_TIMEOUT_SECONDS) {
+                static int64_t nTimeNoObjectsLeft = 0;
+
+                // check for timeout first. The limit for the whole time needs a peer to get here: without one there is no
+                // data yet, and the sync must not finish.
+                static constexpr int64_t MASTERNODE_SYNC_GOVERNANCE_MAX_DURATION{10 * MASTERNODE_SYNC_TIMEOUT_SECONDS};
+                if (GetTime() - nTimeLastBumped > MASTERNODE_SYNC_TIMEOUT_SECONDS ||
+                    GetTime() - nTimeAssetSyncStarted > MASTERNODE_SYNC_GOVERNANCE_MAX_DURATION) {
                     LogPrintf("CMasternodeSync::ProcessTick -- nTick %d nCurrentAsset %d -- timeout\n", nTick, nCurrentAsset);
                     if (nTriedPeerCount == 0) {
                         LogPrintf("CMasternodeSync::ProcessTick -- WARNING: failed to sync %s\n", GetAssetName());
                         // it's kind of ok to skip this for now, hopefully we'll catch up later?
                     }
+                    // reset nTimeNoObjectsLeft to be able to use the same condition on resync
+                    nTimeNoObjectsLeft = 0;
                     SwitchToNextAsset(connman);
                     connman.ReleaseNodeVector(vNodesCopy);
                     return;
@@ -245,7 +252,6 @@ void CMasternodeSync::ProcessTick(CConnman& connman)
                 // only request obj sync once from each peer, then request votes on per-obj basis
                 if (netfulfilledman.HasFulfilledRequest(pnode->addr, "governance-sync")) {
                     int nObjsLeftToAsk = governance.RequestGovernanceObjectVotes(pnode, connman);
-                    static int64_t nTimeNoObjectsLeft = 0;
                     // check for data
                     if (nObjsLeftToAsk == 0) {
                         static int nLastTick = 0;
