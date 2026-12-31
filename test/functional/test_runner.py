@@ -214,6 +214,7 @@ BASE_SCRIPTS= [
     'wallet_resendwallettransactions.py',
     'feature_minchainwork.py',
     'feature_maxtipage.py',
+    'p2p_initial_headers_sync.py',
     'p2p_unrequested_blocks.py', # NOTE: needs gobyte_hash to pass
     'feature_shutdown.py',
     'rpc_coinjoin.py',
