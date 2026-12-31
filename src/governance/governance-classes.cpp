@@ -535,7 +535,7 @@ void CSuperblock::ParsePaymentSchedule(const std::string& strPaymentAddresses, c
         const CScriptID* scriptID = boost::get<CScriptID>(&dest);
         if (scriptID) {
             std::ostringstream ostr;
-            ostr << "CSuperblock::ParsePaymentSchedule -- Script addresses are not supported yet : " << vecParsed1[i];
+            ostr << "CSuperblock::ParsePaymentSchedule -- Script addresses are not supported yet : " << vecParsed1[i].substr(0, 100);
             LogPrintf("%s\n", ostr.str());
             throw std::runtime_error(ostr.str());
         }
