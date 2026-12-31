@@ -9,6 +9,9 @@
 #include <coinjoin/coinjoin.h>
 #include <net.h>
 
+#include <set>
+#include <vector>
+
 class CCoinJoinServer;
 class UniValue;
 
@@ -22,7 +25,9 @@ class CCoinJoinServer : public CCoinJoinBaseSession, public CCoinJoinBaseManager
 private:
     // Mixing uses collateral transactions to trust parties entering the pool
     // to behave honestly. If they don't it takes their money.
-    std::vector<CTransactionRef> vecSessionCollaterals;
+    std::vector<CTransactionRef> vecSessionCollaterals GUARDED_BY(cs_coinjoin);
+    // Input prevouts of every transaction in vecSessionCollaterals, to find out if a dsa reuses one of them
+    std::set<COutPoint> setSessionCollateralPrevouts GUARDED_BY(cs_coinjoin);
 
     bool fUnitTest;
 
@@ -37,6 +42,15 @@ private:
     void ChargeRandomFees(CConnman& connman);
     /// Consume collateral in cases when peer misbehaved
     void ConsumeCollateral(CConnman& connman, const CTransactionRef& txref);
+    /// Consume collateral, but only while session_id is still the live session holding it
+    void ConsumeCollateralIfCurrentSession(CConnman& connman, int session_id, int session_denom, const CTransactionRef& txref);
+
+    /// Is this still the session in this state?
+    bool IsCurrentSession(int session_id, int session_denom, PoolState state) const EXCLUSIVE_LOCKS_REQUIRED(cs_coinjoin);
+    /// Is txref one of the collaterals accepted into the current session?
+    bool HasSessionCollateral(const CTransactionRef& txref) const EXCLUSIVE_LOCKS_REQUIRED(cs_coinjoin);
+    /// Record an accepted collateral and index its input prevouts
+    void CommitSessionCollateral(const CMutableTransaction& txCollateral) EXCLUSIVE_LOCKS_REQUIRED(cs_coinjoin);
 
     /// Check for process
     void CheckPool(CConnman& connman);
@@ -49,7 +63,7 @@ private:
     bool CreateNewSession(const CCoinJoinAccept& dsa, PoolMessage& nMessageIDRet, CConnman& connman);
     bool AddUserToExistingSession(const CCoinJoinAccept& dsa, PoolMessage& nMessageIDRet);
     /// Do we have enough users to take entries?
-    bool IsSessionReady();
+    bool IsSessionReady() EXCLUSIVE_LOCKS_REQUIRED(cs_coinjoin);
 
     /// Check that all inputs are signed. (Are all inputs signed?)
     bool IsSignaturesComplete();
@@ -62,10 +76,10 @@ private:
     /// Relay mixing Messages
     void RelayFinalTransaction(const CTransaction& txFinal, CConnman& connman);
     void PushStatus(CNode* pnode, PoolStatusUpdate nStatusUpdate, PoolMessage nMessageID, CConnman& connman);
-    void RelayStatus(PoolStatusUpdate nStatusUpdate, CConnman& connman, PoolMessage nMessageID = MSG_NOERR);
+    void RelayStatus(PoolStatusUpdate nStatusUpdate, CConnman& connman, PoolMessage nMessageID = MSG_NOERR) EXCLUSIVE_LOCKS_REQUIRED(cs_coinjoin);
     void RelayCompletedTransaction(PoolMessage nMessageID, CConnman& connman);
 
-    void SetNull();
+    void SetNull() EXCLUSIVE_LOCKS_REQUIRED(cs_coinjoin);
 
 public:
     CCoinJoinServer() :

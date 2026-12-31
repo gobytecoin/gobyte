@@ -43,7 +43,7 @@ void CCoinJoinServer::ProcessMessage(CNode* pfrom, const std::string& strCommand
             return;
         }
 
-        if (IsSessionReady()) {
+        if (WITH_LOCK(cs_coinjoin, return IsSessionReady())) {
             // too many users in this session already, reject new ones
             LogPrint(BCLog::COINJOIN, "DSACCEPT -- queue is already full!\n");
             PushStatus(pfrom, STATUS_REJECTED, ERR_QUEUE_FULL, connman);
@@ -62,7 +62,7 @@ void CCoinJoinServer::ProcessMessage(CNode* pfrom, const std::string& strCommand
             return;
         }
 
-        if (vecSessionCollaterals.empty()) {
+        if (WITH_LOCK(cs_coinjoin, return vecSessionCollaterals.empty())) {
             {
                 TRY_LOCK(cs_vecqueue, lockRecv);
                 if (!lockRecv) return;
@@ -177,7 +177,7 @@ void CCoinJoinServer::ProcessMessage(CNode* pfrom, const std::string& strCommand
         }
 
         // do we have enough users in the current session?
-        if (!IsSessionReady()) {
+        if (!WITH_LOCK(cs_coinjoin, return IsSessionReady())) {
             LogPrint(BCLog::COINJOIN, "DSVIN -- session not complete!\n");
             PushStatus(pfrom, STATUS_REJECTED, ERR_SESSION, connman);
             return;
@@ -247,6 +247,7 @@ void CCoinJoinServer::SetNull()
     AssertLockHeld(cs_coinjoin);
     // MN side
     vecSessionCollaterals.clear();
+    setSessionCollateralPrevouts.clear();
 
     CCoinJoinBaseSession::SetNull();
     CCoinJoinBaseManager::SetNull();
@@ -262,7 +263,7 @@ void CCoinJoinServer::CheckPool(CConnman& connman)
     LogPrint(BCLog::COINJOIN, "CCoinJoinServer::CheckPool -- entries count %lu\n", GetEntriesCount());
 
     // If we have an entry for each collateral, then create final tx
-    if (nState == POOL_STATE_ACCEPTING_ENTRIES && GetEntriesCount() == vecSessionCollaterals.size()) {
+    if (nState == POOL_STATE_ACCEPTING_ENTRIES && WITH_LOCK(cs_coinjoin, return vecEntries.size() == vecSessionCollaterals.size())) {
         LogPrint(BCLog::COINJOIN, "CCoinJoinServer::CheckPool -- FINALIZE TRANSACTIONS\n");
         CreateFinalTransaction(connman);
         return;
@@ -420,10 +421,11 @@ void CCoinJoinServer::ChargeFees(CConnman& connman)
     if (vecOffendersCollaterals.empty()) return;
 
     // mostly offending? Charge sometimes
-    if ((int)vecOffendersCollaterals.size() >= vecSessionCollaterals.size() - 1 && GetRandInt(100) > 33) return;
+    const size_t nSessionCollaterals = WITH_LOCK(cs_coinjoin, return vecSessionCollaterals.size());
+    if (vecOffendersCollaterals.size() >= nSessionCollaterals - 1 && GetRandInt(100) > 33) return;
 
     // everyone is an offender? That's not right
-    if ((int)vecOffendersCollaterals.size() >= vecSessionCollaterals.size()) return;
+    if (vecOffendersCollaterals.size() >= nSessionCollaterals) return;
 
     // charge one of the offenders randomly
     Shuffle(vecOffendersCollaterals.begin(), vecOffendersCollaterals.end(), FastRandomContext());
@@ -451,7 +453,9 @@ void CCoinJoinServer::ChargeRandomFees(CConnman& connman)
 {
     if (!fMasternodeMode) return;
 
-    for (const auto& txCollateral : vecSessionCollaterals) {
+    const std::vector<CTransactionRef> session_collaterals = WITH_LOCK(cs_coinjoin, return vecSessionCollaterals);
+
+    for (const auto& txCollateral : session_collaterals) {
         if (GetRandInt(100) > 10) return;
         LogPrint(BCLog::COINJOIN, "CCoinJoinServer::ChargeRandomFees -- charging random fees, txCollateral=%s", txCollateral->ToString()); /* Continued */
         ConsumeCollateral(connman, txCollateral);
@@ -468,6 +472,31 @@ void CCoinJoinServer::ConsumeCollateral(CConnman& connman, const CTransactionRef
         connman.RelayTransaction(*txref);
         LogPrint(BCLog::COINJOIN, "%s -- Collateral was consumed\n", __func__);
     }
+}
+
+void CCoinJoinServer::ConsumeCollateralIfCurrentSession(CConnman& connman, int session_id, int session_denom, const CTransactionRef& txref)
+{
+    // Validation of an entry runs without cs_coinjoin (it needs cs_main), so by the time we get here the scheduler
+    // thread may have timed the session out and started another one. Charging then would spend the collateral of a
+    // participant that is no longer in any session - it may even be a replay of an innocent participant's collateral.
+    const bool fStillCurrent = WITH_LOCK(cs_coinjoin, return IsCurrentSession(session_id, session_denom, POOL_STATE_ACCEPTING_ENTRIES) && HasSessionCollateral(txref));
+    if (!fStillCurrent) {
+        LogPrint(BCLog::COINJOIN, "CCoinJoinServer::%s -- session changed or unknown collateral, not consuming %s\n", __func__, txref->GetHash().ToString());
+        return;
+    }
+    ConsumeCollateral(connman, txref);
+}
+
+bool CCoinJoinServer::IsCurrentSession(int session_id, int session_denom, PoolState state) const
+{
+    AssertLockHeld(cs_coinjoin);
+    return nSessionID == session_id && nSessionDenom == session_denom && nState == state;
+}
+
+bool CCoinJoinServer::HasSessionCollateral(const CTransactionRef& txref) const
+{
+    AssertLockHeld(cs_coinjoin);
+    return std::any_of(vecSessionCollaterals.begin(), vecSessionCollaterals.end(), [&txref](const CTransactionRef& ref) { return *ref == *txref; });
 }
 
 bool CCoinJoinServer::HasTimedOut()
@@ -508,16 +537,23 @@ void CCoinJoinServer::CheckForCompleteQueue(CConnman& connman)
 {
     if (!fMasternodeMode) return;
 
-    if (nState == POOL_STATE_QUEUE && IsSessionReady()) {
-        SetState(POOL_STATE_ACCEPTING_ENTRIES);
+    int session_denom;
+    size_t participants;
+    {
+        LOCK(cs_coinjoin);
+        if (nState != POOL_STATE_QUEUE || !IsSessionReady()) return;
 
-        CCoinJoinQueue dsq(nSessionDenom, WITH_LOCK(activeMasternodeInfoCs, return activeMasternodeInfo.outpoint), GetAdjustedTime(), true);
-        LogPrint(BCLog::COINJOIN, "CCoinJoinServer::CheckForCompleteQueue -- queue is ready, signing and relaying (%s) " /* Continued */
-                                  "with %d participants\n",
-            dsq.ToString(), vecSessionCollaterals.size());
-        dsq.Sign();
-        dsq.Relay(connman);
+        SetState(POOL_STATE_ACCEPTING_ENTRIES);
+        session_denom = nSessionDenom;
+        participants = vecSessionCollaterals.size();
     }
+
+    CCoinJoinQueue dsq(session_denom, WITH_LOCK(activeMasternodeInfoCs, return activeMasternodeInfo.outpoint), GetAdjustedTime(), true);
+    LogPrint(BCLog::COINJOIN, "CCoinJoinServer::CheckForCompleteQueue -- queue is ready, signing and relaying (%s) " /* Continued */
+                              "with %d participants\n",
+        dsq.ToString(), participants);
+    dsq.Sign();
+    dsq.Relay(connman);
 }
 
 // Check to make sure a given input matches an input in the pool and its scriptSig is valid
@@ -571,10 +607,21 @@ bool CCoinJoinServer::AddEntry(CConnman& connman, const CCoinJoinEntry& entry, P
 {
     if (!fMasternodeMode) return false;
 
-    if (GetEntriesCount() >= vecSessionCollaterals.size()) {
-        LogPrint(BCLog::COINJOIN, "CCoinJoinServer::%s -- ERROR: entries is full!\n", __func__);
-        nMessageIDRet = ERR_ENTRIES_FULL;
-        return false;
+    int session_id;
+    int session_denom;
+    {
+        LOCK(cs_coinjoin);
+        if (nSessionID == 0 || nState != POOL_STATE_ACCEPTING_ENTRIES) {
+            nMessageIDRet = ERR_SESSION;
+            return false;
+        }
+        if (vecEntries.size() >= vecSessionCollaterals.size()) {
+            LogPrint(BCLog::COINJOIN, "CCoinJoinServer::%s -- ERROR: entries is full!\n", __func__);
+            nMessageIDRet = ERR_ENTRIES_FULL;
+            return false;
+        }
+        session_id = nSessionID;
+        session_denom = nSessionDenom;
     }
 
     if (!CCoinJoin::IsCollateralValid(*entry.txCollateral)) {
@@ -586,7 +633,7 @@ bool CCoinJoinServer::AddEntry(CConnman& connman, const CCoinJoinEntry& entry, P
     if (entry.vecTxDSIn.size() > COINJOIN_ENTRY_MAX_SIZE) {
         LogPrint(BCLog::COINJOIN, "CCoinJoinServer::%s -- ERROR: too many inputs! %d/%d\n", __func__, entry.vecTxDSIn.size(), COINJOIN_ENTRY_MAX_SIZE);
         nMessageIDRet = ERR_MAXIMUM;
-        ConsumeCollateral(connman, entry.txCollateral);
+        ConsumeCollateralIfCurrentSession(connman, session_id, session_denom, entry.txCollateral);
         return false;
     }
 
@@ -594,10 +641,32 @@ bool CCoinJoinServer::AddEntry(CConnman& connman, const CCoinJoinEntry& entry, P
     for (const auto& txin : entry.vecTxDSIn) {
         LogPrint(BCLog::COINJOIN, "CCoinJoinServer::%s -- txin=%s\n", __func__, txin.ToString());
 
+        vin.emplace_back(txin);
+    }
+
+    bool fConsumeCollateral{false};
+    if (!IsValidInOuts(vin, entry.vecTxOut, session_denom, nMessageIDRet, &fConsumeCollateral)) {
+        LogPrint(BCLog::COINJOIN, "CCoinJoinServer::%s -- ERROR! IsValidInOuts() failed: %s\n", __func__, CCoinJoin::GetMessageByID(nMessageIDRet));
+        if (fConsumeCollateral) {
+            ConsumeCollateralIfCurrentSession(connman, session_id, session_denom, entry.txCollateral);
+        }
+        return false;
+    }
+
+    {
         LOCK(cs_coinjoin);
-        for (const auto& inner_entry : vecEntries) {
-            for (const auto& txdsin : inner_entry.vecTxDSIn) {
-                if (txdsin.prevout == txin.prevout) {
+        // The checks above ran without the lock, so the session can be another one now
+        if (!IsCurrentSession(session_id, session_denom, POOL_STATE_ACCEPTING_ENTRIES)) {
+            nMessageIDRet = ERR_SESSION;
+            return false;
+        }
+        if (vecEntries.size() >= vecSessionCollaterals.size()) {
+            nMessageIDRet = ERR_ENTRIES_FULL;
+            return false;
+        }
+        for (const auto& txin : vin) {
+            for (const auto& inner_entry : vecEntries) {
+                if (std::any_of(inner_entry.vecTxDSIn.begin(), inner_entry.vecTxDSIn.end(), [&txin](const CTxDSIn& txdsin) { return txdsin.prevout == txin.prevout; })) {
                     LogPrint(BCLog::COINJOIN, "CCoinJoinServer::%s -- ERROR: already have this txin in entries\n", __func__);
                     nMessageIDRet = ERR_ALREADY_HAVE;
                     // Two peers sent the same input? Can't really say who is the malicious one here,
@@ -607,19 +676,8 @@ bool CCoinJoinServer::AddEntry(CConnman& connman, const CCoinJoinEntry& entry, P
                 }
             }
         }
-        vin.emplace_back(txin);
+        vecEntries.push_back(entry);
     }
-
-    bool fConsumeCollateral{false};
-    if (!IsValidInOuts(vin, entry.vecTxOut, nMessageIDRet, &fConsumeCollateral)) {
-        LogPrint(BCLog::COINJOIN, "CCoinJoinServer::%s -- ERROR! IsValidInOuts() failed: %s\n", __func__, CCoinJoin::GetMessageByID(nMessageIDRet));
-        if (fConsumeCollateral) {
-            ConsumeCollateral(connman, entry.txCollateral);
-        }
-        return false;
-    }
-
-    WITH_LOCK(cs_coinjoin, vecEntries.push_back(entry));
 
     LogPrint(BCLog::COINJOIN, "CCoinJoinServer::%s -- adding entry %d of %d required\n", __func__, GetEntriesCount(), CCoinJoin::GetMaxPoolParticipants());
     nMessageIDRet = MSG_ENTRIES_ADDED;
@@ -699,6 +757,15 @@ bool CCoinJoinServer::IsAcceptableDSA(const CCoinJoinAccept& dsa, PoolMessage& n
     return true;
 }
 
+void CCoinJoinServer::CommitSessionCollateral(const CMutableTransaction& txCollateral)
+{
+    AssertLockHeld(cs_coinjoin);
+    vecSessionCollaterals.push_back(MakeTransactionRef(txCollateral));
+    for (const auto& txin : txCollateral.vin) {
+        setSessionCollateralPrevouts.insert(txin.prevout);
+    }
+}
+
 bool CCoinJoinServer::CreateNewSession(const CCoinJoinAccept& dsa, PoolMessage& nMessageIDRet, CConnman& connman)
 {
     if (!fMasternodeMode || nSessionID != 0) return false;
@@ -714,58 +781,110 @@ bool CCoinJoinServer::CreateNewSession(const CCoinJoinAccept& dsa, PoolMessage& 
         return false;
     }
 
-    // start new session
-    nMessageIDRet = MSG_NOERR;
-    nSessionID = GetRandInt(999999) + 1;
-    nSessionDenom = dsa.nDenom;
+    int session_id;
+    size_t participants;
+    {
+        LOCK(cs_coinjoin);
 
-    SetState(POOL_STATE_QUEUE);
+        // A scheduler-thread timeout can reset the session via SetNull() between the checks above and taking
+        // cs_coinjoin, so revalidate: the session state and the collateral that opened it have to be committed as
+        // one unit.
+        if (nSessionID != 0 || nState != POOL_STATE_IDLE) {
+            nMessageIDRet = ERR_MODE;
+            return false;
+        }
+
+        // start new session
+        nMessageIDRet = MSG_NOERR;
+        nSessionID = GetRandInt(999999) + 1;
+        nSessionDenom = dsa.nDenom;
+
+        SetState(POOL_STATE_QUEUE);
+
+        CommitSessionCollateral(dsa.txCollateral);
+        session_id = nSessionID;
+        participants = vecSessionCollaterals.size();
+    }
 
     if (!fUnitTest) {
         // broadcast that I'm accepting entries, only if it's the first entry through
-        CCoinJoinQueue dsq(nSessionDenom, WITH_LOCK(activeMasternodeInfoCs, return activeMasternodeInfo.outpoint), GetAdjustedTime(), false);
+        CCoinJoinQueue dsq(dsa.nDenom, WITH_LOCK(activeMasternodeInfoCs, return activeMasternodeInfo.outpoint), GetAdjustedTime(), false);
         LogPrint(BCLog::COINJOIN, "CCoinJoinServer::CreateNewSession -- signing and relaying new queue: %s\n", dsq.ToString());
         dsq.Sign();
         dsq.Relay(connman);
         WITH_LOCK(cs_vecqueue, vecCoinJoinQueue.push_back(dsq));
     }
 
-    vecSessionCollaterals.push_back(MakeTransactionRef(dsa.txCollateral));
-    LogPrint(BCLog::COINJOIN, "CCoinJoinServer::CreateNewSession -- new session created, nSessionID: %d  nSessionDenom: %d (%s)  vecSessionCollaterals.size(): %d  CCoinJoin::GetMaxPoolParticipants(): %d\n",
-        nSessionID, nSessionDenom, CCoinJoin::DenominationToString(nSessionDenom), vecSessionCollaterals.size(), CCoinJoin::GetMaxPoolParticipants());
+    LogPrint(BCLog::COINJOIN, "CCoinJoinServer::CreateNewSession -- new session created, nSessionID: %d  nSessionDenom: %d (%s)  participants: %d  CCoinJoin::GetMaxPoolParticipants(): %d\n",
+        session_id, dsa.nDenom, CCoinJoin::DenominationToString(dsa.nDenom), participants, CCoinJoin::GetMaxPoolParticipants());
 
     return true;
 }
 
 bool CCoinJoinServer::AddUserToExistingSession(const CCoinJoinAccept& dsa, PoolMessage& nMessageIDRet)
 {
-    if (!fMasternodeMode || nSessionID == 0 || IsSessionReady()) return false;
+    if (!fMasternodeMode) return false;
+
+    int session_id;
+    int session_denom;
+    {
+        LOCK(cs_coinjoin);
+        // we only add new users to an existing session when we are in queue mode
+        if (nSessionID == 0 || nState != POOL_STATE_QUEUE) {
+            nMessageIDRet = ERR_MODE;
+            LogPrint(BCLog::COINJOIN, "CCoinJoinServer::AddUserToExistingSession -- incompatible mode: nState=%d\n", nState);
+            return false;
+        }
+        if (IsSessionReady()) {
+            nMessageIDRet = ERR_QUEUE_FULL;
+            return false;
+        }
+        session_id = nSessionID;
+        session_denom = nSessionDenom;
+    }
 
     if (!IsAcceptableDSA(dsa, nMessageIDRet)) {
         return false;
     }
 
-    // we only add new users to an existing session when we are in queue mode
-    if (nState != POOL_STATE_QUEUE) {
-        nMessageIDRet = ERR_MODE;
-        LogPrint(BCLog::COINJOIN, "CCoinJoinServer::AddUserToExistingSession -- incompatible mode: nState=%d\n", nState);
+    if (dsa.nDenom != session_denom) {
+        LogPrint(BCLog::COINJOIN, "CCoinJoinServer::AddUserToExistingSession -- incompatible denom %d (%s) != nSessionDenom %d (%s)\n",
+            dsa.nDenom, CCoinJoin::DenominationToString(dsa.nDenom), session_denom, CCoinJoin::DenominationToString(session_denom));
+        nMessageIDRet = ERR_DENOM;
         return false;
     }
 
-    if (dsa.nDenom != nSessionDenom) {
-        LogPrint(BCLog::COINJOIN, "CCoinJoinServer::AddUserToExistingSession -- incompatible denom %d (%s) != nSessionDenom %d (%s)\n",
-            dsa.nDenom, CCoinJoin::DenominationToString(dsa.nDenom), nSessionDenom, CCoinJoin::DenominationToString(nSessionDenom));
-        nMessageIDRet = ERR_DENOM;
+    LOCK(cs_coinjoin);
+
+    // The collateral was checked without the lock. It must never be committed to a session that no longer exists.
+    if (!IsCurrentSession(session_id, session_denom, POOL_STATE_QUEUE)) {
+        nMessageIDRet = ERR_MODE;
         return false;
+    }
+    if (IsSessionReady()) {
+        nMessageIDRet = ERR_QUEUE_FULL;
+        return false;
+    }
+
+    // Session collaterals are only ever test-accepted, never added to the mempool, so nothing
+    // pins their identity: the same UTXO can be re-signed into arbitrarily many distinct txids.
+    // Match on input prevouts so a resent or replayed dsa cannot be counted as a new participant.
+    for (const auto& txin : dsa.txCollateral.vin) {
+        if (setSessionCollateralPrevouts.count(txin.prevout)) {
+            LogPrint(BCLog::COINJOIN, "CCoinJoinServer::AddUserToExistingSession -- collateral %s spends prevout %s already committed to this session\n",
+                dsa.txCollateral.GetHash().ToString(), txin.prevout.ToStringShort());
+            nMessageIDRet = ERR_ALREADY_HAVE;
+            return false;
+        }
     }
 
     // count new user as accepted to an existing session
 
     nMessageIDRet = MSG_NOERR;
-    vecSessionCollaterals.push_back(MakeTransactionRef(dsa.txCollateral));
+    CommitSessionCollateral(dsa.txCollateral);
 
-    LogPrint(BCLog::COINJOIN, "CCoinJoinServer::AddUserToExistingSession -- new user accepted, nSessionID: %d  nSessionDenom: %d (%s)  vecSessionCollaterals.size(): %d  CCoinJoin::GetMaxPoolParticipants(): %d\n",
-        nSessionID, nSessionDenom, CCoinJoin::DenominationToString(nSessionDenom), vecSessionCollaterals.size(), CCoinJoin::GetMaxPoolParticipants());
+    LogPrint(BCLog::COINJOIN, "CCoinJoinServer::AddUserToExistingSession -- new user accepted, nSessionID: %d  nSessionDenom: %d (%s)  participants: %d  CCoinJoin::GetMaxPoolParticipants(): %d\n",
+        session_id, session_denom, CCoinJoin::DenominationToString(session_denom), vecSessionCollaterals.size(), CCoinJoin::GetMaxPoolParticipants());
 
     return true;
 }
@@ -773,6 +892,8 @@ bool CCoinJoinServer::AddUserToExistingSession(const CCoinJoinAccept& dsa, PoolM
 // Returns true if either max size has been reached or if the mix timed out and min size was reached
 bool CCoinJoinServer::IsSessionReady()
 {
+    AssertLockHeld(cs_coinjoin);
+
     if (nState == POOL_STATE_QUEUE) {
         if ((int)vecSessionCollaterals.size() >= CCoinJoin::GetMaxPoolParticipants()) {
             return true;

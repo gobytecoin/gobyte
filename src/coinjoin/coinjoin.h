@@ -384,10 +384,12 @@ protected:
 
     void SetNull() EXCLUSIVE_LOCKS_REQUIRED(cs_coinjoin);
 
-    bool IsValidInOuts(const std::vector<CTxIn>& vin, const std::vector<CTxOut>& vout, PoolMessage& nMessageIDRet, bool* fConsumeCollateralRet) const;
+    static bool IsValidInOuts(const std::vector<CTxIn>& vin, const std::vector<CTxOut>& vout, int session_denom, PoolMessage& nMessageIDRet, bool* fConsumeCollateralRet);
 
 public:
-    int nSessionDenom; // Users must submit a denom matching this
+    // Users must submit a denom matching this. Atomic because the message-handling and scheduler threads write it
+    // while those threads and RPC callers also read it without holding cs_coinjoin.
+    std::atomic<int> nSessionDenom;
 
     CCoinJoinBaseSession() :
         vecEntries(),
