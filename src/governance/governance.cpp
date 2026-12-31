@@ -178,23 +178,6 @@ void CGovernanceManager::ProcessMessage(CNode* pfrom, const std::string& strComm
             return;
         }
 
-        // Settle whether a trigger can be kept before its signature is checked or it is stored. A trigger
-        // that is not live at our tip can come from an honest peer, one whose tip is a few blocks away or
-        // that runs a version which keeps triggers for any height; data that cannot be read cannot.
-        if (govobj.GetObjectType() == GOVERNANCE_OBJECT_TRIGGER) {
-            switch (CheckTrigger(govobj)) {
-            case TriggerStatus::Live:
-                break;
-            case TriggerStatus::Malformed:
-                LogPrint(BCLog::GOBJECT, "MNGOVERNANCEOBJECT -- trigger data is not a superblock - %s\n", strHash);
-                Misbehaving(pfrom->GetId(), 20);
-                return;
-            case TriggerStatus::NotLive:
-                LogPrint(BCLog::GOBJECT, "MNGOVERNANCEOBJECT -- trigger is not live at height %d - %s\n", nCachedBlockHeight, strHash);
-                return;
-            }
-        }
-
         bool fRateCheckBypassed = false;
         if (!MasternodeRateCheck(govobj, true, false, fRateCheckBypassed)) {
             LogPrint(BCLog::GOBJECT, "MNGOVERNANCEOBJECT -- masternode rate check failed - %s - (current block height %d) \n", strHash, nCachedBlockHeight);
@@ -225,6 +208,23 @@ void CGovernanceManager::ProcessMessage(CNode* pfrom, const std::string& strComm
             }
 
             return;
+        }
+
+        // Only read the trigger now that a masternode has signed it. A trigger that is not live at our tip can come
+        // from an honest peer, one whose tip is a few blocks away or that runs a version which keeps triggers for
+        // any height; data that cannot be read cannot.
+        if (govobj.GetObjectType() == GOVERNANCE_OBJECT_TRIGGER) {
+            switch (CheckTrigger(govobj)) {
+            case TriggerStatus::Live:
+                break;
+            case TriggerStatus::Malformed:
+                LogPrint(BCLog::GOBJECT, "MNGOVERNANCEOBJECT -- trigger data is not a superblock - %s\n", strHash);
+                Misbehaving(pfrom->GetId(), 20);
+                return;
+            case TriggerStatus::NotLive:
+                LogPrint(BCLog::GOBJECT, "MNGOVERNANCEOBJECT -- trigger is not live at height %d - %s\n", nCachedBlockHeight, strHash);
+                return;
+            }
         }
 
         AddGovernanceObject(govobj, connman, pfrom);

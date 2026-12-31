@@ -98,7 +98,7 @@ BOOST_FIXTURE_TEST_CASE(trigger_status, TriggerTestingSetup)
     BOOST_CHECK(CheckTrigger(MakeTrigger(600)) == TriggerStatus::Live);
 }
 
-// Any peer can send this, so it must not take long. With quadratic time, each of these takes minutes or hours.
+// With quadratic time, each of these takes minutes or hours
 BOOST_FIXTURE_TEST_CASE(huge_triggers, TriggerTestingSetup)
 {
     const size_t size{2000000};
@@ -114,7 +114,7 @@ BOOST_FIXTURE_TEST_CASE(huge_triggers, TriggerTestingSetup)
     BOOST_TEST_MESSAGE("huge_triggers: " << GetTimeMillis() - start << " ms");
 }
 
-BOOST_FIXTURE_TEST_CASE(triggers_from_peers, TriggerTestingSetup)
+BOOST_FIXTURE_TEST_CASE(unsigned_triggers_from_peers, TriggerTestingSetup)
 {
     masternodeSync.SwitchToNextAsset(*connman);
     BOOST_REQUIRE(masternodeSync.IsBlockchainSynced() && !masternodeSync.IsSynced());
@@ -141,13 +141,11 @@ BOOST_FIXTURE_TEST_CASE(triggers_from_peers, TriggerTestingSetup)
         return stats.nMisbehavior;
     };
 
-    // A live trigger goes on to the signature check, and this one isn't signed
-    BOOST_CHECK_EQUAL(send_object(MakeTrigger(10)), 20);
-    // An honest peer can send triggers that aren't live
-    BOOST_CHECK_EQUAL(send_object(MakeTrigger(11)), 0);
-    BOOST_CHECK_EQUAL(send_object(MakeTrigger(30)), 0);
-    // But no node relays data that isn't a superblock
-    BOOST_CHECK_EQUAL(send_object(MakeTrigger("10")), 20);
+    // Without the signature of a masternode, it doesn't matter what is in the trigger. feature_governance.py has
+    // signed ones.
+    for (const UniValue& height : {UniValue(10), UniValue(11), UniValue(30), UniValue("10")}) {
+        BOOST_CHECK_EQUAL(send_object(MakeTrigger(height)), 20);
+    }
 }
 
 BOOST_FIXTURE_TEST_CASE(rate_check_during_sync, TriggerTestingSetup)

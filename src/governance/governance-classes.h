@@ -178,8 +178,8 @@ enum class TriggerStatus {
     NotLive,
 };
 
-/** Whether a trigger object describes a superblock that is live at the current height. This only parses
- *  the object's data, so it is cheap enough to run before the object's signature is checked. */
+/** Whether a trigger object describes a superblock that is live at the current height. This reads the object's
+ *  data, so check its signature first if it comes from a peer. */
 TriggerStatus CheckTrigger(const CGovernanceObject& obj);
 
 #endif // BITCOIN_GOVERNANCE_GOVERNANCE_CLASSES_H

@@ -10,6 +10,7 @@ In this version the node doesn't create triggers. That is the job of Sentinel, s
 
 from decimal import Decimal
 import json
+import os
 
 from test_framework.messages import uint256_to_string
 from test_framework.test_framework import GoByteTestFramework
@@ -23,7 +24,10 @@ OBJECT_TRIGGER = 2
 class GoByteGovernanceTest(GoByteTestFramework):
     def set_test_params(self):
         # The budget starts at block 230 and the superblocks at block 240
-        self.set_gobyte_test_params(6, 5, [["-budgetparams=100:230:240"]] * 6, fast_dip3_enforcement=True)
+        # The superblocks of the fourth masternode start earlier, so it relays triggers that the others can't use
+        extra_args = [["-budgetparams=100:230:240"] for _ in range(6)]
+        extra_args[4] = ["-budgetparams=100:230:200"]
+        self.set_gobyte_test_params(6, 5, extra_args, fast_dip3_enforcement=True)
 
     def prepare_proposal(self, name, amount, payment_address):
         proposal_time = self.mocktime
@@ -145,6 +149,17 @@ class GoByteGovernanceTest(GoByteTestFramework):
         for n in self.nodes:
             if n != masternodes[2]:
                 assert not set(rejected) & set(n.gobject("list", "all"))
+
+        self.log.info("A peer isn't punished for a signed trigger that only its own node can use")
+        foreign = self.submit_trigger(masternodes[3], 230, payments[:2])
+        dropped = "MNGOVERNANCEOBJECT -- trigger is not live at height 232 - " + foreign
+        def has_dropped(n):
+            with open(os.path.join(n.datadir, "regtest", "debug.log"), encoding="utf-8") as log:
+                return dropped in log.read()
+        wait_until(lambda: has_dropped(node), timeout=30)
+        assert foreign in masternodes[3].gobject("list", "all")
+        assert foreign not in node.gobject("list", "all")
+        assert_equal([peer["banscore"] for peer in node.getpeerinfo()], [0] * len(node.getpeerinfo()))
 
         self.log.info("Vote for the triggers, each masternode with its operator key")
         for mn in masternodes[:3]:
