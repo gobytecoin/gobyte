@@ -704,8 +704,8 @@ public:
         // Masternode reset. 0.16 nodes can't follow the chain after this.
         consensus.llmqs[Consensus::LLMQ_12_67] = llmq12_67;
         consensus.llmqTypeMasternodeReset = Consensus::LLMQ_12_67;
-        consensus.nMasternodeResetHeight = 16000;
-        consensus.nMasternodeResetWindow = 576 * 2; // 1152, two days
+        consensus.nMasternodeResetHeight = 4000;   // about one week after the start
+        consensus.nMasternodeResetWindow = 576 * 2; // 1152, two days: blocks 2848 to 3999
         consensus.nGovernanceMinQuorumReset = 1;
 
         fDefaultConsistencyChecks = false;
