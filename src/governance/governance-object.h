@@ -30,6 +30,9 @@ static const int GOVERNANCE_OBJECT_UNKNOWN = 0;
 static const int GOVERNANCE_OBJECT_PROPOSAL = 1;
 static const int GOVERNANCE_OBJECT_TRIGGER = 2;
 
+/** Maximum nesting of the JSON data. A real object has at most 3 levels. Dash 18 and later have the same limit in UniValue. */
+static const size_t MAX_GOVERNANCE_DATA_DEPTH = 512;
+
 static const CAmount GOVERNANCE_PROPOSAL_FEE_TX = (5.0 * COIN);
 
 static const int64_t GOVERNANCE_FEE_CONFIRMATIONS = 6;
@@ -291,6 +294,9 @@ public:
 
     std::string GetDataAsHexString() const;
     std::string GetDataAsPlainString() const;
+
+    /** Whether the data has more than MAX_GOVERNANCE_DATA_DEPTH nested arrays and objects. Such data isn't parsed. */
+    bool IsDataTooDeep() const;
 
     // SERIALIZER
 

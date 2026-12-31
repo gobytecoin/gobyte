@@ -715,6 +715,11 @@ bool CSuperblock::IsExpired() const
 
 TriggerStatus CheckTrigger(const CGovernanceObject& obj)
 {
+    // Older versions have no limit and can relay such a trigger, so the peer isn't punished
+    if (obj.IsDataTooDeep()) {
+        return TriggerStatus::NotLive;
+    }
+
     try {
         // The payments are only read if the height is right. A peer isn't punished for a wrong height.
         const int nBlockHeight = obj.GetJSONObject()["event_block_height"].get_int();
