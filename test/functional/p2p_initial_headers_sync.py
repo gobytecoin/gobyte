@@ -7,10 +7,13 @@
 
 Test that we only try to initially sync headers from one peer (until our chain
 is close to caught up), and that each block announcement results in only one
-additional peer receiving a getheaders message.
+additional peer receiving a getheaders message. A peer that still has to answer
+a getheaders doesn't receive another one in the first two minutes. The initial
+getheaders doesn't count for this.
 """
 
 import random
+import time
 
 from test_framework.messages import CInv, msg_headers, msg_inv
 from test_framework.mininode import P2PInterface, mininode_lock, network_thread_start
@@ -34,16 +37,17 @@ class HeadersSyncTest(BitcoinTestFramework):
         for p in peers:
             p.send_and_ping(new_block_announcement)
 
-    def take_getheaders(self, peers):
-        """Return the peers that received a getheaders since the last call, and answer it"""
+    def take_getheaders(self, peers, answer=True):
+        """Return the peers that received a getheaders since the last call"""
         for p in peers:
             # The node can send a getheaders right after the first pong
             p.sync_with_ping()
             p.sync_with_ping()
         with mininode_lock:
             receivers = [p for p in peers if p.last_message.pop("getheaders", None)]
-        for p in receivers:
-            p.send_and_ping(msg_headers())  # the node knows all headers of this peer
+        if answer:
+            for p in receivers:
+                p.send_and_ping(msg_headers())  # this peer has no more headers
         return receivers
 
     def run_test(self):
@@ -56,7 +60,8 @@ class HeadersSyncTest(BitcoinTestFramework):
             p.wait_for_verack()
 
         self.log.info("Check that exactly 1 of them receives a getheaders")
-        receivers = self.take_getheaders(all_peers)
+        # Don't answer it, like a peer in initial block download
+        receivers = self.take_getheaders(all_peers, answer=False)
         assert_equal(len(receivers), 1)
         sync_peer = receivers[0]
         others = [p for p in all_peers if p != sync_peer]
@@ -81,9 +86,27 @@ class HeadersSyncTest(BitcoinTestFramework):
         assert others[0] in receivers
 
         self.log.info("Announce a third block, from all peers")
+        now = int(time.time())
+        self.nodes[0].setmocktime(now)
         self.announce_random_block(all_peers)
 
         self.log.info("Check that only the first peer receives a getheaders")
+        assert_equal(self.take_getheaders(all_peers, answer=False), [sync_peer])
+
+        self.log.info("Check that it doesn't receive another one before it answers")
+        self.announce_random_block(all_peers)
+        assert_equal(self.take_getheaders(all_peers), [])
+
+        self.log.info("Check that it receives another one after two minutes")
+        self.nodes[0].setmocktime(now + 121)
+        self.announce_random_block(all_peers)
+        assert_equal(self.take_getheaders(all_peers), [sync_peer])
+
+        self.log.info("Check that it receives another one after an answer")
+        self.announce_random_block(all_peers)
+        with mininode_lock:
+            # No stop hash, so the answer includes blocks that are announced later
+            assert_equal(sync_peer.last_message["getheaders"].hashstop, 0)
         assert_equal(self.take_getheaders(all_peers), [sync_peer])
 
 
