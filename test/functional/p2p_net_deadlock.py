@@ -7,7 +7,14 @@
 
 If a node didn't read while its own data waits to be sent, two nodes that both have a lot to send would wait for each
 other forever.
+
+Also test that a node drops such a peer if it resets the connection while the node has stopped reading too. With epoll,
+the node is only told once about the reset. If it then read a part of the waiting data, but not the error behind it, the
+peer would stay until the timeout of 20 minutes.
 """
+
+import socket
+import struct
 
 from test_framework.messages import CBlockLocator, msg_getheaders
 from test_framework.mininode import P2PInterface, network_thread_start
@@ -15,6 +22,8 @@ from test_framework.test_framework import BitcoinTestFramework
 from test_framework.util import wait_until
 
 LARGE_MESSAGE_SIZE = 1000000
+# More than -maxreceivebuffer (5 MB) and the socket buffers of both sides
+NUM_LARGE_MESSAGES = 20
 
 
 class msg_unknown():
@@ -44,10 +53,23 @@ class NetDeadlockTest(BitcoinTestFramework):
 
         try:
             self.check_receiving(node, peer)
+            self.check_reset(node, peer)
         finally:
             # A peer that doesn't read never notices that the node closes the connection, and its thread never ends
             peer.peer_disconnect()
             peer.wait_for_disconnect()
+
+    def wait_until_idle(self, node):
+        """Wait until the node neither receives nor sends anything, and return the number of bytes it received."""
+        previous = None
+
+        def is_idle():
+            nonlocal previous
+            info = node.getpeerinfo()[0]
+            before, previous = previous, (info["bytesrecv"], info["bytessent"])
+            return before == previous
+        wait_until(is_idle, timeout=120, sleep=2)
+        return previous[0]
 
     def check_receiving(self, node, peer):
         self.log.info("Ask for more data than fits into the socket buffers, and don't read it")
@@ -59,19 +81,24 @@ class NetDeadlockTest(BitcoinTestFramework):
             peer.send_message(request)
 
         # The node can receive all requests before it answers them, so it's only idle when it doesn't send anymore either
-        previous = None
-
-        def is_idle():
-            nonlocal previous
-            info = node.getpeerinfo()[0]
-            before, previous = previous, (info["bytesrecv"], info["bytessent"])
-            return before == previous
-        wait_until(is_idle, timeout=120, sleep=2)
+        received = self.wait_until_idle(node)
 
         self.log.info("Check that the node still receives data")
-        received = previous[0]
         peer.send_message(msg_unknown())
         wait_until(lambda: node.getpeerinfo()[0]["bytesrecv"] >= received + LARGE_MESSAGE_SIZE, timeout=60)
+
+    def check_reset(self, node, peer):
+        self.log.info("Send more than the node accepts, until it stops reading")
+        received = node.getpeerinfo()[0]["bytesrecv"]
+        for _ in range(NUM_LARGE_MESSAGES):
+            peer.send_message(msg_unknown())
+        assert self.wait_until_idle(node) < received + NUM_LARGE_MESSAGES * LARGE_MESSAGE_SIZE
+
+        self.log.info("Reset the connection and check that the node drops the peer")
+        peer.socket.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        peer.peer_disconnect()
+        peer.wait_for_disconnect()
+        wait_until(lambda: len(node.getpeerinfo()) == 0, timeout=30)
 
 
 if __name__ == '__main__':
