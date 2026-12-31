@@ -203,6 +203,15 @@ void TestGUI()
     QVERIFY(FindTx(*transactionTableModel, txid1).isValid());
     QVERIFY(FindTx(*transactionTableModel, txid2).isValid());
 
+    // Transactions of older versions can contain a payment request. Their details are still shown.
+    {
+        LOCK(wallet->cs_wallet);
+        wallet->mapWallet.at(txid1).vOrderForm = {{"PaymentRequest", std::string("\x12\x00\x78\x01", 4)}, {"Message", "TEST_MESSAGE"}};
+    }
+    const QString description = FindTx(*transactionTableModel, txid1).data(TransactionTableModel::LongDescriptionRole).toString();
+    QVERIFY(description.contains(QString::fromStdString(txid1.ToString())));
+    QVERIFY(description.contains("TEST_MESSAGE"));
+
     // The slider goes from slow to fast, and its target is used for the fee
     QSlider* confTargetSlider = sendCoinsDialog.findChild<QSlider*>("confTargetSlider");
     QLabel* confTargetLabel = sendCoinsDialog.findChild<QLabel*>("labelConfTarget");

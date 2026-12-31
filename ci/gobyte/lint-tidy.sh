@@ -67,14 +67,14 @@ python3 "${CLANG_TIDY_CACHE_PY}" --zero-stats 2>&1 || true
 
 cd "${BASE_ROOT_DIR}/build-ci/gobytecore-${BUILD_TARGET}/src"
 
-# Skip generated Qt and protobuf files and vendored code, and treat the headers
+# Skip generated Qt files and vendored code, and treat the headers
 # of dependencies as system headers, so that only our own code is reported.
 python3 - ../compile_commands.json << 'EOF'
 import json
 import re
 import sys
 
-SKIP = re.compile(r"/moc_[^/]*\.cpp$|/qrc_[^/]*\.cpp$|\.pb\.cc$|/src/(crypto/ctaes|immer|leveldb|secp256k1|univalue)/")
+SKIP = re.compile(r"/moc_[^/]*\.cpp$|/qrc_[^/]*\.cpp$|/src/(crypto/ctaes|immer|leveldb|secp256k1|univalue)/")
 EXTERNAL = re.compile(r"-I(.*/depends/|\./(leveldb|secp256k1|univalue)/)")
 
 with open(sys.argv[1], encoding="utf8") as f:

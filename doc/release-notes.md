@@ -180,6 +180,18 @@ learn more about node performance and network state in general. We added
 several command line options to give node operators more control, see options
 starting with `-stats` prefix.
 
+Payment requests (BIP70) are removed
+------------------------------------
+The wallet doesn't open payment requests anymore, neither from links nor from
+files, and shows a message instead. `gobyte:` links with an address still work,
+also if they contain a payment request. Merchants have to use an address or such
+a link. Old transactions that were made with a payment request stay in the
+wallet, but the name of the merchant isn't shown.
+
+The options `-rootcertificates` and `-allowselfsignedrootcertificates` of
+`gobyte-qt` are gone. Protobuf isn't needed anymore to build the wallet, and the
+option `--with-protoc-bindir` of `configure` is removed.
+
 PrivateSend rename
 ------------------
 PrivateSend has been renamed to CoinJoin to better reflect the functionality

@@ -16,7 +16,6 @@
 #include <qt/guiconstants.h>
 #include <qt/guiutil.h>
 #include <qt/intro.h>
-#include <qt/paymentrequestplus.h>
 
 #include <clientversion.h>
 #include <init.h>

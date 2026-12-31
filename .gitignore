@@ -64,8 +64,6 @@ libconftest.dylib*
 *.o
 *.o-*
 *.a
-*.pb.cc
-*.pb.h
 
 *.log
 *.trs
