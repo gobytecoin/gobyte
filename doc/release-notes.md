@@ -230,6 +230,8 @@ Other changes
 - The JSON data of a governance object can have at most 512 nested levels, as in newer versions of Dash Core. Real
   objects have at most 3. (gobyte#252)
 - Text that is longer than any address or key is refused early when it is read as one. (bitcoin#17511)
+- Three small fixes from upstream: pending masternode updates in the mempool when an operator key changes (Dash Core
+  6c1f611f59), one answer for several announced blocks (bitcoin#18962), and a size check in ZeroMQ (libzmq 4.3.1).
 - Two smaller errors are fixed: in the time check of mixing queues (Dash Core #7236) and in the HTTP server at
   shutdown (bitcoin#25983).
 - Release files are named after the full version, for example
