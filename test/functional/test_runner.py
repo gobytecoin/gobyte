@@ -105,6 +105,7 @@ BASE_SCRIPTS= [
     'feature_reindex.py',
     # NOTE: these need previous releases, see test/README.md
     'feature_previous_release_blocks.py',
+    'feature_previous_release_commitments.py',
     'feature_previous_release_masternodes.py',
     'feature_previous_release_reorg.py',
     'feature_previous_release_transactions.py',

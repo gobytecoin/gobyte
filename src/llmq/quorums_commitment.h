@@ -138,6 +138,13 @@ public:
     }
 };
 
+/**
+ * Null commitments of quorum types that are unknown or not active yet have no effect. Version 0.16 accepts
+ * them without checking the size or the quorum block, so the same is done here until the masternode reset.
+ * From then on, they are checked like all others.
+ */
+bool IsNullCommitmentOfInactiveType(const CFinalCommitment& qc, const CBlockIndex* pindexPrev);
+
 bool CheckLLMQCommitment(const CTransaction& tx, const CBlockIndex* pindexPrev, CValidationState& state);
 
 } // namespace llmq

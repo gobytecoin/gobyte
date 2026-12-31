@@ -131,6 +131,16 @@ bool CFinalCommitment::VerifySizes(const Consensus::LLMQParams& params) const
     return true;
 }
 
+bool IsNullCommitmentOfInactiveType(const CFinalCommitment& qc, const CBlockIndex* pindexPrev)
+{
+    const auto& consensus = Params().GetConsensus();
+    if (consensus.IsMasternodeResetActive(pindexPrev->nHeight) || !qc.IsNull()) {
+        return false;
+    }
+    // IsQuorumTypeEnabled throws for types that it doesn't know
+    return !consensus.llmqs.count(qc.llmqType) || !CLLMQUtils::IsQuorumTypeEnabled(qc.llmqType, pindexPrev);
+}
+
 bool CheckLLMQCommitment(const CTransaction& tx, const CBlockIndex* pindexPrev, CValidationState& state)
 {
     CFinalCommitmentTxPayload qcTx;
@@ -155,6 +165,10 @@ bool CheckLLMQCommitment(const CTransaction& tx, const CBlockIndex* pindexPrev, 
     if (pindexQuorum != pindexPrev->GetAncestor(pindexQuorum->nHeight)) {
         // not part of active chain
         return state.DoS(100, false, REJECT_INVALID, "bad-qc-quorum-hash");
+    }
+
+    if (IsNullCommitmentOfInactiveType(qcTx.commitment, pindexPrev)) {
+        return true;
     }
 
     if (!Params().GetConsensus().llmqs.count((Consensus::LLMQType)qcTx.commitment.llmqType)) {
