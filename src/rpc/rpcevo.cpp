@@ -135,6 +135,7 @@ static UniValue ProviderTxRPCError(const ProviderTxError& error)
     switch (error.code) {
     case ProviderTxErrorCode::NONE:
     case ProviderTxErrorCode::MASTERNODE_NOT_FOUND:
+    case ProviderTxErrorCode::OWNER_KEY_MISSING:
     case ProviderTxErrorCode::CONSENSUS_REJECTED:
         break;
     case ProviderTxErrorCode::WALLET_LOCKED:
@@ -142,12 +143,14 @@ static UniValue ProviderTxRPCError(const ProviderTxError& error)
     case ProviderTxErrorCode::OPERATOR_KEY_MISMATCH:
         return JSONRPCError(RPC_INVALID_PARAMETER, error.message);
     case ProviderTxErrorCode::INVALID_OPERATOR_PAYOUT:
+    case ProviderTxErrorCode::INVALID_PAYOUT:
     case ProviderTxErrorCode::INVALID_FEE_SOURCE:
         return JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, error.message);
     case ProviderTxErrorCode::NO_FEE_SOURCE:
     case ProviderTxErrorCode::NO_FUNDS:
     case ProviderTxErrorCode::INSUFFICIENT_FUNDS:
     case ProviderTxErrorCode::FUNDING_FAILED:
+    case ProviderTxErrorCode::SIGNING_FAILED:
         return JSONRPCError(RPC_INTERNAL_ERROR, error.message);
     case ProviderTxErrorCode::BROADCAST_FAILED:
         return JSONRPCTransactionError(error.transaction_error, error.message);
@@ -172,18 +175,6 @@ template <typename SpecialTxPayload>
 static void UpdateSpecialTxInputsHash(const CMutableTransaction& tx, SpecialTxPayload& payload)
 {
     payload.inputsHash = CalcTxInputsHash(tx);
-}
-
-template <typename SpecialTxPayload>
-static void SignSpecialTxPayloadByHash(const CMutableTransaction& tx, SpecialTxPayload& payload, const CKey& key)
-{
-    UpdateSpecialTxInputsHash(tx, payload);
-    payload.vchSig.clear();
-
-    uint256 hash = ::SerializeHash(payload);
-    if (!CHashSigner::SignHash(hash, key, payload.vchSig)) {
-        throw JSONRPCError(RPC_INTERNAL_ERROR, "failed to sign special tx");
-    }
 }
 
 template <typename SpecialTxPayload>
@@ -578,59 +569,41 @@ UniValue protx_update_registrar(const JSONRPCRequest& request)
 
     EnsureWalletIsUnlocked(pwallet);
 
-    CProUpRegTx ptx;
-    ptx.nVersion = CProUpRegTx::CURRENT_VERSION;
-    ptx.proTxHash = ParseHashV(request.params[1], "proTxHash");
+    ProviderUpdateRegistrarRequest update;
+    update.pro_tx_hash = ParseHashV(request.params[1], "proTxHash");
 
-    auto dmn = deterministicMNManager->GetListAtChainTip().GetMN(ptx.proTxHash);
-    if (!dmn) {
-        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("masternode %s not found", ptx.proTxHash.ToString()));
+    // Check this before the other parameters
+    if (!deterministicMNManager->GetListAtChainTip().HasMN(update.pro_tx_hash)) {
+        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("masternode %s not found", update.pro_tx_hash.ToString()));
     }
-    ptx.pubKeyOperator = dmn->pdmnState->pubKeyOperator.Get();
-    ptx.keyIDVoting = dmn->pdmnState->keyIDVoting;
-    ptx.scriptPayout = dmn->pdmnState->scriptPayout;
 
+    // An empty string keeps the current value
     if (request.params[2].get_str() != "") {
-        ptx.pubKeyOperator = ParseBLSPubKey(request.params[2].get_str(), "operator BLS address");
+        update.operator_key = ParseBLSPubKey(request.params[2].get_str(), "operator BLS address");
     }
     if (request.params[3].get_str() != "") {
-        ptx.keyIDVoting = ParsePubKeyIDFromAddress(request.params[3].get_str(), "voting address");
+        update.voting_key = ParsePubKeyIDFromAddress(request.params[3].get_str(), "voting address");
     }
-
-    CTxDestination payoutDest;
-    ExtractDestination(ptx.scriptPayout, payoutDest);
     if (request.params[4].get_str() != "") {
-        payoutDest = DecodeDestination(request.params[4].get_str());
-        if (!IsValidDestination(payoutDest)) {
-            throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, strprintf("invalid payout address: %s", request.params[4].get_str()));
-        }
-        ptx.scriptPayout = GetScriptForDestination(payoutDest);
+        update.payout = DecodeDestination(request.params[4].get_str());
     }
 
-    CKey keyOwner;
-    if (!pwallet->GetKey(dmn->pdmnState->keyIDOwner, keyOwner)) {
-        throw std::runtime_error(strprintf("Private key for owner address %s not found in your wallet", EncodeDestination(dmn->pdmnState->keyIDOwner)));
-    }
-
-    CMutableTransaction tx;
-    tx.nVersion = 3;
-    tx.nType = TRANSACTION_PROVIDER_UPDATE_REGISTRAR;
-
-    // make sure we get anough fees added
-    ptx.vchSig.resize(65);
-
-    CTxDestination feeSourceDest = payoutDest;
+    // param feeSourceAddress
     if (!request.params[5].isNull()) {
-        feeSourceDest = DecodeDestination(request.params[5].get_str());
-        if (!IsValidDestination(feeSourceDest))
-            throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, std::string("Invalid GoByte address: ") + request.params[5].get_str());
+        update.fee_source = DecodeDestination(request.params[5].get_str());
     }
 
-    FundSpecialTx(pwallet, tx, ptx, feeSourceDest);
-    SignSpecialTxPayloadByHash(tx, ptx, keyOwner);
-    SetTxPayload(tx, ptx);
-
-    return SignAndSendSpecialTx(pwallet, tx);
+    CTransactionRef tx;
+    ProviderTxError error;
+    if (!UpdateMasternodeRegistrar(*pwallet, update, tx, error)) {
+        if (error.code == ProviderTxErrorCode::INVALID_PAYOUT) {
+            error.message = strprintf("invalid payout address: %s", request.params[4].get_str());
+        } else if (error.code == ProviderTxErrorCode::INVALID_FEE_SOURCE) {
+            error.message = std::string("Invalid GoByte address: ") + request.params[5].get_str();
+        }
+        throw ProviderTxRPCError(error);
+    }
+    return tx->GetHash().GetHex();
 }
 
 void protx_revoke_help(CWallet* const pwallet)

@@ -27,6 +27,7 @@ class CKey;
 class CWallet;
 struct CRecipient;
 struct ProviderTxError;
+struct ProviderUpdateRegistrarRequest;
 struct ProviderUpdateServiceRequest;
 
 namespace interfaces {
@@ -170,6 +171,12 @@ public:
 
     //! Create, sign and send a transaction that updates the service of a masternode. Don't call it from the GUI thread.
     virtual bool updateMasternodeService(const ProviderUpdateServiceRequest& request,
+        CTransactionRef& tx,
+        ProviderTxError& error) = 0;
+
+    //! Create, sign and send a transaction that updates the keys or the payout address of a masternode. Don't call it
+    //! from the GUI thread.
+    virtual bool updateMasternodeRegistrar(const ProviderUpdateRegistrarRequest& request,
         CTransactionRef& tx,
         ProviderTxError& error) = 0;
 
