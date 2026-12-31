@@ -754,6 +754,11 @@ void MasternodeDialogTests::operatorKeySelection()
     QRadioButton* create = widget.findChild<QRadioButton*>("radioCreateKey");
     QRadioButton* enter = widget.findChild<QRadioButton*>("radioEnterKey");
 
+    // The Mac style cuts off the last one otherwise
+    for (QRadioButton* radio : widget.findChildren<QRadioButton*>()) {
+        QVERIFY(radio->testAttribute(Qt::WA_LayoutUsesWidgetRect));
+    }
+
     // No secret key is made before the user asks for it
     QVERIFY(widget.isValid());
     QVERIFY(widget.publicKey() == current.GetPublicKey());

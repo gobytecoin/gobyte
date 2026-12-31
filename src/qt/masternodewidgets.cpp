@@ -217,6 +217,8 @@ OperatorKeyWidget::OperatorKeyWidget(const CBLSPublicKey& current, QWidget* pare
     m_radio_keep->setVisible(m_current.IsValid());
     (m_current.IsValid() ? m_radio_keep : m_radio_generate)->setChecked(true);
     for (QRadioButton* radio : {m_radio_keep, m_radio_generate, m_radio_existing}) {
+        // On a Mac, the layout gives a radio button less space than it needs, and the last one would be cut off
+        radio->setAttribute(Qt::WA_LayoutUsesWidgetRect);
         connect(radio, &QRadioButton::toggled, this, [this](bool checked) { if (checked) updateState(); });
     }
     connect(m_confirm_edit, &QLineEdit::textChanged, this, &OperatorKeyWidget::changed);
