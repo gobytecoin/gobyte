@@ -1,0 +1,17 @@
+Compare the size of a message with the space that is left, instead of
+adding it to a pointer.
+
+From libzmq 4.3.1, commits 1a2ed12716693073032d57dac4e269df3d373751 and
+731be4bd590cfd7e3c685372c89e4129916f81ae, adapted to 4.2.2.
+
+--- a/src/v2_decoder.cpp
++++ b/src/v2_decoder.cpp
+@@ -108,7 +108,7 @@
+     // the current message can exceed the current buffer. We have to copy the buffer
+     // data into a new message and complete it in the next receive.
+ 
+-    if (unlikely ((unsigned char*)read_pos + msg_size > (data() + size())))
++    if (unlikely (msg_size > (size_t) (data() + size() - read_pos)))
+     {
+         // a new message has started, but the size would exceed the pre-allocated arena
+         // this happens every time when a message does not fit completely into the buffer
