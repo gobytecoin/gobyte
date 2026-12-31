@@ -269,7 +269,7 @@ struct MasternodeDialogTestSetup {
     }
 
     /** Dialog with valid values, which pays the fee from the address with the coins */
-    std::unique_ptr<UpdateServiceDialog> CreateDialog(const TestMasternode& mn, const QString& address)
+    std::unique_ptr<UpdateServiceDialog> MakeDialog(const TestMasternode& mn, const QString& address)
     {
         std::unique_ptr<UpdateServiceDialog> dialog(new UpdateServiceDialog(wallet_model.get(), Get(mn), "Node"));
         dialog->findChild<QLineEdit*>("serverAddress")->setText(address);
@@ -428,10 +428,12 @@ void MasternodeDialogTests::automaticFeeSource()
 void MasternodeDialogTests::masternodePage()
 {
     MasternodeDialogTestSetup& s = *m_setup;
+    // Refresh the list before the page listens. In the program, the page is notified from another thread, without the
+    // lock of the list held.
+    s.client_model->refreshMasternodeList();
     MasternodeList page;
     page.setClientModel(s.client_model.get());
     page.setWalletModel(s.wallet_model.get());
-    s.client_model->refreshMasternodeList();
     QMetaObject::invokeMethod(&page, "updateDIP3ListScheduled");
     QTableWidget* table = page.findChild<QTableWidget*>("tableWidgetMasternodesDIP3");
     QCOMPARE(table->rowCount(), 3);
@@ -474,7 +476,7 @@ void MasternodeDialogTests::masternodePage()
 void MasternodeDialogTests::errorsBeforeSending()
 {
     MasternodeDialogTestSetup& s = *m_setup;
-    std::unique_ptr<UpdateServiceDialog> dialog = s.CreateDialog(s.banned, "1.1.1.1:4");
+    std::unique_ptr<UpdateServiceDialog> dialog = s.MakeDialog(s.banned, "1.1.1.1:4");
     QLabel* status = dialog->findChild<QLabel*>("labelStatus");
     QLineEdit* key = dialog->findChild<QLineEdit*>("operatorKey");
     QPushButton* send = dialog->findChild<QPushButton*>("buttonSend");
@@ -532,7 +534,7 @@ void MasternodeDialogTests::errorsBeforeSending()
 void MasternodeDialogTests::bringBackBannedMasternode()
 {
     MasternodeDialogTestSetup& s = *m_setup;
-    std::unique_ptr<UpdateServiceDialog> dialog = s.CreateDialog(s.banned, "1.1.1.1:4");
+    std::unique_ptr<UpdateServiceDialog> dialog = s.MakeDialog(s.banned, "1.1.1.1:4");
     QSignalSpy accepted(dialog.get(), &QDialog::accepted);
     MessageBoxes boxes;
     dialog->findChild<QPushButton*>("buttonSend")->click();
@@ -556,7 +558,7 @@ void MasternodeDialogTests::errorsWhileSending()
     MessageBoxes boxes;
 
     // Another masternode has this address
-    std::unique_ptr<UpdateServiceDialog> dialog = s.CreateDialog(s.enabled, "1.1.1.1:4");
+    std::unique_ptr<UpdateServiceDialog> dialog = s.MakeDialog(s.enabled, "1.1.1.1:4");
     QLabel* status = dialog->findChild<QLabel*>("labelStatus");
     QLineEdit* key = dialog->findChild<QLineEdit*>("operatorKey");
     QPushButton* send = dialog->findChild<QPushButton*>("buttonSend");
@@ -574,7 +576,7 @@ void MasternodeDialogTests::errorsWhileSending()
         const WalletModel::UnlockContext unlock(s.wallet_model->requestUnlock());
         s.Send(s.enabled.payout, 1000);
     }
-    dialog = s.CreateDialog(s.enabled, "1.1.1.1:5");
+    dialog = s.MakeDialog(s.enabled, "1.1.1.1:5");
     dialog->findChild<FeeSourcePicker*>("feeSource")->setCurrentIndex(0);
     status = dialog->findChild<QLabel*>("labelStatus");
     dialog->findChild<QPushButton*>("buttonSend")->click();
@@ -599,7 +601,7 @@ void MasternodeDialogTests::dialogLifecycleAndSubmissionStates()
     MasternodeDialogTestSetup& s = *m_setup;
 
     // It can't be closed or used while the transaction is being sent
-    std::unique_ptr<UpdateServiceDialog> dialog = s.CreateDialog(s.enabled, "1.1.1.1:6");
+    std::unique_ptr<UpdateServiceDialog> dialog = s.MakeDialog(s.enabled, "1.1.1.1:6");
     QPushButton* send = dialog->findChild<QPushButton*>("buttonSend");
     dialog->findChild<QValidatedLineEdit*>("operatorPayout")->setText(ToQString(s.funds));
     dialog->show();
@@ -625,7 +627,7 @@ void MasternodeDialogTests::dialogLifecycleAndSubmissionStates()
     QVERIFY(s.Get(s.enabled)->pdmnState->scriptOperatorPayout == GetScriptForDestination(s.funds));
 
     // An empty field keeps the payout address of the operator, and the question shows this address
-    dialog = s.CreateDialog(s.enabled, "1.1.1.1:7");
+    dialog = s.MakeDialog(s.enabled, "1.1.1.1:7");
     dialog->findChild<FeeSourcePicker*>("feeSource")->setCurrentIndex(0);
     dialog->findChild<QValidatedLineEdit*>("operatorPayout")->clear();
     QVERIFY(dialog->feeAddress() == CTxDestination(s.funds));
@@ -638,7 +640,7 @@ void MasternodeDialogTests::dialogLifecycleAndSubmissionStates()
 
     // The wallet is unloaded while the question is open
     {
-        QPointer<UpdateServiceDialog> unloaded = s.CreateDialog(s.enabled, "1.1.1.1:7").release();
+        QPointer<UpdateServiceDialog> unloaded = s.MakeDialog(s.enabled, "1.1.1.1:7").release();
         QTimer::singleShot(50, unloaded.data(), [unloaded] { delete unloaded.data(); });
         unloaded->findChild<QPushButton*>("buttonSend")->click();
         QVERIFY(!unloaded);
@@ -647,7 +649,7 @@ void MasternodeDialogTests::dialogLifecycleAndSubmissionStates()
     }
 
     // If the wallet is closed while the transaction is being sent, wait for it, lock the wallet again and don't show anything
-    dialog = s.CreateDialog(s.enabled, "1.1.1.1:7");
+    dialog = s.MakeDialog(s.enabled, "1.1.1.1:7");
     {
         MessageBoxes boxes;
         dialog->findChild<QPushButton*>("buttonSend")->click();
