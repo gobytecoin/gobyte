@@ -253,6 +253,9 @@ struct CNodeState {
     int64_t nHeadersSyncTimeout;
     //! Whether we've sent this peer a getheaders in response to an inv prior to initial-headers-sync completing
     bool m_inv_triggered_getheaders_before_sync{false};
+    //! Time of the last getheaders message that this peer still has to answer, or 0. The initial getheaders doesn't
+    //! count, because a peer that is in initial block download itself doesn't answer it.
+    int64_t m_last_getheaders_timestamp{0};
     //! Since when we're stalling block download progress (in microseconds), or 0.
     int64_t nStallingSince;
     std::list<QueuedBlock> vBlocksInFlight;
@@ -1911,6 +1914,7 @@ bool static ProcessHeadersMessage(CNode *pfrom, CConnman *connman, const std::ve
             // from there instead.
             LogPrint(BCLog::NET, "more getheaders (%d) to end to peer=%d (startheight:%d)\n", pindexLast->nHeight, pfrom->GetId(), pfrom->nStartingHeight);
             connman->PushMessage(pfrom, msgMaker.Make(NetMsgType::GETHEADERS, chainActive.GetLocator(pindexLast), uint256()));
+            nodestate->m_last_getheaders_timestamp = GetTime();
         }
 
         bool fCanDirectFetch = CanDirectFetch(chainparams.GetConsensus());
@@ -2602,9 +2606,18 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
             // our initial peer is unresponsive (but less bandwidth than we'd
             // use if we turned on sync with all peers).
             CNodeState& state = *State(pfrom->GetId());
+            // While our headers are old, don't ask again if this peer still has
+            // to answer. Otherwise it would send all the headers twice. The
+            // answer has to include blocks that are announced in the meantime,
+            // so ask without a stop hash.
+            const bool headers_old = pindexBestHeader->GetBlockTime() <= GetAdjustedTime() - nMaxTipAge;
+            if (headers_old && state.m_last_getheaders_timestamp >= GetTime() - HEADERS_RESPONSE_TIME) {
+                return true;
+            }
             if (state.fSyncStarted || (!state.m_inv_triggered_getheaders_before_sync && *best_block != m_last_block_inv_triggering_headers_sync)) {
-                connman->PushMessage(pfrom, msgMaker.Make(NetMsgType::GETHEADERS, chainActive.GetLocator(pindexBestHeader), *best_block));
+                connman->PushMessage(pfrom, msgMaker.Make(NetMsgType::GETHEADERS, chainActive.GetLocator(pindexBestHeader), headers_old ? uint256() : *best_block));
                 LogPrint(BCLog::NET, "getheaders (%d) %s to peer=%d\n", pindexBestHeader->nHeight, best_block->ToString(), pfrom->GetId());
+                state.m_last_getheaders_timestamp = GetTime();
                 if (!state.fSyncStarted) {
                     state.m_inv_triggered_getheaders_before_sync = true;
                     // Update the last block hash that triggered a new headers
@@ -3376,6 +3389,13 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
             ReadCompactSize(vRecv); // ignore tx count; assume it is 0.
         }
 
+        {
+            // Assume that this is in response to any outstanding getheaders
+            // request we may have sent, and clear out the time of our last request
+            LOCK(cs_main);
+            State(pfrom->GetId())->m_last_getheaders_timestamp = 0;
+        }
+
         // Headers received via a HEADERS message should be valid, and reflect
         // the chain the peer is on. If we receive a known-invalid header,
         // disconnect the peer if it is using one of our outbound connection
@@ -3901,7 +3921,6 @@ void PeerLogicValidation::ConsiderEviction(CNode *pto, int64_t time_in_seconds)
                 LogPrint(BCLog::NET, "sending getheaders to outbound peer=%d to verify chain work (current best known block:%s, benchmark blockhash: %s)\n", pto->GetId(), state.pindexBestKnownBlock != nullptr ? state.pindexBestKnownBlock->GetBlockHash().ToString() : "<none>", state.m_chain_sync.m_work_header->GetBlockHash().ToString());
                 connman->PushMessage(pto, msgMaker.Make(NetMsgType::GETHEADERS, chainActive.GetLocator(state.m_chain_sync.m_work_header->pprev), uint256()));
                 state.m_chain_sync.m_sent_getheaders = true;
-                constexpr int64_t HEADERS_RESPONSE_TIME = 120; // 2 minutes
                 // Bump the timeout to allow a response, which could clear the timeout
                 // (if the response shows the peer has synced), reset the timeout (if
                 // the peer syncs to the required work but not to our tip), or result
