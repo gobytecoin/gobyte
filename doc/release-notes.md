@@ -106,6 +106,11 @@ payments with the same address and the same amount was also valid with only one
 of them. `getblocktemplate` already lists every payment separately. Pools and
 miners must not merge them.
 
+`OP_CHECKDATASIG` and `OP_CHECKDATASIGVERIFY` count as one signature operation
+each when a node decides whether to accept and relay a transaction. For example,
+a P2SH script with more than 15 signature operations is non-standard. This
+applies as soon as a node is upgraded. The limit for blocks doesn't count them.
+
 DKG Data Sharing
 ----------------
 Quorum resilience has been improved by enabling masternodes to request DKG data
