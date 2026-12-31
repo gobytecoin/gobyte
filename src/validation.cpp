@@ -1132,7 +1132,7 @@ CAmount GetBlockSubsidy(int nPrevBits, int nPrevHeight, const Consensus::Params&
 
     CAmount nSubsidy = 15 * COIN;
 
-    // yearly decline of production by ~8.333% per year until reached max coin ~31.8M.
+    // yearly decline of production by ~8.333% per year. There is no maximum supply, see doc/supply.md
     for (int i = consensusParams.nSubsidyHalvingInterval; i <= nPrevHeight; i += consensusParams.nSubsidyHalvingInterval) {
         nSubsidy -= nSubsidy / 12;
     }
