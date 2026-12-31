@@ -11,6 +11,7 @@
 #include <streams.h>
 #include <uint256.h>
 #include <utilstrencodings.h>
+#include <utiltime.h>
 #include <validation.h>
 #include <version.h>
 
@@ -22,6 +23,9 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+// Internal to governance-classes.cpp
+extern std::vector<std::string> SplitBy(const std::string& strCommand, const std::string& strDelimit);
 
 BOOST_FIXTURE_TEST_SUITE(governance_wire_tests, BasicTestingSetup)
 
@@ -161,6 +165,20 @@ BOOST_AUTO_TEST_CASE(spork_signature_size)
             BOOST_CHECK_EXCEPTION(bad >> spork, std::ios_base::failure, IsTooLarge);
         }
     }
+}
+
+// The payments of a trigger are separated with "|". Empty parts are ignored.
+BOOST_AUTO_TEST_CASE(split_payments)
+{
+    const std::vector<std::string> expected{"a", "bc", "d"};
+    BOOST_CHECK(SplitBy("a|bc|d", "|") == expected);
+    BOOST_CHECK(SplitBy("||a||bc|||d|", "|") == expected);
+    BOOST_CHECK(SplitBy("", "|").empty());
+    BOOST_CHECK(SplitBy("|||", "|").empty());
+
+    const int64_t start{GetTimeMillis()};
+    BOOST_CHECK(SplitBy("a|bc|d" + std::string(2000000, '|'), "|") == expected);
+    BOOST_CHECK_LT(GetTimeMillis() - start, 30 * 1000);
 }
 
 // A vote for an unknown object is only kept if a masternode has signed it

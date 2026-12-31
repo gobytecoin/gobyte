@@ -138,6 +138,9 @@ Connections could stall or slow down a node
   which slowed down all other connections. (Dash Core #7397)
 - On Linux, a node could keep a peer in its list of connections after the peer had closed the connection.
   (Dash Core #7951, #8646)
+- Masternodes: many idle connections at once could keep other masternodes out. At most 16 new connections
+  are protected now, and the connection of a removed peer is closed at once. (Dash Core 773ca61f38,
+  d60c6e46ad)
 
 Security: urgent data could use up the memory of a node
 -------------------------------------------------------
@@ -226,6 +229,7 @@ Other changes
 - A node could crash while it was shutting down. This was rare. (partial Dash Core #4563, gobyte#226)
 - The JSON data of a governance object can have at most 512 nested levels, as in newer versions of Dash Core. Real
   objects have at most 3. (gobyte#252)
+- Text that is longer than any address or key is refused early when it is read as one. (bitcoin#17511)
 - Two smaller errors are fixed: in the time check of mixing queues (Dash Core #7236) and in the HTTP server at
   shutdown (bitcoin#25983).
 - Release files are named after the full version, for example

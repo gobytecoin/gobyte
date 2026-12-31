@@ -16,6 +16,7 @@
 
 #include <test/test_gobyte.h>
 
+#include <algorithm>
 #include <stdint.h>
 
 #include <boost/test/unit_test.hpp>
@@ -174,6 +175,37 @@ BOOST_AUTO_TEST_CASE(stale_tip_peer_management)
     }
 
     CConnmanTest::ClearNodes();
+}
+
+// A masternode protects new inbound connections, so that another masternode has time to send its MNAUTH. A flood of
+// idle connections must not leave it without a peer to evict.
+BOOST_AUTO_TEST_CASE(masternode_evicts_idle_connections)
+{
+    CConnman::Options options;
+    options.nMaxConnections = 125;
+    options.nMaxOutbound = 8;
+    options.nMaxFeeler = 1;
+    connman->Init(options);
+    fMasternodeMode = true;
+
+    // One netgroup for all, then another one for each connection
+    for (const bool same_netgroup : {true, false}) {
+        std::vector<CNode*> nodes;
+        for (int i = 0; i < 116; ++i) {
+            nodes.push_back(new CNode(id++, NODE_NONE, 0, INVALID_SOCKET, CAddress(ip(0xa0b0c001 + i), NODE_NONE), same_netgroup ? 0 : i, 0, CAddress(), "", true /* fInboundIn */));
+            CConnmanTest::AddNode(*nodes.back());
+        }
+
+        BOOST_CHECK(CConnmanTest::AttemptToEvictConnection());
+        const auto evicted = std::find_if(nodes.begin(), nodes.end(), [](const CNode* node) { return node->fDisconnect.load(); });
+        BOOST_REQUIRE(evicted != nodes.end());
+        // Its socket is closed at once. Until then it counts as inbound, and the next connection evicts one more.
+        BOOST_CHECK((*evicted)->nDisconnectLingerTime != 0);
+        BOOST_CHECK((*evicted)->nDisconnectLingerTime <= GetTimeMillis());
+
+        CConnmanTest::ClearNodes();
+    }
+    fMasternodeMode = false;
 }
 
 BOOST_AUTO_TEST_CASE(DoS_banning)
