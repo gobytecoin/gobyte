@@ -137,7 +137,8 @@ struct CCoinJoinServerTest {
     PoolMessage JoinSession(const CMutableTransaction& collateral)
     {
         PoolMessage message{MSG_NOERR};
-        BOOST_CHECK_EQUAL(server.AddUserToExistingSession(CCoinJoinAccept(Denom(), collateral), message), message == MSG_NOERR);
+        const bool joined = server.AddUserToExistingSession(CCoinJoinAccept(Denom(), collateral), message);
+        BOOST_CHECK_EQUAL(joined, message == MSG_NOERR);
         return message;
     }
 
