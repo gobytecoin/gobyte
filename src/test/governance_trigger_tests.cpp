@@ -98,6 +98,19 @@ BOOST_FIXTURE_TEST_CASE(trigger_status, TriggerTestingSetup)
     BOOST_CHECK(CheckTrigger(MakeTrigger(600)) == TriggerStatus::Live);
 }
 
+// A trigger with too many levels isn't used, but an older version can relay it, so it isn't malformed
+BOOST_FIXTURE_TEST_CASE(nested_triggers, TriggerTestingSetup)
+{
+    const std::string data = MakeTrigger(10).GetDataAsPlainString();
+    const auto nested_trigger = [&](size_t depth) {
+        const std::string extra = ",\"x\":" + std::string(depth - 1, '[') + std::string(depth - 1, ']') + "}";
+        const std::string nested = data.substr(0, data.size() - 1) + extra;
+        return CGovernanceObject(uint256(), 1, GetTime(), uint256(), HexStr(nested.begin(), nested.end()));
+    };
+    BOOST_CHECK(CheckTrigger(nested_trigger(MAX_GOVERNANCE_DATA_DEPTH)) == TriggerStatus::Live);
+    BOOST_CHECK(CheckTrigger(nested_trigger(MAX_GOVERNANCE_DATA_DEPTH + 1)) == TriggerStatus::NotLive);
+}
+
 // With quadratic time, each of these takes minutes or hours
 BOOST_FIXTURE_TEST_CASE(huge_triggers, TriggerTestingSetup)
 {

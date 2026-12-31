@@ -173,8 +173,9 @@ enum class TriggerStatus {
     Live,
     //! The object's data cannot be read as a superblock trigger.
     Malformed,
-    //! A superblock height that is not live at the current height, or a height that cannot hold a superblock.
-    //! Nodes before 17.0.3 keep and relay triggers for any height, so this is not misbehaviour.
+    //! A superblock height that is not live at the current height, or a height that cannot hold a superblock,
+    //! or data that is nested too deeply. Nodes before 17.0.3 keep and relay such triggers, so this is not
+    //! misbehaviour.
     NotLive,
 };
 

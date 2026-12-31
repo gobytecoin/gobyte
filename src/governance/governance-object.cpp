@@ -15,6 +15,7 @@
 #include <validation.h>
 #include <validationinterface.h>
 
+#include <stdexcept>
 #include <string>
 
 CGovernanceObject::CGovernanceObject() :
@@ -395,6 +396,10 @@ void CGovernanceObject::LoadData()
 
 void CGovernanceObject::GetData(UniValue& objResult) const
 {
+    if (IsDataTooDeep()) {
+        throw std::runtime_error("Governance object data is nested too deeply");
+    }
+
     UniValue o(UniValue::VOBJ);
     std::string s = GetDataAsPlainString();
     o.read(s);
@@ -417,6 +422,34 @@ std::string CGovernanceObject::GetDataAsPlainString() const
     return std::string(vchData.begin(), vchData.end());
 }
 
+bool CGovernanceObject::IsDataTooDeep() const
+{
+    // UniValue has no limit of its own here, and its values are copied and deleted recursively. So count the open
+    // brackets outside of strings before it gets the data. In data that isn't valid JSON, this can only find more
+    // levels than UniValue, which stops at the first error.
+    size_t depth{0};
+    bool in_string{false};
+    for (size_t i = 0; i < vchData.size(); ++i) {
+        const unsigned char ch{vchData[i]};
+        if (in_string) {
+            if (ch == '\\') {
+                ++i; // skip the escaped character
+            } else if (ch == '"') {
+                in_string = false;
+            }
+        } else if (ch == '"') {
+            in_string = true;
+        } else if (ch == '[' || ch == '{') {
+            if (++depth > MAX_GOVERNANCE_DATA_DEPTH) {
+                return true;
+            }
+        } else if ((ch == ']' || ch == '}') && depth > 0) {
+            --depth;
+        }
+    }
+    return false;
+}
+
 UniValue CGovernanceObject::ToJson() const
 {
     UniValue obj(UniValue::VOBJ);
@@ -426,7 +459,7 @@ UniValue CGovernanceObject::ToJson() const
     obj.pushKV("createdAt", GetCreationTime());
     obj.pushKV("revision", nRevision);
     UniValue data;
-    if (!data.read(GetDataAsPlainString())) {
+    if (IsDataTooDeep() || !data.read(GetDataAsPlainString())) {
         data.clear();
         data.setObject();
         data.pushKV("plain", GetDataAsPlainString());
