@@ -16,9 +16,6 @@
 #include <qt/guiconstants.h>
 #include <qt/guiutil.h>
 #include <qt/intro.h>
-#ifdef Q_OS_MAC
-#include <qt/macos_clipping.h>
-#endif
 #include <qt/networkstyle.h>
 #include <qt/optionsmodel.h>
 #include <qt/splashscreen.h>
@@ -592,10 +589,6 @@ int main(int argc, char* argv[])
 #endif
 
     BitcoinApplication app(*node, argc, argv);
-#ifdef Q_OS_MAC
-    // Before any window is created
-    app.installEventFilter(new MacClippingFilter(&app));
-#endif
 
     // Register meta types used for QMetaObject::invokeMethod
     qRegisterMetaType<bool*>();
