@@ -253,6 +253,25 @@ void MasternodeActionDialog::setBusy(bool busy)
     m_ok_button->setText(busy ? tr("Sending...") : m_ok_text);
 }
 
+bool MasternodeActionDialog::isCurrent()
+{
+    ProviderTxError error;
+    const CDeterministicMNCPtr dmn = m_wallet_model->node().evo().getListAtChainTip().GetMN(m_dmn->proTxHash);
+    if (!dmn) {
+        error.code = ProviderTxErrorCode::MASTERNODE_NOT_FOUND;
+        showError(MasternodeOperationRunner::errorText(error));
+        return false;
+    }
+    const CDeterministicMNState& shown = *m_dmn->pdmnState;
+    const CDeterministicMNState& current = *dmn->pdmnState;
+    if (shown.addr != current.addr || shown.pubKeyOperator != current.pubKeyOperator || shown.keyIDVoting != current.keyIDVoting ||
+        shown.scriptPayout != current.scriptPayout || shown.scriptOperatorPayout != current.scriptOperatorPayout) {
+        showError(tr("Another update has changed this masternode in the meantime. Close this window and open it again to see the current values."));
+        return false;
+    }
+    return true;
+}
+
 bool MasternodeActionDialog::canSend()
 {
     // An error of the last attempt
@@ -261,6 +280,7 @@ bool MasternodeActionDialog::canSend()
         showError(tr("The wallet is not synced yet. Wait until it is finished, then try again."));
         return false;
     }
+    if (!isCurrent()) return false;
     // Don't ask for the passphrase if it can't work
     if (FeeSourcePicker::getBalances(m_wallet_model->wallet()).count(feeAddress()) == 0) {
         ProviderTxError error;
@@ -294,6 +314,8 @@ bool MasternodeActionDialog::confirmAndUnlock(const QString& details, const QStr
         showError(MasternodeOperationRunner::errorText(error));
         return false;
     }
+    // The windows can be open for a long time
+    if (!isCurrent()) return false;
     m_unlock = std::move(unlock);
     return true;
 }

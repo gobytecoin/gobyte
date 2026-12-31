@@ -50,12 +50,18 @@ class MessageBoxes : public QObject
 {
 public:
     QStringList texts;
+    std::function<void()> before_answer; //!< Runs once while a box is open
 
     explicit MessageBoxes(bool cancel = false)
     {
         connect(&m_timer, &QTimer::timeout, this, [this, cancel] {
             QMessageBox* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
             if (!box) return;
+            if (before_answer) {
+                const std::function<void()> action = std::move(before_answer);
+                before_answer = nullptr;
+                action();
+            }
             texts << box->text();
             QAbstractButton* button = box->button(cancel ? QMessageBox::Cancel : QMessageBox::Yes);
             if (!button) button = box->button(QMessageBox::Ok);
@@ -252,6 +258,17 @@ struct MasternodeDialogTestSetup {
     void ChangeOperatorKey(TestMasternode& mn)
     {
         mn.operator_key.MakeNewKey();
+        UpdateRegistrar(mn);
+    }
+
+    void ChangePayout(TestMasternode& mn, const CKeyID& payout)
+    {
+        mn.payout = payout;
+        UpdateRegistrar(mn);
+    }
+
+    void UpdateRegistrar(const TestMasternode& mn)
+    {
         CProUpRegTx payload;
         payload.proTxHash = mn.pro_tx_hash;
         payload.pubKeyOperator = mn.operator_key.GetPublicKey();
@@ -952,6 +969,26 @@ void MasternodeDialogTests::secondRegistrarUpdate()
     QVERIFY2(status->text().contains("not in a block yet"), qPrintable(status->text()));
     QCOMPARE(mempool.size(), 1ul);
 
+    // After the block, the dialog still shows the values from before
     s.MineMempool();
     QVERIFY(s.Get(s.enabled)->pdmnState->scriptPayout == GetScriptForDestination(first_payout));
+    dialog.findChild<QPushButton*>("buttonSend")->click();
+    QVERIFY(!dialog.m_runner->isBusy());
+    QVERIFY2(!status->isHidden() && status->text().contains("open it again"), qPrintable(status->text()));
+    QCOMPARE(mempool.size(), 0ul);
+    // This is also noticed if the block arrives while the question is open
+    {
+        UpdateServiceDialog service_dialog(s.wallet_model.get(), s.Get(s.enabled), "Node");
+        service_dialog.findChild<QLineEdit*>("operatorKey")->setText(ToQString(s.enabled.operator_key));
+        s.SelectFeeSource(service_dialog, s.funds);
+        boxes.before_answer = [&] {
+            const WalletModel::UnlockContext unlock(s.wallet_model->requestUnlock());
+            s.ChangePayout(s.enabled, second_payout);
+        };
+        service_dialog.findChild<QPushButton*>("buttonSend")->click();
+        QVERIFY(!service_dialog.m_runner->isBusy());
+        QVERIFY(service_dialog.findChild<QLabel*>("labelStatus")->text().contains("open it again"));
+        QCOMPARE(s.wallet_model->getEncryptionStatus(), WalletModel::Locked);
+        QCOMPARE(mempool.size(), 0ul);
+    }
 }

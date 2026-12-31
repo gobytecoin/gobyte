@@ -129,6 +129,14 @@ static CBLSSecretKey ParseBLSSecretKey(const std::string& hexKey, const std::str
 
 #ifdef ENABLE_WALLET
 
+/** An invalid destination if the parameter isn't a string. The shared code refuses it in the right order, and then get_str()
+ *  throws the error for the wrong type.
+ */
+static CTxDestination DestinationFromParam(const UniValue& param)
+{
+    return param.isStr() ? DecodeDestination(param.get_str()) : CTxDestination(CNoDestination());
+}
+
 /** The error of a protx command for an error of the shared code */
 static UniValue ProviderTxRPCError(const ProviderTxError& error)
 {
@@ -519,13 +527,13 @@ UniValue protx_update_service(const JSONRPCRequest& request)
     update.operator_key = ParseBLSSecretKey(request.params[3].get_str(), "operatorKey");
 
     // param operatorPayoutAddress, an empty string keeps the current one
-    if (!request.params[4].isNull() && !request.params[4].get_str().empty()) {
-        update.operator_payout = DecodeDestination(request.params[4].get_str());
+    if (!request.params[4].isNull() && !(request.params[4].isStr() && request.params[4].get_str().empty())) {
+        update.operator_payout = DestinationFromParam(request.params[4]);
     }
 
     // param feeSourceAddress
     if (!request.params[5].isNull()) {
-        update.fee_source = DecodeDestination(request.params[5].get_str());
+        update.fee_source = DestinationFromParam(request.params[5]);
     }
 
     CTransactionRef tx;
@@ -591,7 +599,7 @@ UniValue protx_update_registrar(const JSONRPCRequest& request)
 
     // param feeSourceAddress
     if (!request.params[5].isNull()) {
-        update.fee_source = DecodeDestination(request.params[5].get_str());
+        update.fee_source = DestinationFromParam(request.params[5]);
     }
 
     CTransactionRef tx;

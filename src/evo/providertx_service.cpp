@@ -206,9 +206,9 @@ bool UpdateMasternodeService(CWallet& wallet, const ProviderUpdateServiceRequest
 }
 
 /** Whether the mempool has a ProUpRegTx for a masternode */
-static bool IsRegistrarUpdatePending(const uint256& pro_tx_hash)
+static bool IsRegistrarUpdatePending(const uint256& pro_tx_hash) EXCLUSIVE_LOCKS_REQUIRED(mempool.cs)
 {
-    LOCK(mempool.cs);
+    AssertLockHeld(mempool.cs);
     for (const auto& entry : mempool.mapTx) {
         CProUpRegTx ptx;
         if (entry.GetTx().nType == TRANSACTION_PROVIDER_UPDATE_REGISTRAR && GetTxPayload(entry.GetTx(), ptx) && ptx.proTxHash == pro_tx_hash) return true;
@@ -226,12 +226,17 @@ bool UpdateMasternodeRegistrar(CWallet& wallet, const ProviderUpdateRegistrarReq
     ptx.nVersion = CProUpRegTx::CURRENT_VERSION;
     ptx.proTxHash = request.pro_tx_hash;
 
-    auto dmn = deterministicMNManager->GetListAtChainTip().GetMN(ptx.proTxHash);
+    CDeterministicMNCPtr dmn;
+    {
+        // A new block removes an update from the mempool and changes the list. With cs_main, this can't happen in between.
+        LOCK2(cs_main, mempool.cs);
+        dmn = deterministicMNManager->GetListAtChainTip().GetMN(ptx.proTxHash);
+        if (dmn && request.refuse_if_pending && IsRegistrarUpdatePending(ptx.proTxHash)) {
+            return SetError(error, ProviderTxErrorCode::UPDATE_PENDING, "another update of this masternode is not in a block yet");
+        }
+    }
     if (!dmn) {
         return SetError(error, ProviderTxErrorCode::MASTERNODE_NOT_FOUND, strprintf("masternode %s not found", ptx.proTxHash.ToString()));
-    }
-    if (request.refuse_if_pending && IsRegistrarUpdatePending(ptx.proTxHash)) {
-        return SetError(error, ProviderTxErrorCode::UPDATE_PENDING, "another update of this masternode is not in a block yet");
     }
     ptx.pubKeyOperator = request.operator_key ? *request.operator_key : dmn->pdmnState->pubKeyOperator.Get();
     ptx.keyIDVoting = request.voting_key ? *request.voting_key : dmn->pdmnState->keyIDVoting;

@@ -85,6 +85,8 @@ protected:
     void showError(const QString& message);
     /** Make the window higher if the texts need more space */
     void fitHeight();
+    /** Whether the values of the masternode are still the ones that the dialog shows. A block can change them. */
+    bool isCurrent();
     /** Check what is needed to send a transaction. Shows the error and returns false if something is missing. */
     bool canSend();
     /** Ask the user and unlock the wallet. Returns false if the user doesn't want to continue. The dialog may be
