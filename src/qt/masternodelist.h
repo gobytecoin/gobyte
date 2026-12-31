@@ -23,7 +23,7 @@ class MasternodeList;
 }
 
 class ClientModel;
-class UpdateServiceDialog;
+class MasternodeActionDialog;
 class WalletModel;
 
 namespace interfaces {
@@ -77,7 +77,8 @@ protected:
 private:
     QMenu* contextMenuDIP3;
     QAction* m_action_update_service;
-    QPointer<UpdateServiceDialog> m_update_service_dialog;
+    QAction* m_action_update_registrar;
+    QPointer<MasternodeActionDialog> m_dialog;
     int64_t nTimeFilterUpdatedDIP3;
     int64_t nTimeUpdatedDIP3;
     bool fFilterUpdatedDIP3;
@@ -95,6 +96,8 @@ private:
     bool mnListChanged;
 
     CDeterministicMNCPtr GetSelectedDIP3MN();
+    QString getSelectedName() const;
+    void openDialog(MasternodeActionDialog* dialog);
 
     void updateDIP3List();
     /** Label of an address of the masternode in the address book of the wallet, or an empty string */
@@ -113,6 +116,8 @@ private Q_SLOTS:
     void copyCollateralOutpoint_clicked();
     /** Open the dialog that updates the service of the selected masternode and brings it back if it is banned */
     void updateService_clicked();
+    /** Open the dialog that changes the keys and the payout address of the selected masternode */
+    void updateRegistrar_clicked();
 
     void handleMasternodeListChanged();
     /** Explain the state of the selected masternode below the list */

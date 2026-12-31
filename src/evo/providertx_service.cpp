@@ -15,6 +15,7 @@
 #include <evo/deterministicmns.h>
 #include <evo/providertx.h>
 #include <key_io.h>
+#include <messagesigner.h>
 #include <rpc/rawtransaction.h>
 #include <txmempool.h>
 #include <util.h>
@@ -139,6 +140,16 @@ bool SendSpecialTx(const CTransactionRef& tx, ProviderTxError& error)
     return true;
 }
 
+static bool SignAndSendSpecialTx(CWallet& wallet, CMutableTransaction& tx, CTransactionRef& tx_out, ProviderTxError& error)
+{
+    if (!SignSpecialTx(wallet, tx, error)) return false;
+
+    CTransactionRef signed_tx = MakeTransactionRef(std::move(tx));
+    if (!SendSpecialTx(signed_tx, error)) return false;
+    tx_out = std::move(signed_tx);
+    return true;
+}
+
 bool UpdateMasternodeService(CWallet& wallet, const ProviderUpdateServiceRequest& request, CTransactionRef& tx_out, ProviderTxError& error)
 {
     if (wallet.IsLocked()) {
@@ -191,12 +202,85 @@ bool UpdateMasternodeService(CWallet& wallet, const ProviderUpdateServiceRequest
     SignSpecialTxPayloadByHash(tx, ptx, request.operator_key);
     SetTxPayload(tx, ptx);
 
-    if (!SignSpecialTx(wallet, tx, error)) return false;
+    return SignAndSendSpecialTx(wallet, tx, tx_out, error);
+}
 
-    CTransactionRef signed_tx = MakeTransactionRef(std::move(tx));
-    if (!SendSpecialTx(signed_tx, error)) return false;
-    tx_out = std::move(signed_tx);
-    return true;
+/** Whether the mempool has a ProUpRegTx for a masternode */
+static bool IsRegistrarUpdatePending(const uint256& pro_tx_hash) EXCLUSIVE_LOCKS_REQUIRED(mempool.cs)
+{
+    AssertLockHeld(mempool.cs);
+    for (const auto& entry : mempool.mapTx) {
+        CProUpRegTx ptx;
+        if (entry.GetTx().nType == TRANSACTION_PROVIDER_UPDATE_REGISTRAR && GetTxPayload(entry.GetTx(), ptx) && ptx.proTxHash == pro_tx_hash) return true;
+    }
+    return false;
+}
+
+bool UpdateMasternodeRegistrar(CWallet& wallet, const ProviderUpdateRegistrarRequest& request, CTransactionRef& tx_out, ProviderTxError& error)
+{
+    if (wallet.IsLocked()) {
+        return SetError(error, ProviderTxErrorCode::WALLET_LOCKED, "Error: Please enter the wallet passphrase with walletpassphrase first.");
+    }
+
+    CProUpRegTx ptx;
+    ptx.nVersion = CProUpRegTx::CURRENT_VERSION;
+    ptx.proTxHash = request.pro_tx_hash;
+
+    CDeterministicMNCPtr dmn;
+    {
+        // A new block removes an update from the mempool and changes the list. With cs_main, this can't happen in between.
+        LOCK2(cs_main, mempool.cs);
+        dmn = deterministicMNManager->GetListAtChainTip().GetMN(ptx.proTxHash);
+        if (dmn && request.refuse_if_pending && IsRegistrarUpdatePending(ptx.proTxHash)) {
+            return SetError(error, ProviderTxErrorCode::UPDATE_PENDING, "another update of this masternode is not in a block yet");
+        }
+    }
+    if (!dmn) {
+        return SetError(error, ProviderTxErrorCode::MASTERNODE_NOT_FOUND, strprintf("masternode %s not found", ptx.proTxHash.ToString()));
+    }
+    ptx.pubKeyOperator = request.operator_key ? *request.operator_key : dmn->pdmnState->pubKeyOperator.Get();
+    ptx.keyIDVoting = request.voting_key ? *request.voting_key : dmn->pdmnState->keyIDVoting;
+    ptx.scriptPayout = dmn->pdmnState->scriptPayout;
+
+    CTxDestination payoutDest;
+    ExtractDestination(ptx.scriptPayout, payoutDest);
+    if (request.payout) {
+        payoutDest = *request.payout;
+        if (!IsValidDestination(payoutDest)) {
+            return SetError(error, ProviderTxErrorCode::INVALID_PAYOUT, "invalid payout address");
+        }
+        ptx.scriptPayout = GetScriptForDestination(payoutDest);
+    }
+
+    CKey keyOwner;
+    if (!wallet.GetKey(dmn->pdmnState->keyIDOwner, keyOwner)) {
+        return SetError(error, ProviderTxErrorCode::OWNER_KEY_MISSING, strprintf("Private key for owner address %s not found in your wallet", EncodeDestination(dmn->pdmnState->keyIDOwner)));
+    }
+
+    CTxDestination feeSource = payoutDest;
+    if (request.fee_source) {
+        feeSource = *request.fee_source;
+        if (!IsValidDestination(feeSource)) {
+            return SetError(error, ProviderTxErrorCode::INVALID_FEE_SOURCE, "invalid fee source address");
+        }
+    }
+
+    CMutableTransaction tx;
+    tx.nVersion = 3;
+    tx.nType = TRANSACTION_PROVIDER_UPDATE_REGISTRAR;
+    // make sure we get enough fees added
+    ptx.vchSig.resize(65);
+    SetTxPayload(tx, ptx);
+    if (!FundSpecialTx(wallet, tx, feeSource, error)) return false;
+
+    ptx.inputsHash = CalcTxInputsHash(tx);
+    ptx.vchSig.clear();
+    if (!CHashSigner::SignHash(::SerializeHash(ptx), keyOwner, ptx.vchSig)) {
+        return SetError(error, ProviderTxErrorCode::SIGNING_FAILED, "failed to sign special tx");
+    }
+    SetTxPayload(tx, ptx);
+
+    return SignAndSendSpecialTx(wallet, tx, tx_out, error);
 }
 
 #endif // ENABLE_WALLET

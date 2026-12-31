@@ -324,6 +324,10 @@ public:
     {
         return UpdateMasternodeService(m_wallet, request, tx, error);
     }
+    bool updateMasternodeRegistrar(const ProviderUpdateRegistrarRequest& request, CTransactionRef& tx, ProviderTxError& error) override
+    {
+        return UpdateMasternodeRegistrar(m_wallet, request, tx, error);
+    }
     bool transactionCanBeAbandoned(const uint256& txid) override { return m_wallet.TransactionCanBeAbandoned(txid); }
     bool abandonTransaction(const uint256& txid) override
     {

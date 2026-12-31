@@ -29,11 +29,15 @@ enum class ProviderTxErrorCode {
     MASTERNODE_NOT_FOUND,
     OPERATOR_KEY_MISMATCH,
     INVALID_OPERATOR_PAYOUT,
+    INVALID_PAYOUT,
     INVALID_FEE_SOURCE,
+    UPDATE_PENDING,     //!< See ProviderUpdateRegistrarRequest::refuse_if_pending
+    OWNER_KEY_MISSING,  //!< The wallet doesn't have the owner key of the masternode
     NO_FEE_SOURCE,      //!< No address given, and the masternode has none that could be used
     NO_FUNDS,           //!< The wallet has no coins on the address that pays the fee
     INSUFFICIENT_FUNDS, //!< The coins on this address are not enough
     FUNDING_FAILED,
+    SIGNING_FAILED,
     CONSENSUS_REJECTED, //!< The transaction is not valid
     BROADCAST_FAILED,   //!< See ProviderTxError::transaction_error
 };
@@ -54,6 +58,21 @@ struct ProviderUpdateServiceRequest {
     boost::optional<CTxDestination> operator_payout;
     //! Address that pays the fee, or none for the operator payout address, or else the payout address
     boost::optional<CTxDestination> fee_source;
+};
+
+/** The values of a ProUpRegTx. Values that are not set stay as they are. */
+struct ProviderUpdateRegistrarRequest {
+    uint256 pro_tx_hash;
+    //! A new key removes the address of the server and the payout address of the operator, and bans the masternode
+    //! until it gets a ProUpServTx
+    boost::optional<CBLSPublicKey> operator_key;
+    boost::optional<CKeyID> voting_key;
+    boost::optional<CTxDestination> payout;
+    //! Address that pays the fee, or none for the payout address
+    boost::optional<CTxDestination> fee_source;
+    //! A ProUpRegTx always contains all values, and those that are not set here come from the current block. So a second
+    //! update in the same block would undo the first one. This refuses it.
+    bool refuse_if_pending{false};
 };
 
 /** Update the inputs hash of the payload and sign it with a BLS key. */
@@ -87,5 +106,12 @@ bool SendSpecialTx(const CTransactionRef& tx, ProviderTxError& error);
  * @param[out] tx_out The transaction that was sent
  */
 bool UpdateMasternodeService(CWallet& wallet, const ProviderUpdateServiceRequest& request, CTransactionRef& tx_out, ProviderTxError& error);
+
+/** Create, sign and send a ProUpRegTx. The wallet needs the owner key of the masternode.
+ *
+ * Takes a while and waits for the validation interface, so don't call it from the GUI thread or with locks held.
+ * @param[out] tx_out The transaction that was sent
+ */
+bool UpdateMasternodeRegistrar(CWallet& wallet, const ProviderUpdateRegistrarRequest& request, CTransactionRef& tx_out, ProviderTxError& error);
 
 #endif // BITCOIN_EVO_PROVIDERTX_SERVICE_H

@@ -118,6 +118,9 @@ MasternodeList::MasternodeList(QWidget* parent) :
     m_action_update_service = contextMenuDIP3->addAction(UpdateServiceDialog::actionText(false));
     m_action_update_service->setObjectName("actionUpdateService");
     connect(m_action_update_service, &QAction::triggered, this, &MasternodeList::updateService_clicked);
+    m_action_update_registrar = contextMenuDIP3->addAction(UpdateRegistrarDialog::actionText(true));
+    m_action_update_registrar->setObjectName("actionUpdateRegistrar");
+    connect(m_action_update_registrar, &QAction::triggered, this, &MasternodeList::updateRegistrar_clicked);
     connect(ui->tableWidgetMasternodesDIP3, SIGNAL(customContextMenuRequested(const QPoint&)), this, SLOT(showContextMenuDIP3(const QPoint&)));
     connect(ui->tableWidgetMasternodesDIP3, SIGNAL(doubleClicked(QModelIndex)), this, SLOT(extraInfoDIP3_clicked()));
     connect(copyProTxHashAction, SIGNAL(triggered()), this, SLOT(copyProTxHash_clicked()));
@@ -128,6 +131,9 @@ MasternodeList::MasternodeList(QWidget* parent) :
     connect(ui->buttonCopyProTxHash, &QPushButton::clicked, this, &MasternodeList::copyProTxHash_clicked);
     connect(ui->buttonCopyCollateral, &QPushButton::clicked, this, &MasternodeList::copyCollateralOutpoint_clicked);
     connect(ui->buttonUpdateService, &QPushButton::clicked, this, &MasternodeList::updateService_clicked);
+    connect(ui->buttonUpdateRegistrar, &QPushButton::clicked, this, &MasternodeList::updateRegistrar_clicked);
+    ui->buttonSetOperatorKey->setText(UpdateRegistrarDialog::actionText(false));
+    connect(ui->buttonSetOperatorKey, &QPushButton::clicked, this, &MasternodeList::updateRegistrar_clicked);
 
     timer = new QTimer(this);
     connect(timer, SIGNAL(timeout()), this, SLOT(updateDIP3ListScheduled()));
@@ -487,10 +493,23 @@ void MasternodeList::updateDetails()
     m_action_update_service->setVisible(can_update);
     m_action_update_service->setText(UpdateServiceDialog::actionText(banned));
 
+    // Only the owner can change the keys. A masternode without an operator key gets the main button for it.
+    const bool is_owner = walletModel && dmn && HasOwnerKey(walletModel->wallet(), *dmn);
+    const bool has_operator_key = dmn && HasOperatorKey(*dmn);
+    ui->buttonUpdateRegistrar->setVisible(is_owner && has_operator_key);
+    ui->buttonSetOperatorKey->setVisible(is_owner && !has_operator_key);
+    m_action_update_registrar->setVisible(is_owner);
+    m_action_update_registrar->setText(UpdateRegistrarDialog::actionText(has_operator_key));
+
     if (banned) {
-        const QString help = HasOperatorKey(*dmn) ?
-                                 tr("Get the server running and synced first. Then click \"%1\".").arg(UpdateServiceDialog::actionText(true)) :
-                                 tr("Its operator key was revoked. The owner has to set a new one first, with the command \"%1\" in the debug console. After that, get the server running with the new key, and bring the masternode back here.").arg("protx update_registrar");
+        QString help;
+        if (has_operator_key) {
+            help = tr("Get the server running and synced first. Then click \"%1\".").arg(UpdateServiceDialog::actionText(true));
+        } else if (is_owner) {
+            help = tr("Its operator key was revoked. Click \"%1\" first. After that, get the server running with the new key, and bring the masternode back here.").arg(UpdateRegistrarDialog::actionText(false));
+        } else {
+            help = tr("Its operator key was revoked. The owner has to set a new one first, in the wallet with the owner key. After that, get the server running with the new key, and bring the masternode back here.");
+        }
         ui->labelDetailsText->setText(QString("<span style='color:%1;'>%2</span><br/>%3")
                                           .arg(GUIUtil::getThemedQColor(GUIUtil::ThemedColor::ORANGE).name())
                                           .arg(tr("The network banned this masternode, so it earns nothing."))
@@ -500,18 +519,36 @@ void MasternodeList::updateDetails()
     }
 }
 
+QString MasternodeList::getSelectedName() const
+{
+    const QModelIndexList selected = ui->tableWidgetMasternodesDIP3->selectionModel()->selectedRows(COLUMN_NAME);
+    return selected.isEmpty() ? QString() : selected.at(0).data().toString();
+}
+
+void MasternodeList::openDialog(MasternodeActionDialog* dialog)
+{
+    // Not with exec(), because this page is destroyed together with the dialog if the wallet is closed
+    m_dialog = dialog;
+    m_dialog->setAttribute(Qt::WA_DeleteOnClose);
+    m_dialog->open();
+}
+
 void MasternodeList::updateService_clicked()
 {
     auto dmn = GetSelectedDIP3MN();
-    if (!dmn || !walletModel || !HasOperatorKey(*dmn) || m_update_service_dialog) {
+    if (!dmn || !walletModel || !HasOperatorKey(*dmn) || m_dialog) {
         return;
     }
+    openDialog(new UpdateServiceDialog(walletModel, dmn, getSelectedName(), this));
+}
 
-    const QModelIndexList selected = ui->tableWidgetMasternodesDIP3->selectionModel()->selectedRows(COLUMN_NAME);
-    // Not with exec(), because this page is destroyed together with the dialog if the wallet is closed
-    m_update_service_dialog = new UpdateServiceDialog(walletModel, dmn, selected.isEmpty() ? QString() : selected.at(0).data().toString(), this);
-    m_update_service_dialog->setAttribute(Qt::WA_DeleteOnClose);
-    m_update_service_dialog->open();
+void MasternodeList::updateRegistrar_clicked()
+{
+    auto dmn = GetSelectedDIP3MN();
+    if (!dmn || !walletModel || !HasOwnerKey(walletModel->wallet(), *dmn) || m_dialog) {
+        return;
+    }
+    openDialog(new UpdateRegistrarDialog(walletModel, dmn, getSelectedName(), this));
 }
 
 void MasternodeList::extraInfoDIP3_clicked()

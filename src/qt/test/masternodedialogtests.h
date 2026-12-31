@@ -34,6 +34,10 @@ private Q_SLOTS:
     void bringBackBannedMasternode();
     void errorsWhileSending();
     void dialogLifecycleAndSubmissionStates();
+    void operatorKeySelection();
+    void registrarRequestConstruction();
+    void setNewOperatorKey();
+    void secondRegistrarUpdate();
     void cleanupTestCase();
 };
 
