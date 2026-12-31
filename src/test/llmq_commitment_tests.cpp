@@ -6,16 +6,21 @@
 #include <bls/bls.h>
 #include <chainparams.h>
 #include <consensus/params.h>
+#include <consensus/validation.h>
+#include <evo/specialtx.h>
 #include <llmq/quorums_commitment.h>
 #include <random.h>
 #include <streams.h>
 #include <test/test_gobyte.h>
 #include <uint256.h>
 #include <univalue.h>
+#include <validation.h>
 #include <version.h>
 
 #include <boost/test/unit_test.hpp>
 
+#include <memory>
+#include <string>
 #include <vector>
 
 using llmq::CFinalCommitment;
@@ -51,6 +56,50 @@ UniValue ToJson(const CFinalCommitment& commitment)
     commitment.ToJson(json);
     return json;
 }
+
+struct CommitmentBlockSetup : public TestChainDIP3Setup {
+    CFinalCommitment NullCommitment(int type, int size, int quorumHeight = 10)
+    {
+        CFinalCommitment commitment;
+        commitment.llmqType = static_cast<Consensus::LLMQType>(type);
+        commitment.quorumHash = WITH_LOCK(cs_main, return chainActive[quorumHeight]->GetBlockHash());
+        commitment.signers.resize(size);
+        commitment.validMembers.resize(size);
+        return commitment;
+    }
+
+    CMutableTransaction MakeTx(const CFinalCommitment& commitment)
+    {
+        llmq::CFinalCommitmentTxPayload payload;
+        payload.nHeight = WITH_LOCK(cs_main, return chainActive.Height()) + 1;
+        payload.commitment = commitment;
+        CMutableTransaction tx;
+        tx.nVersion = 3;
+        tx.nType = TRANSACTION_QUORUM_COMMITMENT;
+        SetTxPayload(tx, payload);
+        return tx;
+    }
+
+    // The reason why a block with this commitment is refused, empty if it's valid
+    std::string Check(const CFinalCommitment& commitment)
+    {
+        const CBlock block = CreateBlock({MakeTx(commitment)}, coinbaseKey);
+        LOCK(cs_main);
+        CValidationState state;
+        TestBlockValidity(state, Params(), block, chainActive.Tip());
+        return state.GetRejectReason();
+    }
+
+    // The same for the transaction alone. CreateBlock can't make blocks with invalid non-null commitments
+    std::string CheckTx(const CFinalCommitment& commitment)
+    {
+        const CTransaction tx(MakeTx(commitment));
+        LOCK(cs_main);
+        CValidationState state;
+        CheckSpecialTx(tx, chainActive.Tip(), state, *pcoinsTip);
+        return state.GetRejectReason();
+    }
+};
 } // namespace
 
 BOOST_FIXTURE_TEST_SUITE(llmq_commitment_tests, RegTestSetup)
@@ -163,6 +212,55 @@ BOOST_AUTO_TEST_CASE(commitment_null)
     wrong_size.signers.resize(params.size + 1);
     BOOST_CHECK(wrong_size.IsNull());
     BOOST_CHECK(!wrong_size.VerifyNull());
+}
+
+BOOST_FIXTURE_TEST_CASE(null_commitment_of_inactive_type, CommitmentBlockSetup)
+{
+    const int unknown = 99;
+    const int known = Consensus::LLMQ_12_67; // starts with the masternode reset
+    const int size = Params().GetConsensus().llmqs.at(Consensus::LLMQ_12_67).size;
+    BOOST_REQUIRE(!Params().GetConsensus().llmqs.count(static_cast<Consensus::LLMQType>(unknown)));
+
+    CFinalCommitment nonNull = NullCommitment(known, size);
+    nonNull.quorumVvecHash = InsecureRand256();
+    CFinalCommitment nonNullUnknown = nonNull;
+    nonNullUnknown.llmqType = static_cast<Consensus::LLMQType>(unknown);
+
+    // The block at this height is the last one that is checked like in version 0.16
+    const int nResetHeight = WITH_LOCK(cs_main, return chainActive.Height()) + 3;
+    UpdateMasternodeResetParameters(nResetHeight, 1);
+
+    while (true) {
+        const int nHeight = WITH_LOCK(cs_main, return chainActive.Height()) + 1;
+        BOOST_TEST_MESSAGE("block " << nHeight);
+        const bool lenient = nHeight <= nResetHeight;
+        BOOST_CHECK_EQUAL(Check(NullCommitment(unknown, 0)), lenient ? "" : "bad-qc-type");
+        BOOST_CHECK_EQUAL(Check(NullCommitment(unknown, 400)), lenient ? "" : "bad-qc-type");
+        BOOST_CHECK_EQUAL(Check(NullCommitment(known, size)), lenient ? "" : "bad-qc-not-allowed");
+        BOOST_CHECK_EQUAL(Check(NullCommitment(known, size + 1)), lenient ? "" : "bad-qc-invalid-null");
+
+        // Always refused: other commitments of these types, unknown quorum blocks, wrong sizes for an active type
+        BOOST_CHECK_EQUAL(CheckTx(nonNull), "bad-qc-invalid");
+        BOOST_CHECK_EQUAL(CheckTx(nonNullUnknown), "bad-qc-type");
+        CFinalCommitment noQuorumBlock = NullCommitment(unknown, 0);
+        noQuorumBlock.quorumHash = InsecureRand256();
+        BOOST_CHECK_EQUAL(Check(noQuorumBlock), "bad-qc-quorum-hash");
+        BOOST_CHECK_EQUAL(Check(NullCommitment(Consensus::LLMQ_TEST, 0)), "bad-qc-invalid-null");
+
+        if (!lenient) {
+            break;
+        }
+
+        // Connect such a block, and disconnect it once
+        const CBlock block = CreateBlock({MakeTx(NullCommitment(unknown, 5))}, coinbaseKey);
+        ProcessNewBlock(Params(), std::make_shared<const CBlock>(block), true, nullptr);
+        BOOST_REQUIRE(WITH_LOCK(cs_main, return chainActive.Tip()->GetBlockHash()) == block.GetHash());
+        CValidationState state;
+        BOOST_REQUIRE(InvalidateBlock(state, Params(), WITH_LOCK(cs_main, return chainActive.Tip())));
+        BOOST_REQUIRE_EQUAL(WITH_LOCK(cs_main, return chainActive.Height()), nHeight - 1);
+        CreateAndProcessBlock({}, coinbaseKey);
+        BOOST_REQUIRE_EQUAL(WITH_LOCK(cs_main, return chainActive.Height()), nHeight);
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

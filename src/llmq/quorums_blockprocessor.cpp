@@ -175,6 +175,9 @@ bool CQuorumBlockProcessor::ProcessBlock(const CBlock& block, const CBlockIndex*
 
     for (auto& p : qcs) {
         auto& qc = p.second;
+        if (IsNullCommitmentOfInactiveType(qc, pindex->pprev)) {
+            continue; // nothing to store
+        }
         if (!ProcessCommitment(pindex->nHeight, blockHash, qc, state, fJustCheck)) {
             return false;
         }
