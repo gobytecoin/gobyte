@@ -1,0 +1,77 @@
+// Copyright (c) 2010 Satoshi Nakamoto
+// Copyright (c) 2009-2018 The Bitcoin Core developers
+// Copyright (c) 2026 The GoByte Core developers
+// Distributed under the MIT software license, see the accompanying
+// file COPYING or http://www.opensource.org/licenses/mit-license.php.
+
+#include <node/transaction.h>
+
+#include <coins.h>
+#include <consensus/validation.h>
+#include <net.h>
+#include <txmempool.h>
+#include <validation.h>
+#include <validationinterface.h>
+
+#include <future>
+
+TransactionError BroadcastTransaction(const CTransactionRef& tx, std::string& err_string, const CAmount& max_tx_fee, bool bypass_limits)
+{
+    std::promise<void> promise;
+    const uint256& hashTx = tx->GetHash();
+
+    { // cs_main scope
+        LOCK(cs_main);
+        CCoinsViewCache& view = *pcoinsTip;
+        bool fHaveChain = false;
+        for (size_t o = 0; !fHaveChain && o < tx->vout.size(); o++) {
+            const Coin& existingCoin = view.AccessCoin(COutPoint(hashTx, o));
+            fHaveChain = !existingCoin.IsSpent();
+        }
+        bool fHaveMempool = mempool.exists(hashTx);
+        if (!fHaveMempool && !fHaveChain) {
+            // push to local node and sync with wallets
+            CValidationState state;
+            bool fMissingInputs;
+            if (!AcceptToMemoryPool(mempool, state, tx, &fMissingInputs,
+                    bypass_limits, max_tx_fee)) {
+                if (state.IsInvalid()) {
+                    err_string = FormatStateMessage(state);
+                    return TransactionError::MEMPOOL_REJECTED;
+                } else {
+                    if (fMissingInputs) {
+                        return TransactionError::MISSING_INPUTS;
+                    }
+                    err_string = FormatStateMessage(state);
+                    return TransactionError::MEMPOOL_ERROR;
+                }
+            } else {
+                // If wallet is enabled, ensure that the wallet has been made aware
+                // of the new transaction prior to returning. This prevents a race
+                // where a user might call sendrawtransaction with a transaction
+                // to/from their wallet, immediately call some wallet RPC, and get
+                // a stale result because callbacks have not yet been processed.
+                CallFunctionInValidationInterfaceQueue([&promise] {
+                    promise.set_value();
+                });
+            }
+        } else if (fHaveChain) {
+            return TransactionError::ALREADY_IN_CHAIN;
+        } else {
+            // Make sure we don't block forever if re-sending
+            // a transaction already in mempool.
+            promise.set_value();
+        }
+
+    } // cs_main
+
+    promise.get_future().wait();
+
+    if (!g_connman) {
+        return TransactionError::P2P_DISABLED;
+    }
+
+    g_connman->RelayTransaction(*tx);
+
+    return TransactionError::OK;
+}
