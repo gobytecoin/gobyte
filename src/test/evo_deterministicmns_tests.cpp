@@ -690,6 +690,56 @@ BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_spent_collateral, TestChainDIP3Setup)
     BOOST_CHECK(testPool.exists(tx_reg2.GetHash()));
 }
 
+// A new operator key or a revocation makes all pending updates of the masternode invalid. If one of them spends an output of
+// another one, removing the first one removes both.
+BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_key_changed_conflict_chain, TestChainDIP3Setup)
+{
+    auto utxos = BuildSimpleUtxoMap(coinbaseTxns);
+    const CScript scriptPayout = GetScriptForDestination(coinbaseKey.GetPubKey().GetID());
+
+    // Only the hash matters, so the registration doesn't have to be mined
+    CKey ownerKey;
+    CBLSSecretKey operatorKey;
+    const uint256 proTxHash = CreateProRegTx(utxos, 1, scriptPayout, coinbaseKey, ownerKey, operatorKey).GetHash();
+
+    auto tx_parent = CreateProUpServTx(utxos, proTxHash, operatorKey, 2, CScript(), coinbaseKey);
+
+    CMutableTransaction tx_child;
+    tx_child.nVersion = 3;
+    tx_child.nType = TRANSACTION_PROVIDER_UPDATE_SERVICE;
+    tx_child.vin.emplace_back(COutPoint(tx_parent.GetHash(), 0));
+    tx_child.vout.emplace_back(0, scriptPayout);
+
+    CProUpServTx payload;
+    payload.proTxHash = proTxHash;
+    payload.addr = LookupNumeric("1.1.1.1", 3);
+    payload.inputsHash = CalcTxInputsHash(tx_child);
+    payload.sig = operatorKey.Sign(::SerializeHash(payload));
+    SetTxPayload(tx_child, payload);
+
+    // The conflicts are removed in the order of their hashes. The parent has to be the first one.
+    CBasicKeyStore keystore;
+    keystore.AddKeyPubKey(coinbaseKey, coinbaseKey.GetPubKey());
+    bool parent_first{false};
+    for (CAmount fee = 1000; fee < 101000 && !parent_first; ++fee) {
+        tx_child.vout[0].nValue = tx_parent.vout[0].nValue - fee;
+        BOOST_REQUIRE(SignSignature(keystore, tx_parent, tx_child, 0, SIGHASH_ALL));
+        parent_first = tx_parent.GetHash() < tx_child.GetHash();
+    }
+    BOOST_REQUIRE(parent_first);
+
+    auto tx_revoke = CreateProUpRevTx(utxos, proTxHash, operatorKey, coinbaseKey);
+
+    TestMemPoolEntryHelper entry;
+    LOCK2(cs_main, mempool.cs);
+    mempool.addUnchecked(tx_parent.GetHash(), entry.FromTx(tx_parent));
+    mempool.addUnchecked(tx_child.GetHash(), entry.FromTx(tx_child));
+    BOOST_CHECK_EQUAL(mempool.size(), 2U);
+
+    mempool.removeForBlock({MakeTransactionRef(CMutableTransaction()), MakeTransactionRef(tx_revoke)}, chainActive.Height() + 1, chainActive.Tip());
+    BOOST_CHECK_EQUAL(mempool.size(), 0U);
+}
+
 BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_dual_proregtx, TestChainDIP3Setup)
 {
     int nHeight = chainActive.Height();

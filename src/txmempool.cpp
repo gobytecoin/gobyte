@@ -908,8 +908,12 @@ void CTxMemPool::removeProTxKeyChangedConflicts(const CTransaction &tx, const ui
         }
     }
     for (const auto& txHash : conflictingTxs) {
-        auto& tx = mapTx.find(txHash)->GetTx();
-        removeRecursive(tx, MemPoolRemovalReason::CONFLICT);
+        // A transaction that spends an output of an earlier one was already removed together with it
+        auto txit = mapTx.find(txHash);
+        if (txit == mapTx.end()) {
+            continue;
+        }
+        removeRecursive(txit->GetTx(), MemPoolRemovalReason::CONFLICT);
     }
 }
 
