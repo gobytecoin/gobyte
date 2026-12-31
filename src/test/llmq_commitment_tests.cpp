@@ -255,8 +255,11 @@ BOOST_FIXTURE_TEST_CASE(null_commitment_of_inactive_type, CommitmentBlockSetup)
         const CBlock block = CreateBlock({MakeTx(NullCommitment(unknown, 5))}, coinbaseKey);
         ProcessNewBlock(Params(), std::make_shared<const CBlock>(block), true, nullptr);
         BOOST_REQUIRE(WITH_LOCK(cs_main, return chainActive.Tip()->GetBlockHash()) == block.GetHash());
-        CValidationState state;
-        BOOST_REQUIRE(InvalidateBlock(state, Params(), WITH_LOCK(cs_main, return chainActive.Tip())));
+        {
+            LOCK(cs_main);
+            CValidationState state;
+            BOOST_REQUIRE(InvalidateBlock(state, Params(), chainActive.Tip()));
+        }
         BOOST_REQUIRE_EQUAL(WITH_LOCK(cs_main, return chainActive.Height()), nHeight - 1);
         CreateAndProcessBlock({}, coinbaseKey);
         BOOST_REQUIRE_EQUAL(WITH_LOCK(cs_main, return chainActive.Height()), nHeight);
