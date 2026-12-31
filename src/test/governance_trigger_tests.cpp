@@ -153,11 +153,43 @@ BOOST_FIXTURE_TEST_CASE(rate_check_during_sync, TriggerTestingSetup)
     masternodeSync.SwitchToNextAsset(*connman);
     BOOST_REQUIRE(!masternodeSync.IsSynced());
 
-    const Consensus::Params& params = Params().GetConsensus();
     const int64_t now{GetTime()};
     BOOST_CHECK(governance.MasternodeRateCheck(MakeTrigger(10, now)));
-    BOOST_CHECK(!governance.MasternodeRateCheck(MakeTrigger(10, now - 2 * params.nSuperblockCycle * params.nPowTargetSpacing - 60)));
     BOOST_CHECK(!governance.MasternodeRateCheck(MakeTrigger(10, now + 2 * 60 * 60)));
+
+    // The limit for each masternode applies
+    for (int i = 0; i < RATE_BUFFER_SIZE - 1; ++i) {
+        BOOST_CHECK(governance.MasternodeRateCheck(MakeTrigger(10, now + i)));
+        governance.MasternodeRateUpdate(MakeTrigger(10, now + i));
+    }
+    BOOST_CHECK(!governance.MasternodeRateCheck(MakeTrigger(10, now + 60)));
+    governance.Clear();
+}
+
+// A node that is syncing has to accept old triggers that the other nodes still have, but only a few of each masternode
+BOOST_FIXTURE_TEST_CASE(old_triggers_during_sync, TriggerTestingSetup)
+{
+    masternodeSync.SwitchToNextAsset(*connman);
+    BOOST_REQUIRE(!masternodeSync.IsSynced());
+
+    const Consensus::Params& params = Params().GetConsensus();
+    const int64_t too_old{GetTime() - 2 * params.nSuperblockCycle * params.nPowTargetSpacing - 60};
+    for (int64_t time : {std::numeric_limits<int64_t>::min(), int64_t{-1}, int64_t{0}}) {
+        BOOST_CHECK(!governance.MasternodeRateCheck(MakeTrigger(10, time)));
+    }
+    // With these timestamps, the rate is always low
+    for (int i = 0; i < RATE_BUFFER_SIZE; ++i) {
+        const CGovernanceObject trigger = MakeTrigger(10, too_old - i * 24 * 60 * 60);
+        BOOST_CHECK(governance.MasternodeRateCheck(trigger));
+        governance.MasternodeRateUpdate(trigger);
+    }
+    BOOST_CHECK(!governance.MasternodeRateCheck(MakeTrigger(10, too_old)));
+    governance.Clear();
+
+    BOOST_CHECK(governance.MasternodeRateCheck(MakeTrigger(10, too_old)));
+    masternodeSync.SwitchToNextAsset(*connman);
+    BOOST_REQUIRE(masternodeSync.IsSynced());
+    BOOST_CHECK(!governance.MasternodeRateCheck(MakeTrigger(10, too_old)));
 }
 
 // Peers that keep sending data must not hold a node in the governance sync. This needs mainnet, because regtest
