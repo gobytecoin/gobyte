@@ -58,6 +58,8 @@ public Q_SLOTS:
     void reject() override;
 
 protected:
+    void showEvent(QShowEvent* event) override;
+
     MasternodeActionDialog(WalletModel* wallet_model, const CDeterministicMNCPtr& dmn, QWidget* parent);
 
     WalletModel* const m_wallet_model;

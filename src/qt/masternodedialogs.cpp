@@ -181,6 +181,13 @@ void MasternodeActionDialog::setupFooter(const QString& ok_text)
     validate();
 }
 
+void MasternodeActionDialog::showEvent(QShowEvent* event)
+{
+    QDialog::showEvent(event);
+    // Qt opens a window with at most two thirds of the height of the screen, and would cut off the fields
+    fitHeight();
+}
+
 void MasternodeActionDialog::reject()
 {
     if (m_runner->isBusy()) return;
@@ -211,10 +218,22 @@ void MasternodeActionDialog::validate()
         m_fee_label->clear();
     }
     m_ok_button->setEnabled(!m_runner->isBusy() && isComplete());
+    // The text about the fee can have more lines now
+    fitHeight();
 }
 
 void MasternodeActionDialog::fitHeight()
 {
+    // The fonts are not final before the dialog is shown
+    if (!isVisible()) return;
+    layout()->activate();
+    // Qt calculates the height of the window for wrapped texts, but doesn't give it to groups of widgets that contain
+    // them. So set it, first for the inner groups. The width only depends on the window.
+    const QList<QWidget*> widgets = findChildren<QWidget*>();
+    for (int i = widgets.size() - 1; i >= 0; --i) {
+        QLayout* group = widgets.at(i)->layout();
+        if (group) widgets.at(i)->setMinimumHeight(group->hasHeightForWidth() ? group->totalHeightForWidth(widgets.at(i)->width()) : 0);
+    }
     layout()->activate();
     resize(width(), std::max(height(), layout()->heightForWidth(width())));
 }
@@ -481,7 +500,6 @@ void UpdateRegistrarDialog::updateWarning()
     m_warning_label->setVisible(HasOperatorKey(*m_dmn) && changesOperatorKey());
     m_warning_label->setStyleSheet(QString("color: %1;").arg(GUIUtil::getThemedQColor(GUIUtil::ThemedColor::ORANGE).name()));
     validate();
-    fitHeight();
 }
 
 CTxDestination UpdateRegistrarDialog::defaultFeeAddress() const

@@ -85,6 +85,20 @@ QStringList TabOrder(QWidget& dialog)
     return names;
 }
 
+/** Names or texts of the visible widgets that don't have enough space */
+QStringList ClippedWidgets(QWidget& dialog)
+{
+    QApplication::processEvents();
+    QStringList clipped;
+    for (QWidget* widget : dialog.findChildren<QWidget*>()) {
+        if (!widget->isVisible() || widget->objectName().startsWith("qt_")) continue;
+        const int needed = widget->hasHeightForWidth() ? widget->heightForWidth(widget->width()) : widget->minimumSizeHint().height();
+        if (widget->height() >= needed && widget->parentWidget()->rect().contains(widget->geometry())) continue;
+        clipped << QString("%1 %2: %3 of %4").arg(widget->metaObject()->className(), widget->objectName()).arg(widget->height()).arg(needed);
+    }
+    return clipped;
+}
+
 QString ToQString(const CTxDestination& dest)
 {
     return QString::fromStdString(EncodeDestination(dest));
@@ -657,6 +671,15 @@ void MasternodeDialogTests::dialogLifecycleAndSubmissionStates()
 {
     MasternodeDialogTestSetup& s = *m_setup;
 
+    // Nothing is cut off, also with an error
+    {
+        UpdateServiceDialog shown(s.wallet_model.get(), s.Get(s.enabled), "Node");
+        shown.show();
+        QCOMPARE(ClippedWidgets(shown).join("; "), QString());
+        shown.showError(QString("A long error. ").repeated(20));
+        QCOMPARE(ClippedWidgets(shown).join("; "), QString());
+    }
+
     // It can't be closed or used while the transaction is being sent
     std::unique_ptr<UpdateServiceDialog> dialog = s.MakeDialog(s.enabled, "1.1.1.1:6");
     QPushButton* send = dialog->findChild<QPushButton*>("buttonSend");
@@ -825,6 +848,22 @@ void MasternodeDialogTests::registrarRequestConstruction()
     QVERIFY(!warning->isHidden());
     QVERIFY(dialog.buildRequest(request));
     QVERIFY(request.operator_key && *request.operator_key == operator_key.GetPublicKey());
+
+    // The window has enough space for everything, also on a small screen, and grows with the texts
+    dialog.show();
+    QCOMPARE(ClippedWidgets(dialog).join("; "), QString());
+    OperatorKeyWidget* key_widget = dialog.findChild<OperatorKeyWidget*>();
+    const int small_height = key_widget->height();
+    dialog.findChild<QRadioButton*>("radioCreateKey")->setChecked(true);
+    QCOMPARE(ClippedWidgets(dialog).join("; "), QString());
+    QVERIFY(key_widget->height() > small_height);
+    dialog.showError(QString("A long error. ").repeated(20));
+    QCOMPARE(ClippedWidgets(dialog).join("; "), QString());
+    // The fields stay together if there is less to show
+    dialog.findChild<QRadioButton*>("radioEnterKey")->setChecked(true);
+    QCOMPARE(ClippedWidgets(dialog).join("; "), QString());
+    QCOMPARE(key_widget->height(), small_height);
+
     // The current key isn't a change
     public_key->setText(QString::fromStdString(s.enabled.operator_key.GetPublicKey().ToString()));
     QVERIFY(warning->isHidden());
