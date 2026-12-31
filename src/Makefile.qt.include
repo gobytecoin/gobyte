@@ -114,8 +114,7 @@ QT_MOC_CPP = \
 BITCOIN_MM = \
   qt/macdockiconhandler.mm \
   qt/macnotificationhandler.mm \
-  qt/macos_appnap.mm \
-  qt/macos_clipping.mm
+  qt/macos_appnap.mm
 
 QT_MOC = \
   qt/gobyte.moc \
@@ -154,7 +153,6 @@ BITCOIN_QT_H = \
   qt/macdockiconhandler.h \
   qt/macnotificationhandler.h \
   qt/macos_appnap.h \
-  qt/macos_clipping.h \
   qt/modaloverlay.h \
   qt/masternodecard.h \
   qt/masternodedialogs.h \
