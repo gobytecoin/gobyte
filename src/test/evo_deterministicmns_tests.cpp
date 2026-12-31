@@ -5,11 +5,13 @@
 #include <test/test_gobyte.h>
 
 #include <base58.h>
+#include <consensus/merkle.h>
 #include <keystore.h>
 #include <messagesigner.h>
 #include <miner.h>
 #include <netbase.h>
 #include <policy/policy.h>
+#include <pow.h>
 #include <script/interpreter.h>
 #include <script/sign.h>
 #include <script/standard.h>
@@ -20,6 +22,8 @@
 #include <evo/deterministicmns.h>
 #include <evo/providertx.h>
 #include <evo/specialtx.h>
+
+#include <llmq/quorums_utils.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -115,7 +119,7 @@ static CMutableTransaction CreateSplitTx(SimpleUTXOMap& utxos, const CTransactio
     return tx;
 }
 
-static CMutableTransaction CreateProRegTx(SimpleUTXOMap& utxos, int port, const CScript& scriptPayout, const CKey& coinbaseKey, CKey& ownerKeyRet, CBLSSecretKey& operatorKeyRet)
+static CMutableTransaction CreateProRegTx(SimpleUTXOMap& utxos, int port, const CScript& scriptPayout, const CKey& coinbaseKey, CKey& ownerKeyRet, CBLSSecretKey& operatorKeyRet, uint16_t nOperatorReward = 0)
 {
     ownerKeyRet.MakeNewKey(true);
     operatorKeyRet.MakeNewKey();
@@ -126,6 +130,7 @@ static CMutableTransaction CreateProRegTx(SimpleUTXOMap& utxos, int port, const 
     proTx.keyIDOwner = ownerKeyRet.GetPubKey().GetID();
     proTx.pubKeyOperator = operatorKeyRet.GetPublicKey();
     proTx.keyIDVoting = ownerKeyRet.GetPubKey().GetID();
+    proTx.nOperatorReward = nOperatorReward;
     proTx.scriptPayout = scriptPayout;
 
     CMutableTransaction tx;
@@ -1063,6 +1068,102 @@ BOOST_FIXTURE_TEST_CASE(masternode_reset_params, BasicTestingSetup)
         BOOST_CHECK_EQUAL(llmq.minSize, 9);
         BOOST_CHECK_EQUAL(llmq.threshold, 8);
     }
+}
+
+static bool IsDIP0020Active()
+{
+    LOCK(cs_main);
+    return VersionBitsState(chainActive.Tip(), Params().GetConsensus(), Consensus::DEPLOYMENT_DIP0020, versionbitscache) == ThresholdState::ACTIVE;
+}
+
+static void SetDIP0020StartTime(int64_t nStartTime)
+{
+    LOCK(cs_main);
+    UpdateVersionBitsParameters(Consensus::DEPLOYMENT_DIP0020, nStartTime, 999999999999LL, 10, 8, 6, 5);
+    versionbitscache.Clear();
+    llmq::llmq_versionbitscache.Clear();
+}
+
+// The owner and the operator of a masternode can use the same payout address. With an operator reward of 50%, the
+// coinbase then has two identical outputs. A miner could leave out one of them and keep the money, because both
+// payments matched the same output. DIP0020 ends that. Based on mn_payment_multiplicity_v24_boundary of Dash #7377.
+BOOST_FIXTURE_TEST_CASE(mn_payment_multiplicity_dip0020_boundary, MasternodeResetSetup)
+{
+    // It is active on regtest by now. Move it to the future, and start the payee checks before block 1500.
+    SetDIP0020StartTime(999999999998LL);
+    UpdateBudgetParameters(240, 300, 400);
+    BOOST_REQUIRE(!IsDIP0020Active());
+
+    const CScript sharedScript = GenerateRandomAddress();
+    CKey ownerKey;
+    CBLSSecretKey operatorKey;
+    auto txReg = CreateProRegTx(utxos, 1, sharedScript, coinbaseKey, ownerKey, operatorKey, 5000);
+    Mine({txReg});
+    Mine({CreateProUpServTx(utxos, txReg.GetHash(), operatorKey, 1, sharedScript, coinbaseKey)});
+    MineUntil(Params().GetConsensus().DIP0003EnforcementHeight);
+
+    // Both halves are only equal if the reward is an even number
+    auto createBlockWithDuplicate = [&]() {
+        for (int i = 0; i < 500; i++) {
+            CBlock block = CreateBlock({}, GenerateRandomAddress());
+            std::vector<CTxOut> payments;
+            for (const auto& txout : block.vtx[0]->vout) {
+                if (txout.scriptPubKey == sharedScript) payments.emplace_back(txout);
+            }
+            BOOST_REQUIRE_EQUAL(payments.size(), 2);
+            if (payments[0] == payments[1]) return block;
+            Mine({});
+        }
+        BOOST_REQUIRE_MESSAGE(false, "no block with two identical payments");
+        return CBlock();
+    };
+
+    // Pays only one of the two, and gives the rest to the miner
+    auto mergePayments = [&](const CBlock& block) {
+        CBlock merged = block;
+        CMutableTransaction tx(*merged.vtx[0]);
+        BOOST_REQUIRE(tx.vout[0].scriptPubKey != sharedScript);
+        for (auto it = tx.vout.begin(); it != tx.vout.end(); ++it) {
+            if (it->scriptPubKey == sharedScript) {
+                tx.vout[0].nValue += it->nValue;
+                tx.vout.erase(it);
+                break;
+            }
+        }
+        merged.vtx[0] = MakeTransactionRef(tx);
+        merged.hashMerkleRoot = BlockMerkleRoot(merged);
+        while (!CheckProofOfWork(merged.GetHash(), merged.nBits, Params().GetConsensus())) ++merged.nNonce;
+        return merged;
+    };
+
+    auto process = [&](const CBlock& block) {
+        ProcessNewBlock(Params(), std::make_shared<const CBlock>(block), true, nullptr);
+        deterministicMNManager->UpdatedBlockTip(chainActive.Tip());
+        return chainActive.Tip()->GetBlockHash() == block.GetHash();
+    };
+
+    // Before the activation, a block with only one of the payments is valid
+    CBlock merged = mergePayments(createBlockWithDuplicate());
+    BOOST_REQUIRE(!IsDIP0020Active());
+    BOOST_CHECK(process(merged));
+
+    SetDIP0020StartTime(chainActive.Tip()->GetMedianTimePast() + 1);
+    for (int i = 0; i < 500 && !IsDIP0020Active(); i++) {
+        Mine({});
+    }
+    BOOST_REQUIRE(IsDIP0020Active());
+
+    // Now it needs both
+    const CBlock block = createBlockWithDuplicate();
+    merged = mergePayments(block);
+    {
+        LOCK(cs_main);
+        CValidationState state;
+        BOOST_CHECK(!TestBlockValidity(state, Params(), merged, chainActive.Tip()));
+        BOOST_CHECK_EQUAL(state.GetRejectReason(), "bad-cb-payee");
+    }
+    BOOST_CHECK(!process(merged));
+    BOOST_CHECK(process(block));
 }
 
 BOOST_FIXTURE_TEST_CASE(dip3_verify_db, TestChainDIP3Setup)

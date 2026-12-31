@@ -10,9 +10,27 @@
 #include <netmessagemaker.h>
 #include <validation.h>
 
+#include <algorithm>
 #include <string>
 
 CMasternodePayments mnpayments;
+
+int FindUnmatchedMasternodePayment(const std::vector<CTxOut>& expected, const std::vector<CTxOut>& actual, bool strict_multiplicity)
+{
+    std::vector<bool> consumed(actual.size(), false);
+    for (size_t i = 0; i < expected.size(); ++i) {
+        bool found = false;
+        for (size_t j = 0; j < actual.size(); ++j) {
+            if (!consumed[j] && actual[j] == expected[i]) {
+                consumed[j] = strict_multiplicity;
+                found = true;
+                break;
+            }
+        }
+        if (!found) return static_cast<int>(i);
+    }
+    return -1;
+}
 
 bool IsOldBudgetBlockValueValid(const CBlock& block, int nBlockHeight, CAmount blockReward, std::string& strErrorRet)
 {
@@ -68,7 +86,7 @@ bool IsOldBudgetBlockValueValid(const CBlock& block, int nBlockHeight, CAmount b
  *   - When non-superblocks are detected, the normal schedule should be maintained
  */
 
-bool IsBlockValueValid(const CBlock& block, int nBlockHeight, CAmount blockReward, std::string& strErrorRet)
+bool IsBlockValueValid(const CBlock& block, int nBlockHeight, CAmount blockReward, std::string& strErrorRet, bool strict_multiplicity)
 {
     const Consensus::Params& consensusParams = Params().GetConsensus();
     bool isBlockRewardValueMet = (block.vtx[0]->GetValueOut() <= blockReward);
@@ -141,7 +159,7 @@ bool IsBlockValueValid(const CBlock& block, int nBlockHeight, CAmount blockRewar
     }
 
     // this actually also checks for correct payees and not only amount
-    if (!CSuperblockManager::IsValid(*block.vtx[0], nBlockHeight, blockReward)) {
+    if (!CSuperblockManager::IsValid(*block.vtx[0], nBlockHeight, blockReward, strict_multiplicity)) {
         // triggered but invalid? that's weird
         LogPrintf("%s -- ERROR: Invalid superblock detected at height %d: %s", __func__, nBlockHeight, block.vtx[0]->ToString()); /* Continued */
         // should NOT allow invalid superblocks, when superblocks are enabled
@@ -153,7 +171,7 @@ bool IsBlockValueValid(const CBlock& block, int nBlockHeight, CAmount blockRewar
     return true;
 }
 
-bool IsBlockPayeeValid(const CTransaction& txNew, int nBlockHeight, CAmount blockReward)
+bool IsBlockPayeeValid(const CTransaction& txNew, int nBlockHeight, CAmount blockReward, bool strict_multiplicity)
 {
     if (fDisableGovernance) {
         // there is no budget data to use to check anything, let's just accept the longest chain
@@ -179,7 +197,7 @@ bool IsBlockPayeeValid(const CTransaction& txNew, int nBlockHeight, CAmount bloc
 
     if (AreSuperblocksEnabled()) {
         if (CSuperblockManager::IsSuperblockTriggered(nBlockHeight)) {
-            if (CSuperblockManager::IsValid(txNew, nBlockHeight, blockReward)) {
+            if (CSuperblockManager::IsValid(txNew, nBlockHeight, blockReward, strict_multiplicity)) {
                 LogPrint(BCLog::GOBJECT, "%s -- Valid superblock at height %d: %s", __func__, nBlockHeight, txNew.ToString()); /* Continued */
                 // continue validation, should also pay MN
             } else {
@@ -196,7 +214,7 @@ bool IsBlockPayeeValid(const CTransaction& txNew, int nBlockHeight, CAmount bloc
     }
 
     // Check for correct masternode payment
-    if (CMasternodePayments::IsTransactionValid(txNew, nBlockHeight, blockReward)) {
+    if (CMasternodePayments::IsTransactionValid(txNew, nBlockHeight, blockReward, strict_multiplicity)) {
         LogPrint(BCLog::MNPAYMENTS, "%s -- Valid masternode payment at height %d: %s", __func__, nBlockHeight, txNew.ToString()); /* Continued */
         return true;
     }
@@ -302,7 +320,7 @@ bool CMasternodePayments::GetBlockTxOuts(int nBlockHeight, CAmount blockReward, 
     return true;
 }
 
-bool CMasternodePayments::IsTransactionValid(const CTransaction& txNew, int nBlockHeight, CAmount blockReward)
+bool CMasternodePayments::IsTransactionValid(const CTransaction& txNew, int nBlockHeight, CAmount blockReward, bool strict_multiplicity)
 {
     if (!deterministicMNManager->IsDIP3Enforced(nBlockHeight)) {
         // can't verify historical blocks here
@@ -315,21 +333,14 @@ bool CMasternodePayments::IsTransactionValid(const CTransaction& txNew, int nBlo
         return true;
     }
 
-    for (const auto& txout : voutMasternodePayments) {
-        bool found = false;
-        for (const auto& txout2 : txNew.vout) {
-            if (txout == txout2) {
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            CTxDestination dest;
-            if (!ExtractDestination(txout.scriptPubKey, dest))
-                assert(false);
-            LogPrintf("CMasternodePayments::%s -- ERROR failed to find expected payee %s in block at height %s\n", __func__, EncodeDestination(dest), nBlockHeight);
-            return false;
-        }
+    // With strict multiplicity (DIP0020 active), two identical payments need two outputs. Old blocks only need one.
+    const int unmatched_idx = FindUnmatchedMasternodePayment(voutMasternodePayments, txNew.vout, strict_multiplicity);
+    if (unmatched_idx >= 0) {
+        CTxDestination dest;
+        if (!ExtractDestination(voutMasternodePayments[unmatched_idx].scriptPubKey, dest))
+            assert(false);
+        LogPrintf("CMasternodePayments::%s -- ERROR failed to find expected payee %s in block at height %s\n", __func__, EncodeDestination(dest), nBlockHeight);
+        return false;
     }
     return true;
 }

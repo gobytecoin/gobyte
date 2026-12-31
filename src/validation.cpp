@@ -2325,7 +2325,10 @@ bool CChainState::ConnectBlock(const CBlock& block, CValidationState& state, CBl
     nTimeSubsidy += nTime5_2 - nTime5_1;
     LogPrint(BCLog::BENCHMARK, "      - GetBlockSubsidy: %.2fms [%.2fs (%.2fms/blk)]\n", MILLI * (nTime5_2 - nTime5_1), nTimeSubsidy * MICRO, nTimeSubsidy * MILLI / nBlocksTotal);
 
-    if (!IsBlockValueValid(block, pindex->nHeight, blockReward, strError)) {
+    // From DIP0020 on, each masternode and superblock payment needs its own output in the coinbase
+    const bool strict_multiplicity = VersionBitsState(pindex->pprev, chainparams.GetConsensus(), Consensus::DEPLOYMENT_DIP0020, versionbitscache) == ThresholdState::ACTIVE;
+
+    if (!IsBlockValueValid(block, pindex->nHeight, blockReward, strError, strict_multiplicity)) {
         return state.DoS(0, error("ConnectBlock(GOBYTETE): %s", strError), REJECT_INVALID, "bad-cb-amount");
     }
 
@@ -2333,7 +2336,7 @@ bool CChainState::ConnectBlock(const CBlock& block, CValidationState& state, CBl
     nTimeValueValid += nTime5_3 - nTime5_2;
     LogPrint(BCLog::BENCHMARK, "      - IsBlockValueValid: %.2fms [%.2fs (%.2fms/blk)]\n", MILLI * (nTime5_3 - nTime5_2), nTimeValueValid * MICRO, nTimeValueValid * MILLI / nBlocksTotal);
 
-    if (!IsBlockPayeeValid(*block.vtx[0], pindex->nHeight, blockReward)) {
+    if (!IsBlockPayeeValid(*block.vtx[0], pindex->nHeight, blockReward, strict_multiplicity)) {
         return state.DoS(0, error("ConnectBlock(GOBYTE): couldn't find masternode or superblock payments"),
             REJECT_INVALID, "bad-cb-payee");
     }
