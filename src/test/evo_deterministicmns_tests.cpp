@@ -1040,19 +1040,16 @@ BOOST_FIXTURE_TEST_CASE(masternode_reset, MasternodeResetSetup)
 
 BOOST_FIXTURE_TEST_CASE(masternode_reset_params, BasicTestingSetup)
 {
-    // The height on mainnet isn't decided yet
     const auto mainParams = CreateChainParams(CBaseChainParams::MAIN);
     const auto& mainnet = mainParams->GetConsensus();
-    BOOST_CHECK_EQUAL(mainnet.nMasternodeResetHeight, std::numeric_limits<int>::max());
+    BOOST_CHECK_EQUAL(mainnet.nMasternodeResetHeight, 1720000);
     BOOST_CHECK_EQUAL(mainnet.nMasternodeResetWindow, 16128);
-    BOOST_CHECK_EQUAL(mainnet.GetGovernanceMinQuorum(1690319), 10);
-    BOOST_CHECK_EQUAL(mainnet.GetChainLocksLLMQType(1690319), Consensus::LLMQ_400_60);
-
-    mainParams->UpdateMasternodeResetParameters(2000000, 16128);
-    BOOST_CHECK_EQUAL(mainnet.GetGovernanceMinQuorum(1999999), 10);
-    BOOST_CHECK_EQUAL(mainnet.GetGovernanceMinQuorum(2000000), 15);
-    BOOST_CHECK_EQUAL(mainnet.GetChainLocksLLMQType(1999999), Consensus::LLMQ_400_60);
-    BOOST_CHECK_EQUAL(mainnet.GetChainLocksLLMQType(2000000), Consensus::LLMQ_12_67);
+    BOOST_CHECK(!mainnet.IsMasternodeResetActive(1719999));
+    BOOST_CHECK(mainnet.IsMasternodeResetActive(1720000));
+    BOOST_CHECK_EQUAL(mainnet.GetGovernanceMinQuorum(1719999), 10);
+    BOOST_CHECK_EQUAL(mainnet.GetGovernanceMinQuorum(1720000), 15);
+    BOOST_CHECK_EQUAL(mainnet.GetChainLocksLLMQType(1719999), Consensus::LLMQ_400_60);
+    BOOST_CHECK_EQUAL(mainnet.GetChainLocksLLMQType(1720000), Consensus::LLMQ_12_67);
 
     for (const auto& network : {CBaseChainParams::MAIN, CBaseChainParams::TESTNET}) {
         const auto chainParams = CreateChainParams(network);

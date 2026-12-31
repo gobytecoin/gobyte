@@ -493,10 +493,11 @@ public:
         consensus.llmqTypeInstantSend = Consensus::LLMQ_50_60;
         consensus.llmqTypePlatform = Consensus::LLMQ_NONE;
 
-        // Masternode reset. The height isn't set yet, so it never becomes active.
+        // Masternode reset. 0.16 nodes can't follow the chain after this.
         consensus.llmqs[Consensus::LLMQ_12_67] = llmq12_67;
         consensus.llmqTypeMasternodeReset = Consensus::LLMQ_12_67;
-        consensus.nMasternodeResetWindow = 576 * 28; // 16128, four weeks
+        consensus.nMasternodeResetHeight = 1720000;  // expected around March 1st, 2027
+        consensus.nMasternodeResetWindow = 576 * 28; // 16128, about five weeks at the real block speed
         consensus.nGovernanceMinQuorumReset = 15;
 
         fDefaultConsistencyChecks = false;
