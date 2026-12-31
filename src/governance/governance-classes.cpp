@@ -95,7 +95,7 @@ CAmount ParsePaymentAmount(const std::string& strAmount)
  *   Add Governance Object
  */
 
-bool CGovernanceTriggerManager::AddNewTrigger(uint256 nHash)
+bool CGovernanceTriggerManager::AddNewTrigger(uint256 nHash, bool fCheckExpired)
 {
     AssertLockHeld(governance.cs);
 
@@ -106,9 +106,15 @@ bool CGovernanceTriggerManager::AddNewTrigger(uint256 nHash)
         return false;
     }
 
+    const CGovernanceObject* pGovObj = governance.FindGovernanceObject(nHash);
+    if (!pGovObj) {
+        LogPrintf("CGovernanceTriggerManager::AddNewTrigger -- Failed to find governance object %s\n", nHash.ToString());
+        return false;
+    }
+
     CSuperblock_sptr pSuperblock;
     try {
-        CSuperblock_sptr pSuperblockTmp(new CSuperblock(nHash));
+        CSuperblock_sptr pSuperblockTmp(new CSuperblock(*pGovObj, nHash));
         pSuperblock = pSuperblockTmp;
     } catch (std::exception& e) {
         LogPrintf("CGovernanceTriggerManager::AddNewTrigger -- Error creating superblock: %s\n", e.what());
@@ -119,6 +125,9 @@ bool CGovernanceTriggerManager::AddNewTrigger(uint256 nHash)
     }
 
     pSuperblock->SetStatus(SEEN_OBJECT_IS_VALID);
+    if (fCheckExpired && pSuperblock->IsExpired()) {
+        return false;
+    }
 
     mapTrigger.insert(std::make_pair(nHash, pSuperblock));
 
@@ -396,26 +405,20 @@ CSuperblock::
 }
 
 CSuperblock::
-    CSuperblock(uint256& nHash) :
+    CSuperblock(const CGovernanceObject& govObj, const uint256& nHash) :
     nGovObjHash(nHash),
     nBlockHeight(0),
     nStatus(SEEN_OBJECT_UNKNOWN),
     vecPayments()
 {
-    CGovernanceObject* pGovObj = GetGovernanceObject();
+    LogPrint(BCLog::GOBJECT, "CSuperblock -- Constructor govObj: %s, nObjectType = %d\n",
+        govObj.GetDataAsPlainString(), govObj.GetObjectType());
 
-    if (!pGovObj) {
-        throw std::runtime_error("CSuperblock: Failed to find Governance Object");
-    }
-
-    LogPrint(BCLog::GOBJECT, "CSuperblock -- Constructor pGovObj: %s, nObjectType = %d\n",
-        pGovObj->GetDataAsPlainString(), pGovObj->GetObjectType());
-
-    if (pGovObj->GetObjectType() != GOVERNANCE_OBJECT_TRIGGER) {
+    if (govObj.GetObjectType() != GOVERNANCE_OBJECT_TRIGGER) {
         throw std::runtime_error("CSuperblock: Governance Object not a trigger");
     }
 
-    UniValue obj = pGovObj->GetJSONObject();
+    UniValue obj = govObj.GetJSONObject();
 
     if (obj["type"].get_int() != GOVERNANCE_OBJECT_TRIGGER) {
         throw std::runtime_error("CSuperblock: invalid data type");
@@ -423,6 +426,9 @@ CSuperblock::
 
     // FIRST WE GET THE START HEIGHT, THE BLOCK HEIGHT AT WHICH THE PAYMENT SHALL OCCUR
     nBlockHeight = obj["event_block_height"].get_int();
+    if (!IsValidBlockHeight(nBlockHeight)) {
+        throw InvalidSuperblockHeight("CSuperblock: invalid event_block_height");
+    }
 
     // NEXT WE GET THE PAYMENT INFORMATION AND RECONSTRUCT THE PAYMENT VECTOR
     std::string strAddresses = obj["payment_addresses"].get_str();
@@ -682,14 +688,37 @@ bool CSuperblock::IsExpired() const
         break;
     }
 
-    int nExpirationBlock = nBlockHeight + nExpirationBlocks;
+    const int64_t nExpirationBlock = int64_t{nBlockHeight} + nExpirationBlocks;
+    const int64_t nCachedHeight = governance.GetCachedBlockHeight();
 
-    LogPrint(BCLog::GOBJECT, "CSuperblock::IsExpired -- nBlockHeight = %d, nExpirationBlock = %d\n", nBlockHeight, nExpirationBlock);
+    LogPrint(BCLog::GOBJECT, "CSuperblock::IsExpired -- nBlockHeight = %d, nExpirationBlock = %lld\n", nBlockHeight, nExpirationBlock);
 
-    if (governance.GetCachedBlockHeight() > nExpirationBlock) {
+    if (nCachedHeight > nExpirationBlock) {
         LogPrint(BCLog::GOBJECT, "CSuperblock::IsExpired -- Outdated trigger found\n");
         return true;
     }
 
+    // NOTE: this can happen on testnet/devnets due to reorgs, should never happen on mainnet for an honest trigger
+    if (nCachedHeight + int64_t{Params().GetConsensus().nSuperblockCycle} * 2 < nBlockHeight) {
+        LogPrint(BCLog::GOBJECT, "CSuperblock::IsExpired -- Trigger is too far into the future\n");
+        return true;
+    }
+
     return false;
+}
+
+TriggerStatus CheckTrigger(const CGovernanceObject& obj)
+{
+    try {
+        CSuperblock superblock(obj, obj.GetHash());
+        superblock.SetStatus(SEEN_OBJECT_IS_VALID);
+        return superblock.IsExpired() ? TriggerStatus::NotLive : TriggerStatus::Live;
+    } catch (const InvalidSuperblockHeight&) {
+        return TriggerStatus::NotLive;
+    } catch (const std::exception& e) {
+        LogPrint(BCLog::GOBJECT, "%s -- Error creating superblock: %s\n", __func__, e.what());
+    } catch (...) {
+        LogPrint(BCLog::GOBJECT, "%s -- Unknown Error creating superblock\n", __func__);
+    }
+    return TriggerStatus::Malformed;
 }

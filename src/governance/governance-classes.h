@@ -11,6 +11,8 @@
 #include <script/standard.h>
 #include <util.h>
 
+#include <stdexcept>
+
 class CSuperblock;
 class CGovernanceTriggerManager;
 class CSuperblockManager;
@@ -36,7 +38,7 @@ private:
     std::map<uint256, CSuperblock_sptr> mapTrigger;
 
     std::vector<CSuperblock_sptr> GetActiveTriggers();
-    bool AddNewTrigger(uint256 nHash);
+    bool AddNewTrigger(uint256 nHash, bool fCheckExpired = true);
     void CleanAndRemove();
 
 public:
@@ -107,6 +109,11 @@ public:
 };
 
 
+//! Thrown by CSuperblock for a trigger whose event_block_height cannot hold a superblock.
+struct InvalidSuperblockHeight : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
 /**
  *   Trigger : Superblock
  *
@@ -137,7 +144,7 @@ private:
 
 public:
     CSuperblock();
-    explicit CSuperblock(uint256& nHash);
+    CSuperblock(const CGovernanceObject& govObj, const uint256& nHash);
 
     static bool IsValidBlockHeight(int nBlockHeight);
     static void GetNearestSuperblocksHeights(int nBlockHeight, int& nLastSuperblockRet, int& nNextSuperblockRet);
@@ -168,5 +175,18 @@ public:
     bool IsValid(const CTransaction& txNew, int nBlockHeight, CAmount blockReward);
     bool IsExpired() const;
 };
+
+enum class TriggerStatus {
+    Live,
+    //! The object's data cannot be read as a superblock trigger.
+    Malformed,
+    //! A superblock height that is not live at the current height, or a height that cannot hold a superblock.
+    //! Nodes before 17.0.3 keep and relay triggers for any height, so this is not misbehaviour.
+    NotLive,
+};
+
+/** Whether a trigger object describes a superblock that is live at the current height. This only parses
+ *  the object's data, so it is cheap enough to run before the object's signature is checked. */
+TriggerStatus CheckTrigger(const CGovernanceObject& obj);
 
 #endif // BITCOIN_GOVERNANCE_GOVERNANCE_CLASSES_H

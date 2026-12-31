@@ -231,7 +231,9 @@ void CMasternodeSync::ProcessTick(CConnman& connman)
                 LogPrint(BCLog::GOBJECT, "CMasternodeSync::ProcessTick -- nTick %d nCurrentAsset %d nTimeLastBumped %lld GetTime() %lld diff %lld\n", nTick, nCurrentAsset, nTimeLastBumped, GetTime(), GetTime() - nTimeLastBumped);
 
                 // check for timeout first
-                if (GetTime() - nTimeLastBumped > MASTERNODE_SYNC_TIMEOUT_SECONDS) {
+                static constexpr int64_t MASTERNODE_SYNC_GOVERNANCE_MAX_DURATION{10 * MASTERNODE_SYNC_TIMEOUT_SECONDS};
+                if (GetTime() - nTimeLastBumped > MASTERNODE_SYNC_TIMEOUT_SECONDS ||
+                    GetTime() - nTimeAssetSyncStarted > MASTERNODE_SYNC_GOVERNANCE_MAX_DURATION) {
                     LogPrintf("CMasternodeSync::ProcessTick -- nTick %d nCurrentAsset %d -- timeout\n", nTick, nCurrentAsset);
                     if (nTriedPeerCount == 0) {
                         LogPrintf("CMasternodeSync::ProcessTick -- WARNING: failed to sync %s\n", GetAssetName());
