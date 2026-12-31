@@ -39,6 +39,8 @@ public:
      * @return false if another operation is still running
      */
     bool updateMasternodeService(const ProviderUpdateServiceRequest& request, Callback callback);
+    /** Send a ProUpRegTx, see updateMasternodeService() */
+    bool updateMasternodeRegistrar(const ProviderUpdateRegistrarRequest& request, Callback callback);
 
     bool isBusy() const { return m_busy; }
     /** Wait for a running operation and deliver its result right away, for when the owner gets destroyed */
@@ -56,6 +58,8 @@ private:
     bool m_busy{false};
     Callback m_callback;
     Result m_result; //!< Belongs to the thread while it is running
+
+    bool run(std::function<void(Result&)> operation, Callback callback);
 };
 
 #endif // BITCOIN_QT_MASTERNODEOPERATIONRUNNER_H

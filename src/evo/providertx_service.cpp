@@ -205,6 +205,17 @@ bool UpdateMasternodeService(CWallet& wallet, const ProviderUpdateServiceRequest
     return SignAndSendSpecialTx(wallet, tx, tx_out, error);
 }
 
+/** Whether the mempool has a ProUpRegTx for a masternode */
+static bool IsRegistrarUpdatePending(const uint256& pro_tx_hash)
+{
+    LOCK(mempool.cs);
+    for (const auto& entry : mempool.mapTx) {
+        CProUpRegTx ptx;
+        if (entry.GetTx().nType == TRANSACTION_PROVIDER_UPDATE_REGISTRAR && GetTxPayload(entry.GetTx(), ptx) && ptx.proTxHash == pro_tx_hash) return true;
+    }
+    return false;
+}
+
 bool UpdateMasternodeRegistrar(CWallet& wallet, const ProviderUpdateRegistrarRequest& request, CTransactionRef& tx_out, ProviderTxError& error)
 {
     if (wallet.IsLocked()) {
@@ -218,6 +229,9 @@ bool UpdateMasternodeRegistrar(CWallet& wallet, const ProviderUpdateRegistrarReq
     auto dmn = deterministicMNManager->GetListAtChainTip().GetMN(ptx.proTxHash);
     if (!dmn) {
         return SetError(error, ProviderTxErrorCode::MASTERNODE_NOT_FOUND, strprintf("masternode %s not found", ptx.proTxHash.ToString()));
+    }
+    if (request.refuse_if_pending && IsRegistrarUpdatePending(ptx.proTxHash)) {
+        return SetError(error, ProviderTxErrorCode::UPDATE_PENDING, "another update of this masternode is not in a block yet");
     }
     ptx.pubKeyOperator = request.operator_key ? *request.operator_key : dmn->pdmnState->pubKeyOperator.Get();
     ptx.keyIDVoting = request.voting_key ? *request.voting_key : dmn->pdmnState->keyIDVoting;

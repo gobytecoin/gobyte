@@ -476,11 +476,13 @@ void TestGUI()
     UpdateServiceDialog updateServiceDialog(&walletModel, masternode, "TEST_MASTERNODE");
     updateServiceDialog.findChild<QLineEdit*>("serverAddress")->setText("203.0.113.1:13455");
     updateServiceDialog.findChild<QLineEdit*>("operatorKey")->setText("TEST_KEY");
+    UpdateRegistrarDialog updateRegistrarDialog(&walletModel, masternode, "TEST_MASTERNODE");
+    updateRegistrarDialog.findChild<QLineEdit*>("confirmOperatorKey")->setText("abcd");
 
     // A theme only changes the look. It must not hide or disable anything, or clear what was entered.
     sendCoinsDialog.setAddress(QString::fromStdString(EncodeDestination(CKeyID())));
     labelInput->setText("TEST_LABEL_2");
-    const std::vector<QWidget*> pages{&overviewPage, &sendCoinsDialog, &receiveCoinsDialog, &transactionView, &addressesPage, &coinJoinPage, &masternodeList, &updateServiceDialog};
+    const std::vector<QWidget*> pages{&overviewPage, &sendCoinsDialog, &receiveCoinsDialog, &transactionView, &addressesPage, &coinJoinPage, &masternodeList, &updateServiceDialog, &updateRegistrarDialog};
     QStringList state;
     for (const QString& theme : GUIUtil::listThemes()) {
         QSettings().setValue("theme", theme);
@@ -496,6 +498,7 @@ void TestGUI()
     QVERIFY(state.filter("TEST_LABEL_2").size() > 0);
     QVERIFY(state.filter("203.0.113.1:13455").size() > 0);
     QVERIFY(state.filter("buttonUpdateService").size() > 0);
+    QVERIFY(state.filter("confirmOperatorKey").size() > 0);
     QSettings().remove("theme");
     qApp->setStyleSheet("");
     RemoveWallet(wallet);

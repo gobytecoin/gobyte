@@ -30,12 +30,14 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QClipboard>
 #include <QFrame>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSignalSpy>
 #include <QTableWidget>
 #include <QTimer>
@@ -73,6 +75,16 @@ struct TestMasternode {
     CKeyID payout;
 };
 
+/** Names of the fields and buttons in the order of the tab key */
+QStringList TabOrder(QWidget& dialog)
+{
+    QStringList names;
+    for (QWidget* widget = dialog.nextInFocusChain(); widget != &dialog; widget = widget->nextInFocusChain()) {
+        if ((widget->focusPolicy() & Qt::TabFocus) && !widget->objectName().isEmpty() && !widget->objectName().startsWith("qt_")) names << widget->objectName();
+    }
+    return names;
+}
+
 QString ToQString(const CTxDestination& dest)
 {
     return QString::fromStdString(EncodeDestination(dest));
@@ -97,6 +109,7 @@ struct MasternodeDialogTestSetup {
     TestMasternode banned;  //!< Has a new operator key, so it can be brought back
     TestMasternode revoked; //!< Has no operator key
     TestMasternode enabled; //!< Has a reward for the operator
+    TestMasternode foreign; //!< The wallet doesn't have the owner key
 
     MasternodeDialogTestSetup()
     {
@@ -125,6 +138,7 @@ struct MasternodeDialogTestSetup {
         banned = Register(1, 0);
         revoked = Register(2, 0);
         enabled = Register(3, 500);
+        foreign = Register(10, 0, /* own */ false);
         Revoke(revoked);
         ChangeOperatorKey(banned);
 
@@ -187,7 +201,7 @@ struct MasternodeDialogTestSetup {
         SignAndMine(tx);
     }
 
-    TestMasternode Register(int port, uint16_t operator_reward)
+    TestMasternode Register(int port, uint16_t operator_reward, bool own = true)
     {
         TestMasternode mn;
         CKey collateral_key, payout_key;
@@ -196,7 +210,12 @@ struct MasternodeDialogTestSetup {
 
         CProRegTx payload;
         payload.addr = LookupNumeric("1.1.1.1", port);
-        payload.keyIDOwner = payload.keyIDVoting = NewKey(mn.owner_key);
+        if (own) {
+            NewKey(mn.owner_key);
+        } else {
+            mn.owner_key.MakeNewKey(true);
+        }
+        payload.keyIDOwner = payload.keyIDVoting = mn.owner_key.GetPubKey().GetID();
         payload.pubKeyOperator = mn.operator_key.GetPublicKey();
         payload.nOperatorReward = operator_reward;
         payload.scriptPayout = GetScriptForDestination(mn.payout);
@@ -253,7 +272,9 @@ struct MasternodeDialogTestSetup {
         SignAndMine(tx);
     }
 
-    /** Mine the transactions that were sent */
+    /** Mine the transactions that were sent. Don't use mempool.clear() for this, because the wallet would still use the
+     *  change of transactions that are gone.
+     */
     void MineMempool()
     {
         std::vector<CMutableTransaction> txs;
@@ -261,6 +282,7 @@ struct MasternodeDialogTestSetup {
             txs.emplace_back(*info.tx);
         }
         Mine(txs);
+        QCOMPARE(mempool.size(), 0ul);
     }
 
     CDeterministicMNCPtr Get(const TestMasternode& mn) const
@@ -278,7 +300,7 @@ struct MasternodeDialogTestSetup {
         return dialog;
     }
 
-    static void SelectFeeSource(UpdateServiceDialog& dialog, const CTxDestination& dest)
+    static void SelectFeeSource(MasternodeActionDialog& dialog, const CTxDestination& dest)
     {
         FeeSourcePicker* picker = dialog.findChild<FeeSourcePicker*>("feeSource");
         const int index = picker->findData(ToQString(dest));
@@ -353,6 +375,8 @@ void MasternodeDialogTests::serviceRequestConstruction()
     QVERIFY(request.addr == LookupNumeric("1.1.1.1", 3));
     QVERIFY(!request.operator_payout);
     QVERIFY(!request.fee_source);
+
+    QCOMPARE(TabOrder(dialog), QStringList({"serverAddress", "operatorKey", "operatorPayout", "feeSource", "buttonSend", "buttonCancel"}));
 
     // The key is missing
     QPushButton* send = dialog.findChild<QPushButton*>("buttonSend");
@@ -436,7 +460,7 @@ void MasternodeDialogTests::masternodePage()
     page.setWalletModel(s.wallet_model.get());
     QMetaObject::invokeMethod(&page, "updateDIP3ListScheduled");
     QTableWidget* table = page.findChild<QTableWidget*>("tableWidgetMasternodesDIP3");
-    QCOMPARE(table->rowCount(), 3);
+    QCOMPARE(table->rowCount(), 4);
 
     const auto select = [table](const TestMasternode& mn) {
         for (int row = 0; row < table->rowCount(); ++row) {
@@ -453,13 +477,33 @@ void MasternodeDialogTests::masternodePage()
     QCOMPARE(action->text(), QString("Bring it back"));
     QVERIFY(!text->text().contains("protx"));
 
-    // An update of the service doesn't help here, so it is not offered
+    QPushButton* change_button = page.findChild<QPushButton*>("buttonUpdateRegistrar");
+    QPushButton* set_button = page.findChild<QPushButton*>("buttonSetOperatorKey");
+    QAction* registrar_action = page.findChild<QAction*>("actionUpdateRegistrar");
+    QVERIFY(!change_button->isHidden() && set_button->isHidden() && registrar_action->isVisible());
+    QCOMPARE(registrar_action->text(), QString("Change keys"));
+
+    // An update of the service doesn't help here, so only a new operator key is offered
     select(s.revoked);
     QVERIFY(button->isHidden() && !action->isVisible());
-    QVERIFY(text->text().contains("protx update_registrar"));
-    QVERIFY(!text->text().contains("protx update_service"));
+    QVERIFY(change_button->isHidden() && !set_button->isHidden() && registrar_action->isVisible());
+    QCOMPARE(set_button->text(), QString("Set new operator key"));
+    QCOMPARE(registrar_action->text(), QString("Set new operator key"));
+    QVERIFY(text->text().contains("Set new operator key"));
     button->click();
-    QVERIFY(!page.findChild<UpdateServiceDialog*>());
+    QVERIFY(!page.findChild<MasternodeActionDialog*>());
+    set_button->click();
+    QPointer<UpdateRegistrarDialog> registrar_dialog = page.findChild<UpdateRegistrarDialog*>();
+    QVERIFY(registrar_dialog && registrar_dialog->isVisible());
+    registrar_dialog->reject();
+    QTRY_VERIFY(!registrar_dialog);
+
+    // Another wallet has the owner key
+    select(s.foreign);
+    QVERIFY(!button->isHidden());
+    QVERIFY(change_button->isHidden() && set_button->isHidden() && !registrar_action->isVisible());
+    change_button->click();
+    QVERIFY(!page.findChild<MasternodeActionDialog*>());
 
     select(s.enabled);
     QVERIFY(!button->isHidden() && action->isVisible());
@@ -487,6 +531,14 @@ void MasternodeDialogTests::errorsBeforeSending()
     send->click();
     QVERIFY(!status->isHidden() && status->text().contains("not synced"));
     while (!masternodeSync.IsBlockchainSynced()) masternodeSync.SwitchToNextAsset(*g_connman);
+
+    // The old error is gone when the user tries again
+    {
+        MessageBoxes boxes(/* cancel */ true);
+        send->click();
+        QCOMPARE(boxes.texts.size(), 1);
+    }
+    QVERIFY(status->isHidden());
 
     // The key of another masternode
     key->setText(ToQString(s.enabled.operator_key));
@@ -622,7 +674,6 @@ void MasternodeDialogTests::dialogLifecycleAndSubmissionStates()
     }
     QCOMPARE(mempool.size(), 1ul);
     s.MineMempool();
-    mempool.clear();
     QVERIFY(s.Get(s.enabled)->pdmnState->addr == LookupNumeric("1.1.1.1", 6));
     QVERIFY(s.Get(s.enabled)->pdmnState->scriptOperatorPayout == GetScriptForDestination(s.funds));
 
@@ -661,4 +712,197 @@ void MasternodeDialogTests::dialogLifecycleAndSubmissionStates()
     }
     QCOMPARE(s.wallet_model->getEncryptionStatus(), WalletModel::Locked);
     QCOMPARE(mempool.size(), 1ul);
+    s.MineMempool();
+}
+
+void MasternodeDialogTests::operatorKeySelection()
+{
+    CBLSSecretKey current;
+    current.MakeNewKey();
+    OperatorKeyWidget widget(current.GetPublicKey());
+    QLineEdit* secret = widget.findChild<QLineEdit*>("newOperatorKey");
+    QLineEdit* confirm = widget.findChild<QLineEdit*>("confirmOperatorKey");
+    QLineEdit* public_key = widget.findChild<QLineEdit*>("operatorPublicKey");
+    QRadioButton* create = widget.findChild<QRadioButton*>("radioCreateKey");
+    QRadioButton* enter = widget.findChild<QRadioButton*>("radioEnterKey");
+
+    // No secret key is made before the user asks for it
+    QVERIFY(widget.isValid());
+    QVERIFY(widget.publicKey() == current.GetPublicKey());
+    QVERIFY(secret->text().isEmpty());
+
+    // The new key has to be confirmed
+    create->setChecked(true);
+    QVERIFY(!widget.isValid());
+    const QString line = secret->text();
+    QVERIFY(line.startsWith("masternodeblsprivkey="));
+    OperatorSecretWidget parser;
+    parser.findChild<QLineEdit*>()->setText(line);
+    QVERIFY(parser.matches(widget.publicKey()));
+    QVERIFY(widget.publicKey() != current.GetPublicKey());
+    confirm->setText(line.right(3));
+    QVERIFY(!widget.isValid());
+    confirm->setText(line.right(4) == "0000" ? "1111" : "0000");
+    QVERIFY(!widget.isValid());
+    confirm->setText(line.right(4).toUpper());
+    QVERIFY(widget.isValid());
+    widget.findChild<QPushButton*>("buttonCopyKey")->click();
+    QCOMPARE(QApplication::clipboard()->text(), line);
+
+    // It stays the same if the user looks at the other choices
+    enter->setChecked(true);
+    QVERIFY(!widget.isValid());
+    for (const QString& text : {QString("nonsense"), QString(96, '0'), ToQString(current)}) {
+        public_key->setText(text);
+        QVERIFY2(!widget.isValid(), qPrintable(text));
+    }
+    public_key->setText(" " + QString::fromStdString(current.GetPublicKey().ToString()) + " ");
+    QVERIFY(widget.isValid());
+    create->setChecked(true);
+    QCOMPARE(secret->text(), line);
+    QVERIFY(widget.isValid());
+
+    // There is nothing to keep after a revocation
+    OperatorKeyWidget revoked{CBLSPublicKey()};
+    QVERIFY(revoked.findChild<QRadioButton*>("radioKeepKey")->isHidden());
+    QVERIFY(revoked.findChild<QRadioButton*>("radioCreateKey")->isChecked());
+    QVERIFY(!revoked.isValid());
+}
+
+void MasternodeDialogTests::registrarRequestConstruction()
+{
+    MasternodeDialogTestSetup& s = *m_setup;
+    const CDeterministicMNCPtr dmn = s.Get(s.enabled);
+    UpdateRegistrarDialog dialog(s.wallet_model.get(), dmn, "Node");
+    QLineEdit* voting = dialog.findChild<QLineEdit*>("votingAddress");
+    QLineEdit* payout = dialog.findChild<QLineEdit*>("payoutAddress");
+    QLabel* warning = dialog.findChild<QLabel*>("labelWarning");
+    QPushButton* send = dialog.findChild<QPushButton*>("buttonSend");
+    ProviderUpdateRegistrarRequest request;
+
+    QCOMPARE(TabOrder(dialog), QStringList({"radioKeepKey", "radioCreateKey", "newOperatorKey", "buttonCopyKey", "confirmOperatorKey", "radioEnterKey", "operatorPublicKey", "votingAddress", "payoutAddress", "feeSource", "buttonSend", "buttonCancel"}));
+
+    // Nothing is changed yet
+    QCOMPARE(voting->text(), ToQString(dmn->pdmnState->keyIDVoting));
+    QCOMPARE(payout->text(), ToQString(s.enabled.payout));
+    QVERIFY(!dialog.buildRequest(request));
+    QVERIFY(!send->isEnabled());
+
+    // Only the changed values are part of the request
+    CKey key;
+    const CKeyID address = s.NewKey(key);
+    voting->setText(ToQString(address));
+    QVERIFY(dialog.buildRequest(request));
+    QVERIFY(request.pro_tx_hash == s.enabled.pro_tx_hash);
+    QVERIFY(request.voting_key && *request.voting_key == address);
+    QVERIFY(!request.operator_key && !request.payout && !request.fee_source);
+    QVERIFY(send->isEnabled() && warning->isHidden());
+
+    // A script can't vote, but it can be paid
+    const CTxDestination script = CScriptID(CScript() << OP_TRUE);
+    voting->setText(ToQString(script));
+    QVERIFY(!dialog.buildRequest(request));
+    voting->setText(ToQString(dmn->pdmnState->keyIDVoting));
+    payout->setText(ToQString(script));
+    QVERIFY(dialog.buildRequest(request));
+    QVERIFY(request.payout && *request.payout == script && !request.voting_key);
+    QVERIFY(dialog.feeAddress() == script);
+    payout->setText("nonsense");
+    QVERIFY(!dialog.buildRequest(request) && !send->isEnabled());
+    payout->setText(ToQString(s.enabled.payout));
+
+    // A new operator key bans the masternode, so there is a warning
+    dialog.findChild<QRadioButton*>("radioEnterKey")->setChecked(true);
+    QLineEdit* public_key = dialog.findChild<QLineEdit*>("operatorPublicKey");
+    CBLSSecretKey operator_key;
+    operator_key.MakeNewKey();
+    public_key->setText(QString::fromStdString(operator_key.GetPublicKey().ToString()));
+    QVERIFY(!warning->isHidden());
+    QVERIFY(dialog.buildRequest(request));
+    QVERIFY(request.operator_key && *request.operator_key == operator_key.GetPublicKey());
+    // The current key isn't a change
+    public_key->setText(QString::fromStdString(s.enabled.operator_key.GetPublicKey().ToString()));
+    QVERIFY(warning->isHidden());
+    QVERIFY(!dialog.buildRequest(request));
+}
+
+void MasternodeDialogTests::setNewOperatorKey()
+{
+    MasternodeDialogTestSetup& s = *m_setup;
+    UpdateRegistrarDialog dialog(s.wallet_model.get(), s.Get(s.revoked), "Node");
+    QCOMPARE(dialog.windowTitle(), QString("Set new operator key"));
+    QPushButton* send = dialog.findChild<QPushButton*>("buttonSend");
+    QLabel* status = dialog.findChild<QLabel*>("labelStatus");
+    s.SelectFeeSource(dialog, s.funds);
+    const QString line = dialog.findChild<QLineEdit*>("newOperatorKey")->text();
+    QVERIFY(!send->isEnabled());
+    dialog.findChild<QLineEdit*>("confirmOperatorKey")->setText(line.right(4));
+    QVERIFY(send->isEnabled());
+
+    // The network doesn't allow the owner address for payouts. The new key is still there after an error.
+    QLineEdit* payout = dialog.findChild<QLineEdit*>("payoutAddress");
+    payout->setText(ToQString(s.revoked.owner_key.GetPubKey().GetID()));
+    MessageBoxes boxes;
+    send->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!status->isHidden(), 10000);
+    QVERIFY2(status->text().contains("must be different"), qPrintable(status->text()));
+    QCOMPARE(s.wallet_model->getEncryptionStatus(), WalletModel::Locked);
+    QCOMPARE(dialog.findChild<QLineEdit*>("newOperatorKey")->text(), line);
+
+    payout->setText(ToQString(s.revoked.payout));
+    QSignalSpy accepted(&dialog, &QDialog::accepted);
+    send->click();
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 10000);
+    QVERIFY(boxes.texts.last().contains("Bring it back"));
+    for (const QString& text : boxes.texts) QVERIFY(!text.contains(line.mid(21)));
+    QCOMPARE(s.wallet_model->getEncryptionStatus(), WalletModel::Locked);
+    s.MineMempool();
+    QVERIFY(HasOperatorKey(*s.Get(s.revoked)));
+    QVERIFY(s.Get(s.revoked)->pdmnState->IsBanned());
+
+    // With the new key, the masternode can be brought back
+    UpdateServiceDialog service_dialog(s.wallet_model.get(), s.Get(s.revoked), "Node");
+    service_dialog.findChild<QLineEdit*>("serverAddress")->setText("1.1.1.1:8");
+    service_dialog.findChild<QLineEdit*>("operatorKey")->setText(line);
+    s.SelectFeeSource(service_dialog, s.funds);
+    QSignalSpy service_accepted(&service_dialog, &QDialog::accepted);
+    service_dialog.findChild<QPushButton*>("buttonSend")->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!service_dialog.m_runner->isBusy(), 10000);
+    QVERIFY2(service_dialog.findChild<QLabel*>("labelStatus")->isHidden(), qPrintable(service_dialog.findChild<QLabel*>("labelStatus")->text()));
+    QTRY_COMPARE(service_accepted.count(), 1);
+    s.MineMempool();
+    QVERIFY(!s.Get(s.revoked)->pdmnState->IsBanned());
+}
+
+void MasternodeDialogTests::secondRegistrarUpdate()
+{
+    MasternodeDialogTestSetup& s = *m_setup;
+    CKey first_key, second_key;
+    const CKeyID first_payout = s.NewKey(first_key);
+    const CKeyID second_payout = s.NewKey(second_key);
+    MessageBoxes boxes;
+    {
+        UpdateRegistrarDialog dialog(s.wallet_model.get(), s.Get(s.enabled), "Node");
+        dialog.findChild<QLineEdit*>("payoutAddress")->setText(ToQString(first_payout));
+        s.SelectFeeSource(dialog, s.funds);
+        QSignalSpy accepted(&dialog, &QDialog::accepted);
+        dialog.findChild<QPushButton*>("buttonSend")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog.m_runner->isBusy(), 10000);
+        QVERIFY2(dialog.findChild<QLabel*>("labelStatus")->isHidden(), qPrintable(dialog.findChild<QLabel*>("labelStatus")->text()));
+        QTRY_COMPARE(accepted.count(), 1);
+        QCOMPARE(mempool.size(), 1ul);
+    }
+
+    // The second update could contain old values and undo the first one, so it has to wait
+    UpdateRegistrarDialog dialog(s.wallet_model.get(), s.Get(s.enabled), "Node");
+    dialog.findChild<QLineEdit*>("payoutAddress")->setText(ToQString(second_payout));
+    s.SelectFeeSource(dialog, s.funds);
+    QLabel* status = dialog.findChild<QLabel*>("labelStatus");
+    dialog.findChild<QPushButton*>("buttonSend")->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!status->isHidden(), 10000);
+    QVERIFY2(status->text().contains("not in a block yet"), qPrintable(status->text()));
+    QCOMPARE(mempool.size(), 1ul);
+
+    s.MineMempool();
+    QVERIFY(s.Get(s.enabled)->pdmnState->scriptPayout == GetScriptForDestination(first_payout));
 }

@@ -31,6 +31,7 @@ enum class ProviderTxErrorCode {
     INVALID_OPERATOR_PAYOUT,
     INVALID_PAYOUT,
     INVALID_FEE_SOURCE,
+    UPDATE_PENDING,     //!< See ProviderUpdateRegistrarRequest::refuse_if_pending
     OWNER_KEY_MISSING,  //!< The wallet doesn't have the owner key of the masternode
     NO_FEE_SOURCE,      //!< No address given, and the masternode has none that could be used
     NO_FUNDS,           //!< The wallet has no coins on the address that pays the fee
@@ -69,6 +70,9 @@ struct ProviderUpdateRegistrarRequest {
     boost::optional<CTxDestination> payout;
     //! Address that pays the fee, or none for the payout address
     boost::optional<CTxDestination> fee_source;
+    //! A ProUpRegTx always contains all values, and those that are not set here come from the current block. So a second
+    //! update in the same block would undo the first one. This refuses it.
+    bool refuse_if_pending{false};
 };
 
 /** Update the inputs hash of the payload and sign it with a BLS key. */

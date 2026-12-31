@@ -135,6 +135,7 @@ static UniValue ProviderTxRPCError(const ProviderTxError& error)
     switch (error.code) {
     case ProviderTxErrorCode::NONE:
     case ProviderTxErrorCode::MASTERNODE_NOT_FOUND:
+    case ProviderTxErrorCode::UPDATE_PENDING:
     case ProviderTxErrorCode::OWNER_KEY_MISSING:
     case ProviderTxErrorCode::CONSENSUS_REJECTED:
         break;
