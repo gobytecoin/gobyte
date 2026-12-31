@@ -11,8 +11,6 @@
 #include <script/standard.h>
 #include <util.h>
 
-#include <stdexcept>
-
 class CSuperblock;
 class CGovernanceTriggerManager;
 class CSuperblockManager;
@@ -108,11 +106,6 @@ public:
     bool IsValid() const { return fValid; }
 };
 
-
-//! Thrown by CSuperblock for a trigger whose event_block_height cannot hold a superblock.
-struct InvalidSuperblockHeight : std::runtime_error {
-    using std::runtime_error::runtime_error;
-};
 
 /**
  *   Trigger : Superblock

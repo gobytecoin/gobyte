@@ -13,6 +13,8 @@
 
 #include <univalue.h>
 
+#include <algorithm>
+
 // DECLARE GLOBAL VARIABLES FOR GOVERNANCE CLASSES
 CGovernanceTriggerManager triggerman;
 
@@ -23,12 +25,8 @@ std::vector<std::string> SplitBy(const std::string& strCommand, const std::strin
     std::vector<std::string> vParts;
     boost::split(vParts, strCommand, boost::is_any_of(strDelimit));
 
-    for (int q = 0; q < (int)vParts.size(); q++) {
-        if (strDelimit.find(vParts[q]) != std::string::npos) {
-            vParts.erase(vParts.begin() + q);
-            --q;
-        }
-    }
+    // Remove the empty parts. Any peer can send this data, so it must not take quadratic time.
+    vParts.erase(std::remove_if(vParts.begin(), vParts.end(), [&strDelimit](const std::string& strPart) { return strDelimit.find(strPart) != std::string::npos; }), vParts.end());
 
     return vParts;
 }
@@ -427,7 +425,7 @@ CSuperblock::
     // FIRST WE GET THE START HEIGHT, THE BLOCK HEIGHT AT WHICH THE PAYMENT SHALL OCCUR
     nBlockHeight = obj["event_block_height"].get_int();
     if (!IsValidBlockHeight(nBlockHeight)) {
-        throw InvalidSuperblockHeight("CSuperblock: invalid event_block_height");
+        throw std::runtime_error("CSuperblock: invalid event_block_height");
     }
 
     // NEXT WE GET THE PAYMENT INFORMATION AND RECONSTRUCT THE PAYMENT VECTOR
@@ -524,7 +522,7 @@ void CSuperblock::ParsePaymentSchedule(const std::string& strPaymentAddresses, c
         CTxDestination dest = DecodeDestination(vecParsed1[i]);
         if (!IsValidDestination(dest)) {
             std::ostringstream ostr;
-            ostr << "CSuperblock::ParsePaymentSchedule -- Invalid GoByte Address : " << vecParsed1[i];
+            ostr << "CSuperblock::ParsePaymentSchedule -- Invalid GoByte Address : " << vecParsed1[i].substr(0, 100);
             LogPrintf("%s\n", ostr.str());
             throw std::runtime_error(ostr.str());
         }
@@ -671,23 +669,8 @@ bool CSuperblock::IsValid(const CTransaction& txNew, int nBlockHeight, CAmount b
     return true;
 }
 
-bool CSuperblock::IsExpired() const
+static bool IsHeightExpired(int nBlockHeight, int nExpirationBlocks)
 {
-    int nExpirationBlocks;
-    // Executed triggers are kept for another superblock cycle (approximately 1 month),
-    // other valid triggers are kept for ~1 day only, everything else is pruned after ~1h.
-    switch (nStatus) {
-    case SEEN_OBJECT_EXECUTED:
-        nExpirationBlocks = Params().GetConsensus().nSuperblockCycle;
-        break;
-    case SEEN_OBJECT_IS_VALID:
-        nExpirationBlocks = 576;
-        break;
-    default:
-        nExpirationBlocks = 24;
-        break;
-    }
-
     const int64_t nExpirationBlock = int64_t{nBlockHeight} + nExpirationBlocks;
     const int64_t nCachedHeight = governance.GetCachedBlockHeight();
 
@@ -707,14 +690,40 @@ bool CSuperblock::IsExpired() const
     return false;
 }
 
+//! Valid triggers that weren't executed are kept for ~1 day
+static constexpr int VALID_TRIGGER_EXPIRATION_BLOCKS{576};
+
+bool CSuperblock::IsExpired() const
+{
+    int nExpirationBlocks;
+    // Executed triggers are kept for another superblock cycle (approximately 1 month),
+    // other valid triggers are kept for ~1 day only, everything else is pruned after ~1h.
+    switch (nStatus) {
+    case SEEN_OBJECT_EXECUTED:
+        nExpirationBlocks = Params().GetConsensus().nSuperblockCycle;
+        break;
+    case SEEN_OBJECT_IS_VALID:
+        nExpirationBlocks = VALID_TRIGGER_EXPIRATION_BLOCKS;
+        break;
+    default:
+        nExpirationBlocks = 24;
+        break;
+    }
+
+    return IsHeightExpired(nBlockHeight, nExpirationBlocks);
+}
+
 TriggerStatus CheckTrigger(const CGovernanceObject& obj)
 {
     try {
-        CSuperblock superblock(obj, obj.GetHash());
-        superblock.SetStatus(SEEN_OBJECT_IS_VALID);
-        return superblock.IsExpired() ? TriggerStatus::NotLive : TriggerStatus::Live;
-    } catch (const InvalidSuperblockHeight&) {
-        return TriggerStatus::NotLive;
+        // The payments are only read if the height is right. A peer isn't punished for a wrong height, so this has to
+        // be cheap.
+        const int nBlockHeight = obj.GetJSONObject()["event_block_height"].get_int();
+        if (!CSuperblock::IsValidBlockHeight(nBlockHeight) || IsHeightExpired(nBlockHeight, VALID_TRIGGER_EXPIRATION_BLOCKS)) {
+            return TriggerStatus::NotLive;
+        }
+        CSuperblock(obj, obj.GetHash());
+        return TriggerStatus::Live;
     } catch (const std::exception& e) {
         LogPrint(BCLog::GOBJECT, "%s -- Error creating superblock: %s\n", __func__, e.what());
     } catch (...) {

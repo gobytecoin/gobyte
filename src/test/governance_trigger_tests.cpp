@@ -53,12 +53,12 @@ struct TriggerTestingSetup : public TestingSetup {
         governance.UpdatedBlockTip(&index, *connman);
     }
 
-    static CGovernanceObject MakeTrigger(const UniValue& height, int64_t time = GetTime(), const std::string& amounts = "1.5")
+    static CGovernanceObject MakeTrigger(const UniValue& height, int64_t time = GetTime(), const std::string& amounts = "1.5", const std::string& addresses = "")
     {
         UniValue data(UniValue::VOBJ);
         data.pushKV("type", GOVERNANCE_OBJECT_TRIGGER);
         data.pushKV("event_block_height", height);
-        data.pushKV("payment_addresses", EncodeDestination(CKeyID(uint160(std::vector<unsigned char>(20, 1)))));
+        data.pushKV("payment_addresses", !addresses.empty() ? addresses : EncodeDestination(CKeyID(uint160(std::vector<unsigned char>(20, 1)))));
         data.pushKV("payment_amounts", amounts);
         data.pushKV("proposal_hashes", uint256().ToString());
         CGovernanceObject govobj(uint256(), 1, time, uint256(), HexStr(data.write()));
@@ -96,6 +96,22 @@ BOOST_FIXTURE_TEST_CASE(trigger_status, TriggerTestingSetup)
     SetHeight(10 + 576 + 1);
     BOOST_CHECK(CheckTrigger(MakeTrigger(10)) == TriggerStatus::NotLive);
     BOOST_CHECK(CheckTrigger(MakeTrigger(600)) == TriggerStatus::Live);
+}
+
+// Any peer can send this, so it must not take long. With quadratic time, each of these takes minutes or hours.
+BOOST_FIXTURE_TEST_CASE(huge_triggers, TriggerTestingSetup)
+{
+    const size_t size{2000000};
+    const std::string address = EncodeDestination(CKeyID(uint160(std::vector<unsigned char>(20, 1))));
+    const int64_t start{GetTimeMillis()};
+    BOOST_CHECK(CheckTrigger(MakeTrigger(10, GetTime(), "1.5", address + std::string(size, '|'))) == TriggerStatus::Live);
+    BOOST_CHECK(CheckTrigger(MakeTrigger(10, GetTime(), "1.5" + std::string(size, '|'))) == TriggerStatus::Live);
+    for (const char c : {'z', '1', ' ', '0'}) {
+        BOOST_CHECK(CheckTrigger(MakeTrigger(10, GetTime(), "1.5", std::string(size, c))) == TriggerStatus::Malformed);
+    }
+    BOOST_CHECK(CheckTrigger(MakeTrigger(10, GetTime(), std::string(size, '1'))) == TriggerStatus::Malformed);
+    BOOST_CHECK_LT(GetTimeMillis() - start, 30 * 1000);
+    BOOST_TEST_MESSAGE("huge_triggers: " << GetTimeMillis() - start << " ms");
 }
 
 BOOST_FIXTURE_TEST_CASE(triggers_from_peers, TriggerTestingSetup)
