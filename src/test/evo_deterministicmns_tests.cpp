@@ -721,7 +721,7 @@ BOOST_FIXTURE_TEST_CASE(dip3_test_mempool_key_changed_conflict_chain, TestChainD
     CBasicKeyStore keystore;
     keystore.AddKeyPubKey(coinbaseKey, coinbaseKey.GetPubKey());
     bool parent_first{false};
-    for (CAmount fee = 1000; fee < 2000 && !parent_first; ++fee) {
+    for (CAmount fee = 1000; fee < 101000 && !parent_first; ++fee) {
         tx_child.vout[0].nValue = tx_parent.vout[0].nValue - fee;
         BOOST_REQUIRE(SignSignature(keystore, tx_parent, tx_child, 0, SIGHASH_ALL));
         parent_first = tx_parent.GetHash() < tx_child.GetHash();
