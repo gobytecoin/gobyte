@@ -25,6 +25,8 @@ static const unsigned int MAX_CMPCTBLOCKS_INFLIGHT_PER_BLOCK = 3;
  *  Timeout = base + per_header * (expected number of headers) */
 static constexpr int64_t HEADERS_DOWNLOAD_TIMEOUT_BASE = 15 * 60 * 1000000; // 15 minutes
 static constexpr int64_t HEADERS_DOWNLOAD_TIMEOUT_PER_HEADER = 1000; // 1ms/header
+/** How long to wait for a peer to respond to a getheaders request, in seconds */
+static constexpr int64_t HEADERS_RESPONSE_TIME = 2 * 60;
 /** Protect at least this many outbound peers from disconnection due to slow/
  * behind headers chain.
  */
