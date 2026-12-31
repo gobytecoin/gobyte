@@ -26,6 +26,8 @@ class CCoinControl;
 class CKey;
 class CWallet;
 struct CRecipient;
+struct ProviderTxError;
+struct ProviderUpdateServiceRequest;
 
 namespace interfaces {
 
@@ -165,6 +167,11 @@ public:
         int& change_pos,
         CAmount& fee,
         std::string& fail_reason) = 0;
+
+    //! Create, sign and send a transaction that updates the service of a masternode. Don't call it from the GUI thread.
+    virtual bool updateMasternodeService(const ProviderUpdateServiceRequest& request,
+        CTransactionRef& tx,
+        ProviderTxError& error) = 0;
 
     //! Return whether transaction can be abandoned.
     virtual bool transactionCanBeAbandoned(const uint256& txid) = 0;

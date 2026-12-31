@@ -8,6 +8,7 @@
 #include <chain.h>
 #include <coinjoin/coinjoin-client.h>
 #include <consensus/validation.h>
+#include <evo/providertx_service.h>
 #include <interfaces/handler.h>
 #include <net.h>
 #include <policy/policy.h>
@@ -318,6 +319,10 @@ public:
             return {};
         }
         return std::move(pending);
+    }
+    bool updateMasternodeService(const ProviderUpdateServiceRequest& request, CTransactionRef& tx, ProviderTxError& error) override
+    {
+        return UpdateMasternodeService(m_wallet, request, tx, error);
     }
     bool transactionCanBeAbandoned(const uint256& txid) override { return m_wallet.TransactionCanBeAbandoned(txid); }
     bool abandonTransaction(const uint256& txid) override

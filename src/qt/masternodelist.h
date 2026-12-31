@@ -8,6 +8,7 @@
 #include <evo/deterministicmns.h>
 
 #include <QMenu>
+#include <QPointer>
 #include <QTimer>
 #include <QWidget>
 
@@ -22,6 +23,7 @@ class MasternodeList;
 }
 
 class ClientModel;
+class UpdateServiceDialog;
 class WalletModel;
 
 namespace interfaces {
@@ -29,6 +31,7 @@ class Wallet;
 } // namespace interfaces
 
 QT_BEGIN_NAMESPACE
+class QAction;
 class QModelIndex;
 QT_END_NAMESPACE
 
@@ -73,6 +76,8 @@ protected:
 
 private:
     QMenu* contextMenuDIP3;
+    QAction* m_action_update_service;
+    QPointer<UpdateServiceDialog> m_update_service_dialog;
     int64_t nTimeFilterUpdatedDIP3;
     int64_t nTimeUpdatedDIP3;
     bool fFilterUpdatedDIP3;
@@ -106,6 +111,8 @@ private Q_SLOTS:
     void extraInfoDIP3_clicked();
     void copyProTxHash_clicked();
     void copyCollateralOutpoint_clicked();
+    /** Open the dialog that updates the service of the selected masternode and brings it back if it is banned */
+    void updateService_clicked();
 
     void handleMasternodeListChanged();
     /** Explain the state of the selected masternode below the list */

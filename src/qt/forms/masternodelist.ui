@@ -372,8 +372,21 @@
         </item>
         <item>
          <widget class="QPushButton" name="buttonDetails">
+          <property name="secondary" stdset="0">
+           <bool>true</bool>
+          </property>
           <property name="text">
            <string>Details</string>
+          </property>
+          <property name="autoDefault">
+           <bool>false</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="buttonUpdateService">
+          <property name="text">
+           <string notr="true">Update service</string>
           </property>
           <property name="autoDefault">
            <bool>false</bool>

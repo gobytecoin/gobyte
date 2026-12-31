@@ -16,6 +16,7 @@
 #include <qt/clientmodel.h>
 #include <qt/guiutil.h>
 #include <qt/masternodecard.h>
+#include <qt/masternodedialogs.h>
 #include <qt/masternodelist.h>
 #include <qt/modaloverlay.h>
 #include <qt/optionsmodel.h>
@@ -475,10 +476,20 @@ void TestGUI()
     removeRequestButton->click();
     QCOMPARE(requestTableModel->rowCount({}), currentRowCount - 1);
 
+    // The dialog of a banned masternode, with an operator reward so that all fields are there
+    auto masternodeState = std::make_shared<CDeterministicMNState>();
+    masternodeState->BanIfNotBanned(1);
+    auto masternode = std::make_shared<CDeterministicMN>(0);
+    masternode->nOperatorReward = 500;
+    masternode->pdmnState = masternodeState;
+    UpdateServiceDialog updateServiceDialog(&walletModel, masternode, "TEST_MASTERNODE");
+    updateServiceDialog.findChild<QLineEdit*>("serverAddress")->setText("203.0.113.1:13455");
+    updateServiceDialog.findChild<QLineEdit*>("operatorKey")->setText("TEST_KEY");
+
     // A theme only changes the look. It must not hide or disable anything, or clear what was entered.
     sendCoinsDialog.setAddress(QString::fromStdString(EncodeDestination(CKeyID())));
     labelInput->setText("TEST_LABEL_2");
-    const std::vector<QWidget*> pages{&overviewPage, &sendCoinsDialog, &receiveCoinsDialog, &transactionView, &addressesPage, &coinJoinPage, &masternodeList};
+    const std::vector<QWidget*> pages{&overviewPage, &sendCoinsDialog, &receiveCoinsDialog, &transactionView, &addressesPage, &coinJoinPage, &masternodeList, &updateServiceDialog};
     QStringList state;
     for (const QString& theme : GUIUtil::listThemes()) {
         QSettings().setValue("theme", theme);
@@ -492,6 +503,8 @@ void TestGUI()
         QCOMPARE(themeState.size(), state.size());
     }
     QVERIFY(state.filter("TEST_LABEL_2").size() > 0);
+    QVERIFY(state.filter("203.0.113.1:13455").size() > 0);
+    QVERIFY(state.filter("buttonUpdateService").size() > 0);
     QSettings().remove("theme");
     qApp->setStyleSheet("");
     RemoveWallet(wallet);
