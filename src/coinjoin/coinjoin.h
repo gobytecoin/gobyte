@@ -16,6 +16,8 @@
 #include <timedata.h>
 #include <tinyformat.h>
 
+#include <atomic>
+
 class CCoinJoin;
 class CConnman;
 
@@ -371,21 +373,23 @@ class CCoinJoinBaseSession
 protected:
     mutable CCriticalSection cs_coinjoin;
 
-    std::vector<CCoinJoinEntry> vecEntries; // Masternode/clients entries
+    std::vector<CCoinJoinEntry> vecEntries GUARDED_BY(cs_coinjoin); // Masternode/clients entries
 
-    PoolState nState;                // should be one of the POOL_STATE_XXX values
-    int64_t nTimeLastSuccessfulStep; // the time when last successful mixing step was performed
+    std::atomic<PoolState> nState;                // should be one of the POOL_STATE_XXX values
+    std::atomic<int64_t> nTimeLastSuccessfulStep; // the time when last successful mixing step was performed
 
-    int nSessionID; // 0 if no mixing session is active
+    std::atomic<int> nSessionID; // 0 if no mixing session is active
 
-    CMutableTransaction finalMutableTransaction; // the finalized transaction ready for signing
+    CMutableTransaction finalMutableTransaction GUARDED_BY(cs_coinjoin); // the finalized transaction ready for signing
 
-    void SetNull();
+    void SetNull() EXCLUSIVE_LOCKS_REQUIRED(cs_coinjoin);
 
-    bool IsValidInOuts(const std::vector<CTxIn>& vin, const std::vector<CTxOut>& vout, PoolMessage& nMessageIDRet, bool* fConsumeCollateralRet) const;
+    static bool IsValidInOuts(const std::vector<CTxIn>& vin, const std::vector<CTxOut>& vout, int session_denom, PoolMessage& nMessageIDRet, bool* fConsumeCollateralRet);
 
 public:
-    int nSessionDenom; // Users must submit a denom matching this
+    // Users must submit a denom matching this. Atomic because the message-handling and scheduler threads write it
+    // while those threads and RPC callers also read it without holding cs_coinjoin.
+    std::atomic<int> nSessionDenom;
 
     CCoinJoinBaseSession() :
         vecEntries(),
@@ -400,7 +404,7 @@ public:
     int GetState() const { return nState; }
     std::string GetStateString() const;
 
-    int GetEntriesCount() const { return vecEntries.size(); }
+    int GetEntriesCount() const { LOCK(cs_coinjoin); return vecEntries.size(); }
 };
 
 // base class
@@ -410,7 +414,7 @@ protected:
     mutable CCriticalSection cs_vecqueue;
 
     // The current mixing sessions in progress on the network
-    std::vector<CCoinJoinQueue> vecCoinJoinQueue;
+    std::vector<CCoinJoinQueue> vecCoinJoinQueue GUARDED_BY(cs_vecqueue);
 
     void SetNull();
     void CheckQueue();
@@ -419,7 +423,7 @@ public:
     CCoinJoinBaseManager() :
         vecCoinJoinQueue() {}
 
-    int GetQueueSize() const { return vecCoinJoinQueue.size(); }
+    int GetQueueSize() const { LOCK(cs_vecqueue); return vecCoinJoinQueue.size(); }
     bool GetQueueItemAndTry(CCoinJoinQueue& dsqRet);
 };
 
@@ -435,9 +439,8 @@ private:
 
     // static members
     static std::vector<CAmount> vecStandardDenominations;
-    static std::map<uint256, CCoinJoinBroadcastTx> mapDSTX;
-
     static CCriticalSection cs_mapdstx;
+    static std::map<uint256, CCoinJoinBroadcastTx> mapDSTX GUARDED_BY(cs_mapdstx);
 
     static void CheckDSTXes(const CBlockIndex* pindex);
 
@@ -474,7 +477,7 @@ public:
     static void UpdatedBlockTip(const CBlockIndex* pindex);
     static void NotifyChainLock(const CBlockIndex* pindex);
 
-    static void UpdateDSTXConfirmedHeight(const CTransactionRef& tx, int nHeight);
+    static void UpdateDSTXConfirmedHeight(const CTransactionRef& tx, int nHeight) EXCLUSIVE_LOCKS_REQUIRED(cs_mapdstx);
     static void TransactionAddedToMempool(const CTransactionRef& tx);
     static void BlockConnected(const std::shared_ptr<const CBlock>& pblock, const CBlockIndex* pindex, const std::vector<CTransactionRef>& vtxConflicted);
     static void BlockDisconnected(const std::shared_ptr<const CBlock>& pblock, const CBlockIndex* pindexDisconnected);
