@@ -152,7 +152,7 @@ bool CCoinJoinBroadcastTx::IsValidStructure()
 void CCoinJoinBaseSession::SetNull()
 {
     // Both sides
-    LOCK(cs_coinjoin);
+    AssertLockHeld(cs_coinjoin);
     nState = POOL_STATE_IDLE;
     nSessionID = 0;
     nSessionDenom = 0;
@@ -308,8 +308,8 @@ bool CCoinJoinBaseSession::IsValidInOuts(const std::vector<CTxIn>& vin, const st
 
 // Definitions for static data members
 std::vector<CAmount> CCoinJoin::vecStandardDenominations;
-std::map<uint256, CCoinJoinBroadcastTx> CCoinJoin::mapDSTX;
 CCriticalSection CCoinJoin::cs_mapdstx;
+std::map<uint256, CCoinJoinBroadcastTx> CCoinJoin::mapDSTX;
 
 void CCoinJoin::InitStandardDenominations()
 {
