@@ -81,6 +81,7 @@ class MessageLimitsTest(BitcoinTestFramework):
         self.log.info("Many blocks in one inv")
         self.nodes[0].generate(1)  # leave the initial block download
         peer = self.connect_peer()
+        peer.wait_for_getheaders()  # the node asks every new peer once
         peer.sync_with_ping()
         before = peer.message_count["getheaders"]
         hashes = list(range(1, 1001))
