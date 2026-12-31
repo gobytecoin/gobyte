@@ -1193,6 +1193,9 @@ bool CConnman::AttemptToEvictConnection()
     for (CNode* pnode : vNodes) {
         if (pnode->GetId() == evicted) {
             pnode->fDisconnect = true;
+            // Nothing is owed to an evicted peer, so skip the linger: until its socket is closed it still counts as
+            // inbound, and every connection accepted in the meantime would evict one more peer than needed.
+            pnode->nDisconnectLingerTime = GetTimeMillis();
             return true;
         }
     }
