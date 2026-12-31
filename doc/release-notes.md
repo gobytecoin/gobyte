@@ -100,6 +100,17 @@ mainnet, signalling began on April 1st, 2026 and times out on July 1st, 2027.
 On testnet it begins on January 15th, 2027. Any nodes that do not upgrade by the
 time this feature is activated will diverge from the rest of the network.
 
+From the activation of these opcodes on, each masternode and superblock payment
+needs its own output in the coinbase transaction. Before, a block that owed two
+payments with the same address and the same amount was also valid with only one
+of them. `getblocktemplate` already lists every payment separately. Pools and
+miners must not merge them.
+
+`OP_CHECKDATASIG` and `OP_CHECKDATASIGVERIFY` count as one signature operation
+each when a node decides whether to accept and relay a transaction. For example,
+a P2SH script with more than 15 signature operations is non-standard. This
+applies as soon as a node is upgraded. The limit for blocks doesn't count them.
+
 DKG Data Sharing
 ----------------
 Quorum resilience has been improved by enabling masternodes to request DKG data
