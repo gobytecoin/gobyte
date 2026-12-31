@@ -14,6 +14,7 @@
 #include <qt/test/trafficgraphdatatests.h>
 #include <qt/test/uritests.h>
 #include <util.h>
+#include <utiltime.h>
 
 #ifdef ENABLE_WALLET
 #include <qt/test/masternodedialogtests.h>
@@ -24,6 +25,8 @@
 #include <QApplication>
 #include <QObject>
 #include <QTest>
+
+#include <string>
 
 #if defined(QT_STATICPLUGIN)
 #include <QtPlugin>
@@ -40,6 +43,40 @@ Q_IMPORT_PLUGIN(QCocoaIntegrationPlugin);
 #endif
 
 extern void noui_connect();
+
+namespace {
+#ifdef __linux__
+//! Whether a thread of Qt's global thread pool or of QTest still exists, even if Qt says that it has finished
+bool HasQtThreads()
+{
+    boost::system::error_code ec;
+    for (fs::directory_iterator it("/proc/self/task", ec), end; !ec && it != end; it.increment(ec)) {
+        std::string name;
+        fs::ifstream file(it->path() / "comm");
+        if (std::getline(file, name) && (name == "Thread (pooled)" || name == "QThread")) return true;
+    }
+    return false;
+}
+#endif
+
+/**
+ * Waits until the threads of Qt have ended. Create it before the QApplication, so that it is destroyed after it.
+ *
+ * QThread::wait() of Qt 5 returns before the thread has released its QThreadData. If main() returns first, Qt's
+ * static destructors delete the key that the thread needs for that, and LeakSanitizer reports a leak in
+ * QThread::QThread. The thread pool is used to convert large images, and stops in the destructor of QApplication.
+ */
+struct QtThreadsWaiter {
+    ~QtThreadsWaiter()
+    {
+#ifdef __linux__
+        for (int i = 0; i < 10000 && HasQtThreads(); ++i) {
+            MilliSleep(1);
+        }
+#endif
+    }
+};
+} // namespace
 
 // This is all you need to run all the tests
 int main(int argc, char* argv[])
@@ -63,6 +100,8 @@ int main(int argc, char* argv[])
 #else
     setenv("QT_QPA_PLATFORM", "minimal", 0);
 #endif
+
+    QtThreadsWaiter qt_threads_waiter;
 
     // Don't remove this, it's needed to access
     // QApplication:: and QCoreApplication:: in the tests
