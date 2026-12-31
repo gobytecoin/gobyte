@@ -224,6 +224,8 @@ Other changes
 - Confirmed coins with a lock time don't disappear from the balance anymore if the clock goes back.
   (partial bitcoin#24067)
 - A node could crash while it was shutting down. This was rare. (partial Dash Core #4563, gobyte#226)
+- The JSON data of a governance object can have at most 512 nested levels, as in newer versions of Dash Core. Real
+  objects have at most 3. (gobyte#252)
 - Two smaller errors are fixed: in the time check of mixing queues (Dash Core #7236) and in the HTTP server at
   shutdown (bitcoin#25983).
 - Release files are named after the full version, for example

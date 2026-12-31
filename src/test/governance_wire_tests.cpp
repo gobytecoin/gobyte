@@ -10,6 +10,7 @@
 #include <spork.h>
 #include <streams.h>
 #include <uint256.h>
+#include <utilstrencodings.h>
 #include <validation.h>
 #include <version.h>
 
@@ -18,6 +19,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include <ios>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -40,6 +42,23 @@ CDataStream MakeVote(int type, size_t sig_size)
 void WriteSporkHeader(CDataStream& ss)
 {
     ss << int{SPORK_2_INSTANTSEND_ENABLED} << int64_t{0} << int64_t{1700000000};
+}
+
+// A trigger as it arrives from a peer: the data isn't parsed yet
+CGovernanceObject MakeObject(const std::string& data)
+{
+    CDataStream ss(SER_NETWORK, PROTOCOL_VERSION);
+    ss << uint256() << int{1} << int64_t{1700000000} << uint256S("2") << std::vector<unsigned char>(data.begin(), data.end())
+       << int{GOVERNANCE_OBJECT_TRIGGER} << COutPoint() << std::vector<unsigned char>(96, 0xaa);
+    CGovernanceObject object;
+    ss >> object;
+    return object;
+}
+
+// Valid JSON with this many levels, at least 2
+std::string MakeNested(size_t depth)
+{
+    return "{\"type\":2,\"x\":" + std::string(depth - 1, '[') + std::string(depth - 1, ']') + "}";
 }
 
 bool IsTooLarge(const std::ios_base::failure& e)
@@ -86,6 +105,42 @@ BOOST_AUTO_TEST_CASE(object_signature_size)
             BOOST_CHECK_EXCEPTION(ss >> object, std::ios_base::failure, IsTooLarge);
         }
     }
+}
+
+BOOST_AUTO_TEST_CASE(object_data_depth)
+{
+    const size_t max{MAX_GOVERNANCE_DATA_DEPTH};
+    for (size_t depth : {size_t{2}, size_t{3}, max - 1, max}) {
+        CGovernanceObject object = MakeObject(MakeNested(depth));
+        BOOST_CHECK(!object.IsDataTooDeep());
+        BOOST_CHECK_EQUAL(object.GetJSONObject()["type"].get_int(), GOVERNANCE_OBJECT_TRIGGER);
+    }
+    for (size_t depth : {max + 1, 4 * max}) {
+        CGovernanceObject object = MakeObject(MakeNested(depth));
+        BOOST_CHECK(object.IsDataTooDeep());
+        BOOST_CHECK_THROW(object.GetJSONObject(), std::runtime_error);
+    }
+    // Data that ends too early
+    for (const std::string& part : {"[", "{\"x\":", "[[],"}) {
+        std::string data;
+        for (size_t i = 0; i <= max; ++i) data += part;
+        BOOST_CHECK(MakeObject(data).IsDataTooDeep());
+    }
+    // Only open brackets outside of strings count
+    std::string siblings{"[1"};
+    for (size_t i = 0; i <= max; ++i) siblings += ",[],{}";
+    for (const std::string& value : {siblings + "]", "\"" + std::string(max + 1, '[') + "\"", "\"\\\"" + std::string(max + 1, '{') + "\""}) {
+        CGovernanceObject object = MakeObject("{\"type\":2,\"x\":" + value + "}");
+        BOOST_CHECK(!object.IsDataTooDeep());
+        BOOST_CHECK_EQUAL(object.GetJSONObject()["type"].get_int(), GOVERNANCE_OBJECT_TRIGGER);
+    }
+    BOOST_CHECK(MakeObject("[\"\\\\\"," + std::string(max, '[')).IsDataTooDeep());
+
+    // An object from the RPC interface is parsed at once
+    std::string error;
+    const std::string deep = MakeNested(max + 1);
+    BOOST_CHECK(!CGovernanceObject(uint256(), 1, 1700000000, uint256(), HexStr(deep.begin(), deep.end())).IsValidLocally(error, false));
+    BOOST_CHECK_EQUAL(error, "Object data unparseable");
 }
 
 BOOST_AUTO_TEST_CASE(spork_signature_size)
