@@ -232,8 +232,9 @@ Other changes
 - Text that is longer than any address or key is refused early when it is read as one. (bitcoin#17511)
 - Three small fixes from upstream: pending masternode updates in the mempool when an operator key changes (Dash Core
   6c1f611f59), one answer for several announced blocks (bitcoin#18962), and a size check in ZeroMQ (libzmq 4.3.1).
-- Announced blocks during the header sync are handled as in Bitcoin again: the node asks one more peer for each new
-  block, and no peer twice at the same time. (Dash Core 26d477b6ae, bitcoin#25720, part of bitcoin#25454)
+- Announced blocks during the header sync are handled as in Bitcoin again: the node also asks one more peer for each new
+  block. It only asks this peer for more if it sends new headers. (Dash Core 26d477b6ae, bitcoin#25720, part of
+  bitcoin#25454)
 - Two smaller errors are fixed: in the time check of mixing queues (Dash Core #7236) and in the HTTP server at
   shutdown (bitcoin#25983).
 - Release files are named after the full version, for example
