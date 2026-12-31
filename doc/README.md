@@ -66,6 +66,7 @@ The GoByte Core repo's [root README](/README.md) contains relevant information o
 - [Files](files.md)
 - [Fuzz-testing](fuzzing.md)
 - [Reduce Traffic](reduce-traffic.md)
+- [Supply of GBX](supply.md)
 - [Tor Support](tor.md)
 - [Init Scripts (systemd/upstart/openrc)](init.md)
 - [ZMQ](zmq.md)
