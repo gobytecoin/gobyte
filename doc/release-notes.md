@@ -137,7 +137,7 @@ Connections could stall or slow down a node
 - A peer that sent data faster than the node could process it could keep the network thread at 100% CPU,
   which slowed down all other connections. (Dash Core #7397)
 - On Linux, a node could keep a peer in its list of connections after the peer had closed the connection.
-  (Dash Core #7951)
+  (Dash Core #7951, #8646)
 
 Security: urgent data could use up the memory of a node
 -------------------------------------------------------
