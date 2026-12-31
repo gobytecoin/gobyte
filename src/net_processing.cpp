@@ -253,8 +253,8 @@ struct CNodeState {
     int64_t nHeadersSyncTimeout;
     //! Whether we've sent this peer a getheaders in response to an inv prior to initial-headers-sync completing
     bool m_inv_triggered_getheaders_before_sync{false};
-    //! Time of the last getheaders message that this peer still has to answer, or 0. The initial getheaders doesn't
-    //! count, because a peer that is in initial block download itself doesn't answer it.
+    //! Time of the last getheaders message that this peer still has to answer, or 0. Only counts requests after an inv
+    //! or a full headers message. A peer in initial block download doesn't answer the initial getheaders.
     int64_t m_last_getheaders_timestamp{0};
     //! Since when we're stalling block download progress (in microseconds), or 0.
     int64_t nStallingSince;
@@ -1908,7 +1908,13 @@ bool static ProcessHeadersMessage(CNode *pfrom, CConnman *connman, const std::ve
             nodestate->m_last_block_announcement = GetTime();
         }
 
-        if (nCount == MAX_HEADERS_RESULTS) {
+        const bool headers_old = pindexBestHeader->GetBlockTime() <= GetAdjustedTime() - nMaxTipAge;
+        if (nCount == MAX_HEADERS_RESULTS && headers_old && !received_new_header && !nodestate->fSyncStarted) {
+            // We asked this peer only because it announced a block, and another
+            // peer was faster. Don't download the same headers from both. It
+            // can be asked again when it announces another block.
+            nodestate->m_inv_triggered_getheaders_before_sync = false;
+        } else if (nCount == MAX_HEADERS_RESULTS) {
             // Headers message had its maximum size; the peer may have more headers.
             // TODO: optimize: if pindexLast is an ancestor of chainActive.Tip or pindexBestHeader, continue
             // from there instead.
