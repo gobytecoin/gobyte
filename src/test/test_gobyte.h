@@ -66,6 +66,7 @@ class CNode;
 struct CConnmanTest {
     static void AddNode(CNode& node);
     static void ClearNodes();
+    static bool AttemptToEvictConnection();
 };
 
 class PeerLogicValidation;
