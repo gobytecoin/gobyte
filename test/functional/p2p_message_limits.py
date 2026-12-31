@@ -7,6 +7,7 @@
 - A spork or governance vote with an oversized signature disconnects the peer.
 - The same for an oversized bloom filter, or one with too many hash functions.
 - Addresses are processed at a limited rate (bitcoin#22387).
+- Many blocks in one inv get only one answer (bitcoin#18962).
 - A negative time in a version message doesn't overflow (CVE-2024-52912).
 """
 
@@ -14,7 +15,7 @@ import random
 import struct
 import time
 
-from test_framework.messages import CAddress, msg_addr, ser_compact_size, ser_uint256
+from test_framework.messages import CAddress, CInv, msg_addr, msg_inv, ser_compact_size, ser_uint256
 from test_framework.mininode import P2PInterface, network_thread_join, network_thread_start
 from test_framework.test_framework import BitcoinTestFramework
 from test_framework.util import assert_equal, force_finish_mnsync
@@ -76,6 +77,17 @@ class MessageLimitsTest(BitcoinTestFramework):
             peer.wait_for_disconnect(timeout=30)
             self.nodes[0].getblockcount()
 
+    def test_block_invs(self):
+        self.log.info("Many blocks in one inv")
+        self.nodes[0].generate(1)  # leave the initial block download
+        peer = self.connect_peer()
+        peer.sync_with_ping()
+        before = peer.message_count["getheaders"]
+        hashes = list(range(1, 1001))
+        peer.send_and_ping(msg_inv([CInv(2, h) for h in hashes]))
+        assert_equal(peer.message_count["getheaders"], before + 1)
+        assert_equal(peer.last_message["getheaders"].hashstop, hashes[-1])
+
     def send_addrs(self, peer, count, processed, rate_limited):
         msg = msg_addr()
         for i in range(count):
@@ -131,6 +143,7 @@ class MessageLimitsTest(BitcoinTestFramework):
     def run_test(self):
         self.test_oversized_signatures()
         self.test_bloom_filters()
+        self.test_block_invs()
         self.test_addr_rate_limit()
         self.test_negative_time()
 
