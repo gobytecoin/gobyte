@@ -147,6 +147,7 @@ BASE_SCRIPTS= [
     'uptime.py',
     'resendwallettransactions.py',
     'minchainwork.py',
+    'p2p_initial_headers_sync.py',
     'p2p-acceptblock.py', # NOTE: needs gobyte_hash to pass
     'feature_shutdown.py',
     'privatesend.py',
