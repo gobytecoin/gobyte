@@ -141,6 +141,7 @@ Connections could stall or slow down a node
 - Masternodes: many idle connections at once could keep other masternodes out. At most 16 new connections
   are protected now, and the connection of a removed peer is closed at once. (Dash Core 773ca61f38,
   d60c6e46ad)
+- A closed peer is always removed from memory now. (gobyte#278)
 
 Security: urgent data could use up the memory of a node
 -------------------------------------------------------
@@ -258,8 +259,8 @@ debug the release candidates.
 These releases are considered obsolete. Old release notes can be found here:
 
 - [v16.2.2](https://github.com/gobytecoin/gobyte/blob/master/doc/release-notes/gobyte/release-notes-0.16.2.2.md) released Apr/01/2026
-- [v16.2.1](https://github.com/gobytecoin/gobyte/blob/master/doc/release-notes/gobyte/release-notes-0-16.2.1.md) released Dec/06/2021
-- [v16.1.1](https://github.com/gobytecoin/gobyte/blob/master/doc/release-notes/gobyte/release-notes-0-16.1.1.md) released Oct/05/2021
-- [v12.2.4](https://github.com/gobytecoin/gobyte/blob/master/doc/release-notes/gobyte/release-notes-0-12.2.4.md) released Jun/18/2018
+- [v16.2.1](https://github.com/gobytecoin/gobyte/releases/tag/v0.16.2.1) released Dec/06/2021
+- [v16.1.1](https://github.com/gobytecoin/gobyte/releases/tag/v0.16.1.1) released Oct/05/2021
+- [v12.2.4](https://github.com/gobytecoin/gobyte/releases/tag/v0.12.2.4) released Jun/18/2018
 
 [set-of-changes]: https://github.com/gobytecoin/gobyte/compare/v0.16.2.2...gobytecoin:v0.16.2.3

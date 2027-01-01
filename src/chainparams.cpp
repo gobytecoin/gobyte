@@ -367,10 +367,10 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_REALLOC].nFalloffCoeff = 5;      // this corresponds to 10 periods
 
         // The best chain should have at least this much work.
-        consensus.nMinimumChainWork = uint256S("0x00000000000000000000000000000000000000000000000008942b94aaf8f988"); // 1550000
+        consensus.nMinimumChainWork = uint256S("0x00000000000000000000000000000000000000000000000008949eb83dfa478a"); // 1690000
 
         // By default assume that the signatures in ancestors of this block are valid.
-        consensus.defaultAssumeValid = uint256S("0x0000005b8bc1577430e0cd848e5317b486847ec4dd7dc4ea15044a5ae3de4d89"); // 1550000
+        consensus.defaultAssumeValid = uint256S("0x00000002884489475211ad80d34151b8d1f3de964e5dc5cb0be0512a6b34eba8"); // 1690000
 
         /**
          * The message start string is designed to be unlikely to occur in normal data.
