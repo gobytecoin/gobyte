@@ -17,6 +17,7 @@ import random
 import shutil
 import re
 from subprocess import CalledProcessError
+import sys
 import time
 
 from . import coverage
@@ -410,6 +411,16 @@ def set_node_times(nodes, t):
     for node in nodes:
         node.mocktime = t
         node.setmocktime(t)
+
+def supported_socket_events():
+    """Return the modes of -socketevents that the node supports on this system (see src/compat.h)."""
+    if sys.platform.startswith("linux"):
+        return ["epoll", "poll", "select"]
+    if sys.platform.startswith("freebsd"):
+        return ["kqueue", "poll", "select"]
+    if sys.platform == "darwin":
+        return ["kqueue", "select"]
+    return ["select"]
 
 def disconnect_nodes(from_connection, node_num):
     for peer_id in [peer['id'] for peer in from_connection.getpeerinfo() if "testnode%d" % node_num in peer['subver']]:
