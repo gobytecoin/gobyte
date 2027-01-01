@@ -1,0 +1,66 @@
+name: Test cross-built programs
+
+# Runs the programs of a build on the system they are made for. test-src.yml
+# has the full set of tests, for the builds that run in the CI container.
+
+on:
+  workflow_call:
+    inputs:
+      bundle-key:
+        description: "Key needed to access bundle of artifacts"
+        required: true
+        type: string
+      build-target:
+        description: "Target name as defined by inputs.sh"
+        required: true
+        type: string
+      runs-on:
+        description: "Runner label to use (e.g., ubuntu-24.04-arm or macos-15-intel)"
+        required: true
+        type: string
+
+jobs:
+  test-cross-built:
+    name: Test programs
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          # Python 3.12 doesn't have asyncore, which the functional tests need
+          python-version: "3.10"
+
+      # Same versions as in contrib/containers/ci/ci-slim.Dockerfile
+      - name: Install Python packages
+        run: python3 -m pip install pyzmq==24.0.1 "gobyte_hash @ git+https://github.com/d0wn3d/gobyte_hash@1.4.0"
+
+      # The packages that doc/release-notes.md names for the wallet on Linux,
+      # and a virtual screen
+      - name: Install libraries for gobyte-qt
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-sync1 libxcb-xfixes0 \
+            libxcb-xinerama0 libxcb-xkb1 xvfb
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.bundle-key }}
+
+      - name: Run tests
+        env:
+          BUILD_TARGET: ${{ inputs.build-target }}
+          BUNDLE_KEY: ${{ inputs.bundle-key }}
+        run: |
+          ./ci/gobyte/bundle-artifacts.sh extract
+          ./ci/gobyte/test_cross_built.sh
+        shell: bash

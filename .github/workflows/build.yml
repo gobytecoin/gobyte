@@ -363,6 +363,25 @@ jobs:
       container-path: ${{ needs.container-slim.outputs.path }}
       runs-on: ${{ needs.check-skip.outputs['runner-amd64'] }}
 
+  test-aarch64-linux:
+    name: aarch64-linux-test
+    uses: ./.github/workflows/test-cross-built.yml
+    needs: [check-skip, src-aarch64-linux, lint]
+    with:
+      bundle-key: ${{ needs.src-aarch64-linux.outputs.key }}
+      build-target: aarch64-linux
+      runs-on: ${{ needs.check-skip.outputs['runner-arm64'] }}
+
+  # The build is for Intel. ARM Macs run it with Rosetta.
+  test-mac:
+    name: mac-test
+    uses: ./.github/workflows/test-cross-built.yml
+    needs: [check-skip, src-mac, lint]
+    with:
+      bundle-key: ${{ needs.src-mac.outputs.key }}
+      build-target: mac
+      runs-on: macos-15-intel
+
   prune-ccache:
     name: Prune old ccache generations
     # Each develop push saves a new ccache entry per target. Keep only the
