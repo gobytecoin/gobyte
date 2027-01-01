@@ -37,7 +37,7 @@ void CProposalValidator::ParseStrHexData(const std::string& strHexData)
     ParseJSONData(std::string(v.begin(), v.end()));
 }
 
-bool CProposalValidator::Validate(bool fCheckExpiration)
+bool CProposalValidator::Validate(bool fCheckExpiration, bool fAllowEmptyName)
 {
     if (!fJSONValid) {
         strErrorMessages += "JSON parsing error;";
@@ -47,7 +47,7 @@ bool CProposalValidator::Validate(bool fCheckExpiration)
         strErrorMessages += "Invalid type;";
         return false;
     }
-    if (!ValidateName()) {
+    if (!ValidateName(fAllowEmptyName)) {
         strErrorMessages += "Invalid name;";
         return false;
     }
@@ -86,7 +86,7 @@ bool CProposalValidator::ValidateType()
     return true;
 }
 
-bool CProposalValidator::ValidateName()
+bool CProposalValidator::ValidateName(bool fAllowEmptyName)
 {
     std::string strName;
     if (!GetDataValue("name", strName)) {
@@ -96,6 +96,11 @@ bool CProposalValidator::ValidateName()
 
     if (strName.size() > MAX_NAME_SIZE) {
         strErrorMessages += strprintf("name exceeds %lu characters;", MAX_NAME_SIZE);
+        return false;
+    }
+
+    if (strName.empty() && !fAllowEmptyName) {
+        strErrorMessages += "name cannot be empty;";
         return false;
     }
 

@@ -84,4 +84,22 @@ BOOST_AUTO_TEST_CASE(invalid_proposals_test)
     }
 }
 
+BOOST_AUTO_TEST_CASE(empty_name_test)
+{
+    UniValue tests = read_json(std::string(json_tests::proposals_valid, json_tests::proposals_valid + sizeof(json_tests::proposals_valid)));
+    UniValue objProposal = tests[0];
+    BOOST_CHECK(CProposalValidator(HexStr(objProposal.write()), false).Validate(false, false));
+
+    objProposal.pushKV("name", "");
+    const std::string strHexData = HexStr(objProposal.write());
+
+    // Older nodes relay such a proposal, so it has to stay valid when it comes from a peer
+    BOOST_CHECK(CProposalValidator(strHexData, false).Validate(false));
+
+    // It is refused before the fee is paid
+    CProposalValidator validator(strHexData, false);
+    BOOST_CHECK(!validator.Validate(false, false));
+    BOOST_CHECK_EQUAL(validator.GetErrorMessages(), "name cannot be empty;Invalid name;");
+}
+
 BOOST_AUTO_TEST_SUITE_END()

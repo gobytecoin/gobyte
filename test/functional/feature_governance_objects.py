@@ -53,6 +53,9 @@ class GoByteGovernanceTest (GoByteTestFramework):
 
         # At start there should be no prepared objects available
         assert_equal(len(self.nodes[0].gobject("list-prepared")), 0)
+        # A proposal without a name is refused before the fee is paid
+        assert_raises_rpc_error(-8, "name cannot be empty", self.prepare_object, object_type, uint256_to_string(0), time_start, 0, "", 1)
+        assert_equal(len(self.nodes[0].gobject("list-prepared")), 0)
         # Create 5 proposals with different creation times and validate their ordered like expected
         p1 = self.prepare_object(object_type, uint256_to_string(0), time_start, 0, "SortByTime1", 1)
         p2 = self.prepare_object(object_type, uint256_to_string(0), time_start + 10, 1000, "SortByTime2", 10)
