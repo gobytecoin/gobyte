@@ -109,6 +109,14 @@ class DIP3Test(BitcoinTestFramework):
             self.sync_all()
             self.assert_mnlists(mns)
 
+        self.log.info("test that collaterals are locked when a wallet is loaded while the node runs")
+        collaterals = [{"txid": mn.collateral_txid, "vout": mn.collateral_vout} for mn in mns]
+        self.nodes[0].unloadwallet("")
+        self.nodes[0].loadwallet("")
+        locked = self.nodes[0].listlockunspent()
+        for collateral in collaterals:
+            assert collateral in locked
+
         self.log.info("test that MNs disappear from the list when the ProTx collateral is spent")
         spend_mns_count = 3
         mns_tmp = [] + mns
