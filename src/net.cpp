@@ -1409,6 +1409,14 @@ void CConnman::DisconnectNodes()
         for (auto it = vNodesDisconnected.begin(); it != vNodesDisconnected.end(); )
         {
             CNode* pnode = *it;
+            {
+                // PushMessage can add the node again after CloseSocketDisconnect has removed it. Nothing is sent to a
+                // closed socket, so remove it here too. Otherwise its ref is never released.
+                LOCK(cs_mapNodesWithDataToSend);
+                if (mapNodesWithDataToSend.erase(pnode->GetId()) != 0) {
+                    pnode->Release();
+                }
+            }
             // wait until threads are done using it
             bool fDelete = false;
             if (pnode->GetRefCount() <= 0) {
