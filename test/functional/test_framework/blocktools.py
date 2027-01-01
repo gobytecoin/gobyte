@@ -37,6 +37,25 @@ def serialize_script_num(value):
         r[-1] |= 0x80
     return r
 
+# Identical to GetBlockSubsidy in C++ code for regtest, but takes the height of the block itself
+# (the C++ function takes the height of the previous block).
+def get_block_subsidy(nHeight):
+    nPrevHeight = nHeight - 1
+    if nPrevHeight == 0:
+        return 850000 * COIN
+
+    nSubsidyHalvingInterval = 150
+    nBudgetPaymentsStartBlock = 1000
+
+    nSubsidy = 15 * COIN
+    # The subsidy drops by 1/12 each "halving" interval
+    for _ in range(nPrevHeight // nSubsidyHalvingInterval):
+        nSubsidy -= nSubsidy // 12
+
+    if nPrevHeight > nBudgetPaymentsStartBlock:
+        nSubsidy -= nSubsidy // 10
+    return nSubsidy
+
 # Create a coinbase transaction, assuming no miner fees.
 # If pubkey is passed in, the coinbase output will be a P2PK output;
 # otherwise an anyone-can-spend output.
@@ -45,9 +64,7 @@ def create_coinbase(height, pubkey = None, dip4_activated=False):
     coinbase.vin.append(CTxIn(COutPoint(0, 0xffffffff), 
                 ser_string(serialize_script_num(height)), 0xffffffff))
     coinbaseoutput = CTxOut()
-    coinbaseoutput.nValue = 500 * COIN
-    halvings = int(height/150) # regtest
-    coinbaseoutput.nValue >>= halvings
+    coinbaseoutput.nValue = get_block_subsidy(height)
     if (pubkey != None):
         coinbaseoutput.scriptPubKey = CScript([pubkey, OP_CHECKSIG])
     else:

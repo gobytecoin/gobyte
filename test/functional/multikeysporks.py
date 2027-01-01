@@ -27,62 +27,62 @@ class MultiKeySporkTest(BitcoinTestFramework):
         self.is_network_split = False
 
     def setup_network(self):
-        # secret(base58): 942MmdVMK95TdFdCYK3mkkC6MPx9GxNuMjy7qGmwN9cfDZ6JvfF
-        # keyid(hex): 60f0f57f71f0081f1aacdd8432340a33a526f91b
-        # address(base58): nNFe5kSc6KcuezjZavqizjfuqY9rj5JTxh
+        # secret(base58): cXfsWQHV7koi4ScASoNMRFA3pGqC4Yp39BsSezRGA34FbF3biABP
+        # keyid(hex): 5dc48b4109607fd2e66c003f392e7349a9e6d140
+        # address(base58): nDQMa7iiKMXnZoU3CXaXs7VXvugYCjFsPn
 
-        # secret(base58): 94YkGAQ4igCsyH98hwg3UMfH5f4uSZCDmU5FGLgGXwu8umRG1Hx
-        # keyid(hex): 43dff2b09de2f904f688ec14ee6899087b889ad0
-        # address(base58): n8hdGQt6N9BgCnTmqwrEHzsTGLm7MwbNst
+        # secret(base58): cWSoJQ9TQ8b2cuHAu9VEqHWT5SidzL1MX9xmif3B6PZQfmevRbCb
+        # keyid(hex): 5402333299192d6fd9604bbcd8e9d79a44368772
+        # address(base58): nCWkg8kPkKDz3bWrFyySNPNYN1eJjVshJp
 
-        # secret(base58): 93fRQ7X4g4XFQDAXhdT9o7rJKeXcuoeCe6rkCcRQGDzhMEK4j5d
-        # keyid(hex): d9aa5fa00cce99101a4044e65dc544d1579890de
-        # address(base58): nPCNoPqJ57ENu6uZfnimi267vLgsuT6HFv
+        # secret(base58): cZAPASDfrVk2xMk1Vm2g5nyxKFZNrozF6ia27dDu1JNXktL9jVSX
+        # keyid(hex): 6a1eae7d18153827953bf4cd46e2c431522c6bc0
+        # address(base58): nEXffHrEqPb21AQMK8T2uW2cWBFG6GjfHB
 
-        # secret(base58): 957eM6g5YUhPCxPm5SLPgFXuWYAQ3ixELcNzFfpqGzjCGrUUP67
-        # keyid(hex): 0b23935ce0bea3b997a334f6fa276c9fa17687b2
-        # address(base58): n7LfDRBkE65bhpwqT4MzJRB6QxKsATWUdA
+        # secret(base58): ceSjCTTatoznRFiPzHRd4NLhqe7Jb333fm9oCYQ2X7JYDvcmWknx
+        # keyid(hex): 1575895bd714e92202a02a657b1947d645988b9f
+        # address(base58): n6p2GmroGpzzWKJZWW4JMA6kp7zWSVajki
 
-        # secret(base58): 94N31JxLB5dV1cPruNtZAuonE4ttxyBQ36bPc3omD3MCYiWjPNt
-        # keyid(hex): 1d1098b2b1f759b678a0a7a098637a9b898adcac
-        # address(base58): nJSbynYfQVWBnC5SdDTTzDD8bpvJ4ftD6t
+        # secret(base58): cWaiBKc79taerRCoUPr8ccAWeE2njTvwA3w83ka2ZpQ1gw9V3uBf
+        # keyid(hex): 93c28fe04730c44460140d9d617fce90033451dc
+        # address(base58): nJKqgmUGTpx8TL1TkPtC1RJZ9tGJxfU73x
 
         self.add_nodes(5)
 
-        self.start_node(0, ["-sporkkey=942MmdVMK95TdFdCYK3mkkC6MPx9GxNuMjy7qGmwN9cfDZ6JvfF",
-                            "-sporkaddr=nPCNoPqJ57ENu6uZfnimi267vLgsuT6HFv",
-                            "-sporkaddr=n8hdGQt6N9BgCnTmqwrEHzsTGLm7MwbNst",
-                            "-sporkaddr=nNFe5kSc6KcuezjZavqizjfuqY9rj5JTxh",
-                            "-sporkaddr=n7LfDRBkE65bhpwqT4MzJRB6QxKsATWUdA",
-                            "-sporkaddr=nJSbynYfQVWBnC5SdDTTzDD8bpvJ4ftD6t",
+        self.start_node(0, ["-sporkkey=cXfsWQHV7koi4ScASoNMRFA3pGqC4Yp39BsSezRGA34FbF3biABP",
+                            "-sporkaddr=nDQMa7iiKMXnZoU3CXaXs7VXvugYCjFsPn",
+                            "-sporkaddr=nCWkg8kPkKDz3bWrFyySNPNYN1eJjVshJp",
+                            "-sporkaddr=nEXffHrEqPb21AQMK8T2uW2cWBFG6GjfHB",
+                            "-sporkaddr=n6p2GmroGpzzWKJZWW4JMA6kp7zWSVajki",
+                            "-sporkaddr=nJKqgmUGTpx8TL1TkPtC1RJZ9tGJxfU73x",
                             "-minsporkkeys=3"])
-        self.start_node(1, ["-sporkkey=94YkGAQ4igCsyH98hwg3UMfH5f4uSZCDmU5FGLgGXwu8umRG1Hx",
-                            "-sporkaddr=nPCNoPqJ57ENu6uZfnimi267vLgsuT6HFv",
-                            "-sporkaddr=n8hdGQt6N9BgCnTmqwrEHzsTGLm7MwbNst",
-                            "-sporkaddr=nNFe5kSc6KcuezjZavqizjfuqY9rj5JTxh",
-                            "-sporkaddr=n7LfDRBkE65bhpwqT4MzJRB6QxKsATWUdA",
-                            "-sporkaddr=nJSbynYfQVWBnC5SdDTTzDD8bpvJ4ftD6t",
+        self.start_node(1, ["-sporkkey=cWSoJQ9TQ8b2cuHAu9VEqHWT5SidzL1MX9xmif3B6PZQfmevRbCb",
+                            "-sporkaddr=nDQMa7iiKMXnZoU3CXaXs7VXvugYCjFsPn",
+                            "-sporkaddr=nCWkg8kPkKDz3bWrFyySNPNYN1eJjVshJp",
+                            "-sporkaddr=nEXffHrEqPb21AQMK8T2uW2cWBFG6GjfHB",
+                            "-sporkaddr=n6p2GmroGpzzWKJZWW4JMA6kp7zWSVajki",
+                            "-sporkaddr=nJKqgmUGTpx8TL1TkPtC1RJZ9tGJxfU73x",
                             "-minsporkkeys=3"])
-        self.start_node(2, ["-sporkkey=93fRQ7X4g4XFQDAXhdT9o7rJKeXcuoeCe6rkCcRQGDzhMEK4j5d",
-                            "-sporkaddr=nPCNoPqJ57ENu6uZfnimi267vLgsuT6HFv",
-                            "-sporkaddr=n8hdGQt6N9BgCnTmqwrEHzsTGLm7MwbNst",
-                            "-sporkaddr=nNFe5kSc6KcuezjZavqizjfuqY9rj5JTxh",
-                            "-sporkaddr=n7LfDRBkE65bhpwqT4MzJRB6QxKsATWUdA",
-                            "-sporkaddr=nJSbynYfQVWBnC5SdDTTzDD8bpvJ4ftD6t",
+        self.start_node(2, ["-sporkkey=cZAPASDfrVk2xMk1Vm2g5nyxKFZNrozF6ia27dDu1JNXktL9jVSX",
+                            "-sporkaddr=nDQMa7iiKMXnZoU3CXaXs7VXvugYCjFsPn",
+                            "-sporkaddr=nCWkg8kPkKDz3bWrFyySNPNYN1eJjVshJp",
+                            "-sporkaddr=nEXffHrEqPb21AQMK8T2uW2cWBFG6GjfHB",
+                            "-sporkaddr=n6p2GmroGpzzWKJZWW4JMA6kp7zWSVajki",
+                            "-sporkaddr=nJKqgmUGTpx8TL1TkPtC1RJZ9tGJxfU73x",
                             "-minsporkkeys=3"])
-        self.start_node(3, ["-sporkkey=957eM6g5YUhPCxPm5SLPgFXuWYAQ3ixELcNzFfpqGzjCGrUUP67",
-                            "-sporkaddr=nPCNoPqJ57ENu6uZfnimi267vLgsuT6HFv",
-                            "-sporkaddr=n8hdGQt6N9BgCnTmqwrEHzsTGLm7MwbNst",
-                            "-sporkaddr=nNFe5kSc6KcuezjZavqizjfuqY9rj5JTxh",
-                            "-sporkaddr=n7LfDRBkE65bhpwqT4MzJRB6QxKsATWUdA",
-                            "-sporkaddr=nJSbynYfQVWBnC5SdDTTzDD8bpvJ4ftD6t",
+        self.start_node(3, ["-sporkkey=ceSjCTTatoznRFiPzHRd4NLhqe7Jb333fm9oCYQ2X7JYDvcmWknx",
+                            "-sporkaddr=nDQMa7iiKMXnZoU3CXaXs7VXvugYCjFsPn",
+                            "-sporkaddr=nCWkg8kPkKDz3bWrFyySNPNYN1eJjVshJp",
+                            "-sporkaddr=nEXffHrEqPb21AQMK8T2uW2cWBFG6GjfHB",
+                            "-sporkaddr=n6p2GmroGpzzWKJZWW4JMA6kp7zWSVajki",
+                            "-sporkaddr=nJKqgmUGTpx8TL1TkPtC1RJZ9tGJxfU73x",
                             "-minsporkkeys=3"])
-        self.start_node(4, ["-sporkkey=94N31JxLB5dV1cPruNtZAuonE4ttxyBQ36bPc3omD3MCYiWjPNt",
-                            "-sporkaddr=nPCNoPqJ57ENu6uZfnimi267vLgsuT6HFv",
-                            "-sporkaddr=n8hdGQt6N9BgCnTmqwrEHzsTGLm7MwbNst",
-                            "-sporkaddr=nNFe5kSc6KcuezjZavqizjfuqY9rj5JTxh",
-                            "-sporkaddr=n7LfDRBkE65bhpwqT4MzJRB6QxKsATWUdA",
-                            "-sporkaddr=nJSbynYfQVWBnC5SdDTTzDD8bpvJ4ftD6t",
+        self.start_node(4, ["-sporkkey=cWaiBKc79taerRCoUPr8ccAWeE2njTvwA3w83ka2ZpQ1gw9V3uBf",
+                            "-sporkaddr=nDQMa7iiKMXnZoU3CXaXs7VXvugYCjFsPn",
+                            "-sporkaddr=nCWkg8kPkKDz3bWrFyySNPNYN1eJjVshJp",
+                            "-sporkaddr=nEXffHrEqPb21AQMK8T2uW2cWBFG6GjfHB",
+                            "-sporkaddr=n6p2GmroGpzzWKJZWW4JMA6kp7zWSVajki",
+                            "-sporkaddr=nJKqgmUGTpx8TL1TkPtC1RJZ9tGJxfU73x",
                             "-minsporkkeys=3"])
         # connect nodes at start
         for i in range(0, 5):
