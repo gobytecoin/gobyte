@@ -10,6 +10,8 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <functional>
+
 BOOST_FIXTURE_TEST_SUITE(evo_simplifiedmns_tests, BasicTestingSetup)
 
 BOOST_AUTO_TEST_CASE(simplifiedmns_merkleroots)
@@ -66,5 +68,50 @@ BOOST_AUTO_TEST_CASE(simplifiedmns_merkleroots)
     // printf("merkleRoot=\"%s\",\n", calculatedMerkleRoot.c_str());
 
     BOOST_CHECK(expectedMerkleRoot == calculatedMerkleRoot);
+}
+
+// CalcCbTxMerkleRootMNList keeps the merkle root of the last list and uses it again if the next list is equal. So lists
+// with the same content must be equal, and a difference in any field that is part of the hash must be found.
+BOOST_AUTO_TEST_CASE(simplifiedmns_equality)
+{
+    std::vector<CSimplifiedMNListEntry> entries;
+    for (size_t i = 1; i <= 3; i++) {
+        CSimplifiedMNListEntry smle;
+        smle.proRegTxHash.SetHex(strprintf("%064x", i));
+        smle.confirmedHash.SetHex(strprintf("%064x", i));
+        Lookup(strprintf("1.1.1.%d", i).c_str(), smle.service, i, false);
+
+        std::vector<unsigned char> vecBytes{static_cast<unsigned char>(i)};
+        vecBytes.resize(CBLSSecretKey::SerSize);
+        smle.pubKeyOperator.Set(CBLSSecretKey(vecBytes).GetPublicKey());
+        smle.keyIDVoting.SetHex(strprintf("%040x", i));
+        smle.isValid = true;
+
+        entries.emplace_back(smle);
+    }
+
+    const CSimplifiedMNList sml(entries);
+    BOOST_CHECK(CSimplifiedMNList() == CSimplifiedMNList());
+    BOOST_CHECK(sml == CSimplifiedMNList(entries));
+    BOOST_CHECK(sml == CSimplifiedMNList(std::vector<CSimplifiedMNListEntry>(entries.rbegin(), entries.rend())));
+
+    const auto check_different = [&](const std::function<void(CSimplifiedMNListEntry&)>& change) {
+        auto changed = entries;
+        change(changed[1]);
+        const CSimplifiedMNList smlChanged(changed);
+        BOOST_CHECK(!(sml == smlChanged));
+        BOOST_CHECK(sml.CalcMerkleRoot() != smlChanged.CalcMerkleRoot());
+    };
+    check_different([](CSimplifiedMNListEntry& e) { e.proRegTxHash.SetHex("04"); });
+    check_different([](CSimplifiedMNListEntry& e) { e.confirmedHash.SetHex("04"); });
+    check_different([](CSimplifiedMNListEntry& e) { Lookup("1.1.1.4", e.service, 2, false); });
+    check_different([](CSimplifiedMNListEntry& e) { Lookup("1.1.1.2", e.service, 4, false); });
+    check_different([&](CSimplifiedMNListEntry& e) { e.pubKeyOperator = entries[0].pubKeyOperator; });
+    check_different([](CSimplifiedMNListEntry& e) { e.keyIDVoting.SetHex("04"); });
+    check_different([](CSimplifiedMNListEntry& e) { e.isValid = false; });
+
+    entries.pop_back();
+    BOOST_CHECK(!(sml == CSimplifiedMNList(entries)));
+    BOOST_CHECK(!(sml == CSimplifiedMNList()));
 }
 BOOST_AUTO_TEST_SUITE_END()
