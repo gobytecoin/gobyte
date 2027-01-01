@@ -37,6 +37,14 @@ class NodeNetworkLimitedTest(BitcoinTestFramework):
         self.stderr = sys.stdout
         self.extra_args = [['-prune=550', '-txindex=0', '-addrmantest'], [], []]
 
+    def setup_chain(self):
+        super().setup_chain()
+        # This test needs node 2 to actually be in IBD, so that it does not ask
+        # the NODE_NETWORK_LIMITED peer for historical blocks and get dropped for
+        # it. The framework's default genesis mocktime would leave node 2's tip
+        # permanently "fresh" and IsInitialBlockDownload() would latch to false.
+        self.disable_mocktime()
+
     def disconnect_all(self):
         disconnect_nodes(self.nodes[0], 1)
         disconnect_nodes(self.nodes[1], 0)

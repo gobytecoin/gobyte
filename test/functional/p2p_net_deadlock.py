@@ -11,15 +11,17 @@ other forever.
 Also test that a node drops such a peer if it resets the connection while the node has stopped reading too. With epoll,
 the node is only told once about the reset. If it then read a part of the waiting data, but not the error behind it, the
 peer would stay until the timeout of 20 minutes.
+
+Each way to wait for socket events has its own code in the node, so the test runs with all of them.
 """
 
 import socket
 import struct
 
 from test_framework.messages import CBlockLocator, msg_getheaders
-from test_framework.mininode import P2PInterface, network_thread_start
+from test_framework.mininode import P2PInterface, network_thread_join, network_thread_start
 from test_framework.test_framework import BitcoinTestFramework
-from test_framework.util import wait_until
+from test_framework.util import supported_socket_events, wait_until
 
 LARGE_MESSAGE_SIZE = 1000000
 # More than -maxreceivebuffer (5 MB) and the socket buffers of both sides
@@ -45,7 +47,12 @@ class NetDeadlockTest(BitcoinTestFramework):
         self.num_nodes = 1
 
     def run_test(self):
-        node = self.nodes[0]
+        for mode in supported_socket_events():
+            self.log.info("Test with -socketevents={}".format(mode))
+            self.restart_node(0, ["-socketevents={}".format(mode)])
+            self.check_mode(self.nodes[0])
+
+    def check_mode(self, node):
         peer = node.add_p2p_connection(NotReadingPeer())
         network_thread_start()
         peer.wait_for_verack()
@@ -58,6 +65,7 @@ class NetDeadlockTest(BitcoinTestFramework):
             # A peer that doesn't read never notices that the node closes the connection, and its thread never ends
             peer.peer_disconnect()
             peer.wait_for_disconnect()
+            network_thread_join()
 
     def wait_until_idle(self, node):
         """Wait until the node neither receives nor sends anything, and return the number of bytes it received."""

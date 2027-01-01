@@ -6,6 +6,8 @@
 
 With epoll, the node is only told once that something happened on a socket. If it read the last data and then waited for
 the next event, it would never notice that the peer has closed the connection.
+
+Each way to wait for socket events has its own code in the node, so the test runs with all of them.
 """
 
 import socket
@@ -14,7 +16,7 @@ import struct
 from test_framework.messages import hash256, msg_version
 from test_framework.mininode import MAGIC_BYTES
 from test_framework.test_framework import BitcoinTestFramework
-from test_framework.util import p2p_port, wait_until
+from test_framework.util import p2p_port, supported_socket_events, wait_until
 
 NUM_PEERS = 20
 
@@ -30,7 +32,12 @@ class DisconnectEofTest(BitcoinTestFramework):
         self.num_nodes = 1
 
     def run_test(self):
-        node = self.nodes[0]
+        for mode in supported_socket_events():
+            self.log.info("Test with -socketevents={}".format(mode))
+            self.restart_node(0, ["-socketevents={}".format(mode)])
+            self.check_mode(self.nodes[0])
+
+    def check_mode(self, node):
         version = build(msg_version())
 
         self.log.info("Send a message and close the sending side of the connection at once")
