@@ -118,6 +118,8 @@ For example:
 gobytecoin/gobyte repository.
 
 What it does:
+* Check that CI succeeded for the newest commit of the pull request. It stops if a
+  check failed, is still running or is missing, unless you pass `--ignore-ci`.
 * Fetch master and the pull request.
 * Locally construct a merge commit.
 * Show the diff that merge results in.
