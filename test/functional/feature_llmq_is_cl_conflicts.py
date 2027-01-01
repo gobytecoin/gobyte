@@ -325,7 +325,7 @@ class LLMQ_IS_CL_Conflicts(GoByteTestFramework):
             # Previous tip should be marked as conflicting now
             assert_equal(node.getchaintips(2)[1]["status"], "conflicting")
 
-    def create_block(self, node, vtx=[]):
+    def create_block(self, node, vtx=()):
         bt = node.getblocktemplate()
         height = bt['height']
         tip_hash = bt['previousblockhash']

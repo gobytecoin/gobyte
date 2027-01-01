@@ -28,7 +28,7 @@ class QuorumDataRecoveryTest(GoByteTestFramework):
         self.set_gobyte_test_params(9, 7, fast_dip3_enforcement=True, extra_args=extra_args)
         self.set_gobyte_llmq_test_params(4, 3)
 
-    def restart_mn(self, mn, reindex=False, qvvec_sync=[], qdata_recovery_enabled=True):
+    def restart_mn(self, mn, reindex=False, qvvec_sync=(), qdata_recovery_enabled=True):
         args = self.extra_args[mn.nodeIdx] + ['-masternodeblsprivkey=%s' % mn.keyOperator,
                                               '-llmq-data-recovery=%d' % qdata_recovery_enabled]
         if reindex:
@@ -40,13 +40,13 @@ class QuorumDataRecoveryTest(GoByteTestFramework):
         connect_nodes(mn.node, 0)
         self.sync_blocks()
 
-    def restart_mns(self, mns=None, exclude=[], reindex=False, qvvec_sync=[], qdata_recovery_enabled=True):
+    def restart_mns(self, mns=None, exclude=(), reindex=False, qvvec_sync=(), qdata_recovery_enabled=True):
         for mn in self.mninfo if mns is None else mns:
             if mn not in exclude:
                 self.restart_mn(mn, reindex, qvvec_sync, qdata_recovery_enabled)
         self.wait_for_sporks_same()
 
-    def test_mns(self, quorum_type_in, quorum_hash_in, valid_mns=[], all_mns=[], test_secret=True, expect_secret=True,
+    def test_mns(self, quorum_type_in, quorum_hash_in, valid_mns=(), all_mns=(), test_secret=True, expect_secret=True,
                  recover=False, timeout=120):
         for mn in all_mns:
             if mn not in valid_mns:
