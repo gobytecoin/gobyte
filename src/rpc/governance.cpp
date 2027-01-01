@@ -100,7 +100,7 @@ UniValue gobject_check(const JSONRPCRequest& request)
 
     if (govobj.GetObjectType() == GOVERNANCE_OBJECT_PROPOSAL) {
         CProposalValidator validator(strDataHex, false);
-        if (!validator.Validate()) {
+        if (!validator.Validate(/* fCheckExpiration */ true, /* fAllowEmptyName */ false)) {
             throw JSONRPCError(RPC_INVALID_PARAMETER, "Invalid proposal data, error messages:" + validator.GetErrorMessages());
         }
     } else {
@@ -173,7 +173,7 @@ UniValue gobject_prepare(const JSONRPCRequest& request)
 
     if (govobj.GetObjectType() == GOVERNANCE_OBJECT_PROPOSAL) {
         CProposalValidator validator(strDataHex, false);
-        if (!validator.Validate()) {
+        if (!validator.Validate(/* fCheckExpiration */ true, /* fAllowEmptyName */ false)) {
             throw JSONRPCError(RPC_INVALID_PARAMETER, "Invalid proposal data, error messages:" + validator.GetErrorMessages());
         }
     }

@@ -3208,6 +3208,8 @@ static UniValue loadwallet(const JSONRPCRequest& request)
         throw JSONRPCError(RPC_WALLET_ERROR, "Wallet loading failed.");
     }
 
+    // At the start of the node, this happens for all wallets in WalletInit::AutoLockMasternodeCollaterals
+    wallet->AutoLockMasternodeCollaterals();
     wallet->postInitProcess();
 
     UniValue obj(UniValue::VOBJ);

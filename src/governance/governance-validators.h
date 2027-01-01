@@ -21,7 +21,12 @@ private:
 public:
     explicit CProposalValidator(const std::string& strDataHexIn = std::string(), bool fAllowLegacyFormat = true);
 
-    bool Validate(bool fCheckExpiration = true);
+    /**
+     * @param[in] fCheckExpiration Refuse a proposal that has ended
+     * @param[in] fAllowEmptyName  Accept a proposal without a name. Only refuse one before its fee is paid. Nodes before
+     *                             version 17 relay such proposals, and a peer that sends an invalid one is punished.
+     */
+    bool Validate(bool fCheckExpiration = true, bool fAllowEmptyName = true);
 
     const std::string& GetErrorMessages()
     {
@@ -37,7 +42,7 @@ private:
     bool GetDataValue(const std::string& strKey, double& dValueRet);
 
     bool ValidateType();
-    bool ValidateName();
+    bool ValidateName(bool fAllowEmptyName);
     bool ValidateStartEndEpoch(bool fCheckExpiration = true);
     bool ValidatePaymentAmount();
     bool ValidatePaymentAddress();

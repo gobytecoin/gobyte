@@ -6,6 +6,7 @@
 
 Verify that a gobyted node can load multiple wallet files
 """
+import json
 import os
 import re
 import shutil
@@ -166,7 +167,7 @@ class MultiWalletTest(BitcoinTestFramework):
 
         self.log.info("Test dynamic wallet loading")
 
-        self.restart_node(0, ['-nowallet'])
+        self.restart_node(0, ['-nowallet', '-deprecatedrpc=signrawtransaction'])
         assert_equal(node.listwallets(), [])
         assert_raises_rpc_error(-32601, "Method not found", node.getwalletinfo)
 
@@ -192,6 +193,17 @@ class MultiWalletTest(BitcoinTestFramework):
             assert_equal(loadwallet_name['name'], wallet_name)
 
         assert_equal(set(self.nodes[0].listwallets()), set(wallet_names))
+
+        self.log.info("signrawtransaction signs with the wallet of the request")
+        utxo = w1.listunspent()[0]
+        inputs = [{"txid": utxo["txid"], "vout": utxo["vout"]}]
+        outputs = {w1.getnewaddress(): 1}
+        if self.options.usecli:
+            inputs, outputs = json.dumps(inputs), json.dumps(outputs)
+        raw_tx = w1.createrawtransaction(inputs, outputs)
+        assert_equal(w1.signrawtransaction(raw_tx)["complete"], True)
+        assert_equal(w2.signrawtransaction(raw_tx)["complete"], False)
+        assert_raises_rpc_error(-19, "Wallet file not specified", node.signrawtransaction, raw_tx)
 
         # Fail to load if wallet doesn't exist
         assert_raises_rpc_error(-18, 'Wallet wallets not found.', self.nodes[0].loadwallet, 'wallets')
