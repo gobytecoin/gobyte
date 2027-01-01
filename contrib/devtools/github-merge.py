@@ -12,6 +12,9 @@
 # * pull/$PULL/merge (github's merge)
 # * pull/$PULL/local-merge (our merge)
 
+# The script stops if the checks of the pull request's newest commit didn't all
+# succeed. Use --ignore-ci to merge anyway.
+
 # In case of a clean merge that is accepted by the user, the local branch with
 # name $BRANCH is overwritten with the merged result, and optionally pushed.
 from __future__ import division,print_function,unicode_literals
@@ -32,6 +35,9 @@ except:
 GIT = os.getenv('GIT','git')
 BASH = os.getenv('BASH','bash')
 
+# The workflow that builds and tests a pull request. It must have run.
+CI_WORKFLOW = '.github/workflows/build.yml'
+
 # OS specific configuration for terminal attributes
 ATTR_RESET = ''
 ATTR_PR = ''
@@ -50,17 +56,84 @@ def git_config_get(option, default=None):
     except subprocess.CalledProcessError:
         return default
 
-def retrieve_pr_info(repo,pull):
+def github_api(path, ghtoken=None):
+    '''
+    Request a path of the GitHub API and return the decoded answer.
+    '''
+    req = Request('https://api.github.com/'+path)
+    if ghtoken:
+        req.add_header('Authorization', 'token '+ghtoken)
+    reader = codecs.getreader('utf-8')
+    return json.load(reader(urlopen(req)))
+
+def github_api_list(path, key, ghtoken=None):
+    '''
+    Return the entries of all pages of a list. A page has up to 100 of them.
+    '''
+    entries = []
+    page = 1
+    while True:
+        obj = github_api('%s%sper_page=100&page=%d' % (path, '&' if '?' in path else '?', page), ghtoken)
+        entries += obj[key]
+        if not obj[key] or len(entries) >= obj['total_count']:
+            return entries
+        page += 1
+
+def newest_by(entries, key):
+    '''
+    A check can run more than once for a commit. Return only the newest run of each.
+    '''
+    newest = {}
+    for entry in entries:
+        if key(entry) not in newest or entry['id'] > newest[key(entry)]['id']:
+            newest[key(entry)] = entry
+    return [newest[k] for k in sorted(newest)]
+
+def find_ci_problems(check_runs, workflow_runs, statuses):
+    '''
+    Return a list with everything that speaks against a merge: checks that
+    failed, are still running, or are missing. Skipped checks are fine.
+    '''
+    problems = []
+    for run in newest_by(check_runs, lambda r: (r['app']['slug'], r['name'])):
+        if run['status'] != 'completed':
+            problems.append('%s: not finished (%s)' % (run['name'], run['status']))
+        elif run['conclusion'] not in ('success', 'neutral', 'skipped'):
+            problems.append('%s: %s' % (run['name'], run['conclusion']))
+    # Without this, a commit whose tests never started would look fine. It also
+    # finds jobs that don't exist yet, because they wait for other jobs.
+    ci_runs = newest_by([r for r in workflow_runs if r['path'].split('@')[0] == CI_WORKFLOW], lambda r: r['path'])
+    if not ci_runs:
+        problems.append('%s: did not run' % CI_WORKFLOW)
+    for run in ci_runs:
+        if run['status'] != 'completed':
+            problems.append('%s: not finished (%s)' % (CI_WORKFLOW, run['status']))
+        elif run['conclusion'] != 'success':
+            problems.append('%s: %s' % (CI_WORKFLOW, run['conclusion']))
+    for status in statuses:
+        if status['state'] != 'success':
+            problems.append('%s: %s' % (status['context'], status['state']))
+    return problems
+
+def check_ci(repo, commit, ghtoken=None):
+    '''
+    Return the problems with the checks of a commit, see find_ci_problems.
+    '''
+    try:
+        return find_ci_problems(
+            github_api_list('repos/%s/commits/%s/check-runs' % (repo, commit), 'check_runs', ghtoken),
+            github_api_list('repos/%s/actions/runs?head_sha=%s' % (repo, commit), 'workflow_runs', ghtoken),
+            github_api_list('repos/%s/commits/%s/status' % (repo, commit), 'statuses', ghtoken))
+    except Exception as e:
+        return ['unable to retrieve the results from github: %s' % e]
+
+def retrieve_pr_info(repo,pull,ghtoken=None):
     '''
     Retrieve pull request information from github.
     Return None if no title can be found, or an error happens.
     '''
     try:
-        req = Request("https://api.github.com/repos/"+repo+"/pulls/"+pull)
-        result = urlopen(req)
-        reader = codecs.getreader('utf-8')
-        obj = json.load(reader(result))
-        return obj
+        return github_api('repos/'+repo+'/pulls/'+pull, ghtoken)
     except Exception as e:
         print('Warning: unable to retrieve pull information from github: %s' % e)
         return None
@@ -140,7 +213,8 @@ def parse_arguments():
         user.signingkey (mandatory),
         githubmerge.host (default: git@github.com),
         githubmerge.branch (no default),
-        githubmerge.testcmd (default: none).
+        githubmerge.testcmd (default: none),
+        user.ghtoken (default: none).
     '''
     parser = argparse.ArgumentParser(description='Utility to merge, sign and push github pull requests',
             epilog=epilog)
@@ -148,6 +222,8 @@ def parse_arguments():
         help='Pull request ID to merge')
     parser.add_argument('branch', metavar='BRANCH', type=str, nargs='?',
         default=None, help='Branch to merge against (default: githubmerge.branch setting, or base branch for pull, or \'master\')')
+    parser.add_argument('--ignore-ci', action='store_true',
+        help='Merge even if checks of the pull request failed, are still running or are missing')
     return parser.parse_args()
 
 def main():
@@ -157,6 +233,7 @@ def main():
     opt_branch = git_config_get('githubmerge.branch',None)
     testcmd = git_config_get('githubmerge.testcmd')
     signingkey = git_config_get('user.signingkey')
+    ghtoken = git_config_get('user.ghtoken')
     if repo is None:
         print("ERROR: No repository configured. Use this command to set:", file=stderr)
         print("git config githubmerge.repository <owner>/<repo>", file=stderr)
@@ -173,7 +250,7 @@ def main():
     pull = str(args.pull[0])
 
     # Receive pull information from github
-    info = retrieve_pr_info(repo,pull)
+    info = retrieve_pr_info(repo,pull,ghtoken)
     if info is None:
         sys.exit(1)
     title = info['title'].strip()
@@ -184,6 +261,17 @@ def main():
     #   - base branch for pull (as retrieved from github)
     #   - 'master'
     branch = args.branch or opt_branch or info['base']['ref'] or 'master'
+
+    # Check the results of CI for the newest commit
+    head_commit = info['head']['sha']
+    problems = check_ci(repo,head_commit,ghtoken)
+    if problems:
+        print("%s: The checks of commit %s did not all succeed:" % ('WARNING' if args.ignore_ci else 'ERROR', head_commit), file=stderr)
+        for problem in problems:
+            print("  "+problem, file=stderr)
+        if not args.ignore_ci:
+            print("Use --ignore-ci to merge anyway.", file=stderr)
+            sys.exit(7)
 
     # Initialize source branches
     head_branch = 'pull/'+pull+'/head'
@@ -212,6 +300,9 @@ def main():
         subprocess.check_call([GIT,'log','-q','-1','refs/heads/'+merge_branch], stdout=devnull, stderr=stdout)
     except subprocess.CalledProcessError:
         print("ERROR: Cannot find merge of pull request #%s on %s." % (pull,host_repo), file=stderr)
+        sys.exit(3)
+    if subprocess.check_output([GIT,'rev-parse','refs/heads/'+head_branch]).decode('utf-8').strip() != head_commit:
+        print("ERROR: Pull request #%s has changed since its checks were read. Try again." % (pull), file=stderr)
         sys.exit(3)
     subprocess.check_call([GIT,'checkout','-q',base_branch])
     subprocess.call([GIT,'branch','-q','-D',local_merge_branch], stderr=devnull)

@@ -82,7 +82,7 @@ def main():
 
         matching_files_filtered = []
         for matching_file in matching_files:
-            if not re.search('^src/(bls|leveldb|secp256k1|minisketch|tinyformat|crypto|test/fuzz/strprintf.cpp|clientversion.cpp)', matching_file):
+            if not re.search('^src/(bls|leveldb|secp256k1|univalue|minisketch|tinyformat|crypto|test/fuzz/strprintf.cpp|clientversion.cpp)', matching_file):
                 matching_files_filtered.append(matching_file)
         matching_files_filtered.sort()
 
